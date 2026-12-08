@@ -1,4 +1,4 @@
-// Mod Zombies v0.5.2 : base = Zélotes du culte (corps à corps, sans peur), teintés
+// Mod Zombies v0.5.3 : base = Zélotes du culte (corps à corps, sans peur), teintés
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -25,7 +25,7 @@ const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 export default function setup(api) {
   const g0 = () => window.__game;
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
-              vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false };
+              vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false };
   const vivants = new Set();
   let vagueEnCours = null; // ensemble des infectés de la vague actuelle
 
@@ -257,6 +257,7 @@ export default function setup(api) {
 
   const vague = (manuel) => {
     const g = g0(); if (!g) return;
+    S.arretVagues = false;
     const a = ancre(g);
     if (!a) { S.msg = "Aucun Dropnaut au sol : pas de vague."; return; }
     S.vague++;
@@ -295,7 +296,9 @@ export default function setup(api) {
 
   // Fait apparaître une partie de la file (appelé toutes les 250 ms)
   const faireApparaitre = () => {
-    const g = g0(); if (!g || !file.length) return;
+    const g = g0(); if (!g) return;
+    if (S.arretVagues) { file.length = 0; return; }
+    if (!file.length) return;
     let k = 0;
     while (file.length && k < 10) {
       const sp = file.shift(); k++;
@@ -319,10 +322,21 @@ export default function setup(api) {
     try { g.invalidateTargets && g.invalidateTargets(); } catch (_) {}
   };
 
+  const arreterVagues = () => {
+    const g = g0();
+    S.auto = "non";
+    S.arretVagues = true;
+    file.length = 0;
+    vagueEnCours = null;
+    if (g) S.derniere = g.time;
+    S.msg = "Vagues arrêtées. Les infectés déjà présents restent sur la carte.";
+  };
+
   const supprimer = () => {
-    const g = g0(); let n = 0; file.length = 0; vagueEnCours = null;
+    const g = g0(); let n = 0;
+    arreterVagues();
     g.enemies.forEach(e => { if (e._zombie && e.alive) { e._silence = true; try { e.damage(99999, null, g, { zone: "torso" }); n++; } catch (_) {} } });
-    S.msg = n + " infectés supprimés.";
+    S.msg = "Vagues arrêtées ; " + n + " infectés supprimés.";
   };
 
   const raz = () => { S.vague = 0; S.tues = 0; S.survecues = 0; S.msg = "Compteurs remis à zéro."; };
@@ -332,7 +346,7 @@ export default function setup(api) {
     const g = g0(); if (!g || !g.enemies) return;
     for (const e of [...vivants]) {
       if (e.alive) {
-        if (e._zombie === "hurleur" && g.time - e._hurlerT > 14 && vivants.size < MAX_VIVANTS) {
+        if (!S.arretVagues && e._zombie === "hurleur" && g.time - e._hurlerT > 14 && vivants.size < MAX_VIVANTS) {
           e._hurlerT = g.time; emettre(g, e, "hurleur");
           for (let i = 0; i < 3; i++) {
             const a = Math.random() * Math.PI * 2;
@@ -390,13 +404,18 @@ export default function setup(api) {
     liste("Difficulté :", Object.fromEntries(Object.entries(DIFFS).map(([k, v]) => [k, v.nom])), "diff"),
     liste("Direction des vagues :", DIRS, "dir"),
     liste("Taille de la vague :", tailles, "taille", () => { S.taille = +S.taille; }),
-    liste("Vagues automatiques :", { non: "Désactivées", intervalle: "Régulières (jour et nuit)", nuit: "La nuit seulement" }, "auto", () => { const g = g0(); if (g) S.derniere = g.time; }),
+    liste("Vagues automatiques :", { non: "Désactivées", intervalle: "Régulières (jour et nuit)", nuit: "La nuit seulement" }, "auto", () => {
+      const g = g0(); if (g) S.derniere = g.time;
+      if (S.auto === "non") { S.arretVagues = true; file.length = 0; vagueEnCours = null; S.msg = "Vagues automatiques arrêtées ; la file d'apparition est vidée."; }
+      else { S.arretVagues = false; S.msg = "Vagues automatiques activées."; }
+    }),
     liste("Délai entre vagues :", intervalles, "intervalle", () => { S.intervalle = +S.intervalle; }),
     liste("Sons des infectés :", { oui: "Activés", non: "Coupés" }, "sons"),
     liste("Modèle 3D de zombie :", { oui: "Activé (nouvelles vagues)", non: "Coupé (soldat teinté)" }, "modele"),
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
     btn("Lancer une vague maintenant", () => vague(true)),
-    btn("Supprimer tous les infectés", supprimer),
+    btn("Arrêter les vagues", arreterVagues),
+    btn("Arrêter et supprimer les infectés", supprimer),
     btn("Remettre les compteurs à zéro", raz),
     info, stats
   );
