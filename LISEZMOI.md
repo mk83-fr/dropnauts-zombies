@@ -1,6 +1,6 @@
-# Dropnauts : mod Zombies (v0.5.5)
+# Dropnauts : mod Zombies (v0.5.6)
 
-Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.5 ajoute les capacités spéciales des infectés et le vrai cri audio du Hurleur, audible partout sur la carte.
+Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.6 raccourcit à 10 secondes le cri audio du Hurleur, audible partout sur la carte.
 
 ## Installation
 Dans le jeu : Mods, ajouter l'adresse
