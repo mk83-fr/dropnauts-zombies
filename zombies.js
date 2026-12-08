@@ -1,4 +1,4 @@
-// Mod Zombies v0.5.3 : base = Zélotes du culte (corps à corps, sans peur), teintés
+// Mod Zombies v0.5.4 : silhouettes spéciales et Hurleur à cri global
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -105,11 +105,11 @@ export default function setup(api) {
   const MODELES = {
     marcheur: { peau: 0x7fa070, tissu: 0x4a5a48, pantalon: 0x2e3440, sang: 0x6a1a1a, machoire: true },
     coureur:  { peau: 0x9cb060, tissu: 0x6a5a3a, pantalon: 0x3a3a2a, sang: 0x7a2020, machoire: true },
-    colosse:  { peau: 0x5f8a5a, tissu: 0x3a4a38, pantalon: 0x24262c, sang: 0x5a1515, large: 1.3 },
-    cracheur: { peau: 0x4fd0a0, tissu: 0x2a4a3a, pantalon: 0x20303a, sang: 0x2a7a5a, machoire: true, bosses: 0x6af0c0 },
-    hurleur:  { peau: 0xa088c0, tissu: 0x4a3a5a, pantalon: 0x2a2438, sang: 0x5a2a5a, grosseTete: true, machoire: true },
-    explosif: { peau: 0xc8a050, tissu: 0x6a3a1a, pantalon: 0x2a2420, sang: 0x8a3a10, bosses: 0xe07020 },
-    boss:     { peau: 0x3f5f3a, tissu: 0x2a3a28, pantalon: 0x1e2024, sang: 0x4a1010, pointes: true, large: 1.2, machoire: true },
+    colosse:  { peau: 0x5f8a5a, tissu: 0x3a4a38, pantalon: 0x24262c, sang: 0x5a1515, large: 1.3, massif: true },
+    cracheur: { peau: 0x4fd0a0, tissu: 0x2a4a3a, pantalon: 0x20303a, sang: 0x2a7a5a, machoire: true, sacsAcide: 0x6af0c0 },
+    hurleur:  { peau: 0xcbb9b4, tissu: 0x51474a, pantalon: 0x252328, sang: 0x713b40, maigre: true, cotes: true, brasLongs: true, jambesLongues: true, haillons: true, boucheBeante: true, gorge: 0x8e494c },
+    explosif: { peau: 0xc8a050, tissu: 0x6a3a1a, pantalon: 0x2a2420, sang: 0x8a3a10, ventreExplosif: 0xe07020 },
+    boss:     { peau: 0x3f5f3a, tissu: 0x2a3a28, pantalon: 0x1e2024, sang: 0x4a1010, pointes: true, couronne: true, large: 1.2, massif: true, machoire: true },
   };
 
   // ============ DÉMARCHE (pose modifiée image par image) ============
@@ -178,6 +178,7 @@ export default function setup(api) {
     colosse:  { f: 55,  dur: 1.9, f1: [420, 260], vib: 4,  souffle: 0.3,  vol: 0.8 },
     cracheur: { f: 190, dur: 0.8, f1: [800, 500], vib: 15, souffle: 0.7,  vol: 0.45 },
     hurleur:  { f: 420, dur: 1.5, f1: [1100, 1500], vib: 7, souffle: 0.2, vol: 0.7, monte: true },
+    appel:    { f: 1050, dur: 2.2, f1: [1750, 2450], vib: 11, souffle: 0.45, vol: 0.9, monte: true },
     explosif: { f: 110, dur: 0.9, f1: [600, 500], vib: 11, souffle: 0.8,  vol: 0.5, pulse: 8 },
     boss:     { f: 40,  dur: 2.6, f1: [350, 200], vib: 3,  souffle: 0.4,  vol: 1.0 },
     mort:     { f: 130, dur: 0.55, f1: [700, 300], vib: 6, souffle: 0.5,  vol: 0.55 },
@@ -236,6 +237,9 @@ export default function setup(api) {
     try { const w = window.innerWidth; const sp = g.pr.worldToScreen({ x: e.pos.x, y: 1, z: e.pos.z }); pan = (sp.x - w / 2) / (w / 2); } catch (_) {}
     voix(cle, 1 - d / 90, pan);
   };
+
+  // L'appel de renforts est centré et sans atténuation par distance : il traverse toute la carte.
+  const crierHurleur = () => { if (S.sons === "oui") voix("appel", 1, 0); };
 
   // Toutes les 0,5 s : quelques infectés au hasard grognent
   const grognements = () => {
@@ -347,7 +351,7 @@ export default function setup(api) {
     for (const e of [...vivants]) {
       if (e.alive) {
         if (!S.arretVagues && e._zombie === "hurleur" && g.time - e._hurlerT > 14 && vivants.size < MAX_VIVANTS) {
-          e._hurlerT = g.time; emettre(g, e, "hurleur");
+          e._hurlerT = g.time; crierHurleur();
           for (let i = 0; i < 3; i++) {
             const a = Math.random() * Math.PI * 2;
             const p = g.nav.nearestFree(e.pos.x + Math.cos(a) * 4, e.pos.z + Math.sin(a) * 4, 6);
