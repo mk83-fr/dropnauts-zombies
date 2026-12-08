@@ -1,7 +1,7 @@
 {
   "id": "mickael.zombies",
   "name": "Zombies",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Hordes d'infectés au corps à corps. F7 ouvre le menu : lancer une vague, vagues automatiques, tout supprimer. Nécessite « Autoriser le code ».",
   "author": "Mickael",
   "files": {},
