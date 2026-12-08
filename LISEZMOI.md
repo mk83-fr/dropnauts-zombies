@@ -1,6 +1,6 @@
-# Dropnauts : mod Zombies (v0.5.8)
+# Dropnauts : mod Zombies (v0.5.9)
 
-Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.8 donne aux zombies des archétypes propres au mod et masque l'équipement visuel de l'unité de base, armes comprises. Les vagues utilisent des fantassins; le Cracheur garde son crachat acide à distance.
+Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.9 applique les dégâts de contact directement depuis le mod pour que les zombies sans armes blessent bien les unités. Les zombies gardent leurs archétypes dédiés et leurs capacités spéciales.
 
 ## Installation
 Dans le jeu : Mods, ajouter l'adresse
@@ -21,8 +21,8 @@ puis activer « Autoriser le code ».
 - Un **Titan** (boss) accompagne la horde toutes les 5 vagues.
 
 ## Types d'infectés
-- Infecté : lent et plus résistant que le Coureur, attaque au corps à corps.
-- Coureur : rapide et fragile, attaque au corps à corps.
+- Infecté : lent et plus résistant que le Coureur; frappe au contact.
+- Coureur : rapide et fragile; frappe au contact plus vite que le marcheur.
 - Cracheur : projette de l'acide à distance sur une cible proche; l'éclaboussure blesse et ralentit les unités touchées (dès la vague 2).
 - Explosif : se fait exploser quand il atteint une unité proche ou quand il meurt (dès la vague 3).
 - Hurleur : appelle trois Coureurs toutes les 14 secondes (dès la vague 4); son cri s'entend sur toute la carte. Arrêter les vagues coupe ses renforts.
