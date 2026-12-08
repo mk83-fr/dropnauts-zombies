@@ -1,4 +1,4 @@
-// Mod Zombies v0.5.5 : capacités spéciales et cri audio du Hurleur
+// Mod Zombies v0.5.6 : cri du Hurleur raccourci à 10 secondes
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -318,7 +318,7 @@ export default function setup(api) {
     if (S.sons !== "oui") return;
     try {
       if (!audioHurleur) {
-        audioHurleur = new Audio(new URL("sons/hurleur-appel.mp3", import.meta.url).href);
+        audioHurleur = new Audio(new URL("sons/hurleur-appel.mp3?v=0.5.6", import.meta.url).href);
         audioHurleur.preload = "auto";
         audioHurleur.volume = 0.82;
       }
