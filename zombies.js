@@ -1,4 +1,4 @@
-// Mod Zombies v0.4.0 : base = Zélotes du culte (corps à corps, sans peur), teintés
+// Mod Zombies v0.5.0 : base = Zélotes du culte (corps à corps, sans peur), teintés
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -24,7 +24,7 @@ const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
 export default function setup(api) {
   const g0 = () => window.__game;
-  const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
+  const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false };
   const vivants = new Set();
   let vagueEnCours = null; // ensemble des infectés de la vague actuelle
@@ -75,7 +75,9 @@ export default function setup(api) {
     const pv = Math.round(t.hp * d.pv * (1 + Math.min(1.5, 0.06 * Math.max(0, S.vague - 1))));
     e.maxHp = pv; e.hp = pv; e.speed = t.v * d.vit; e.fearless = true;
     try { if (e.mesh && t.taille !== 1) e.mesh.scale.multiplyScalar(t.taille); } catch (_) {}
-    teinter(e, t.teinte);
+    let modeleOk = false;
+    try { modeleOk = S.modele === "oui" && !!MODELE && MODELE.installerModele(e, MODELES[cle] || MODELES.marcheur); } catch (err) { console.warn("[zombies] modèle", err); }
+    if (!modeleOk) teinter(e, t.teinte);
     e._lotVague = lot; e._hurlerT = 0;
     vivants.add(e);
     if (lot) lot.add(e);
@@ -89,6 +91,19 @@ export default function setup(api) {
     const p = g.nav.nearestFree(a.pos.x + Math.cos(angle) * d, a.pos.z + Math.sin(angle) * d, 8);
     if (!p) return null;
     return { x: Array.isArray(p) ? p[0] : p.x, z: Array.isArray(p) ? p[1] : p.z };
+  };
+
+  // ============ MODÈLE 3D (modele.js) ============
+  let MODELE = null;
+  try { import(new URL("modele.js", import.meta.url).href + "?v=" + Date.now()).then(m => { MODELE = m; }).catch(err => console.warn("[zombies] modèle", err)); } catch (err) { console.warn("[zombies] modèle", err); }
+  const MODELES = {
+    marcheur: { peau: 0x7fa070, tissu: 0x4a5a48, pantalon: 0x2e3440, sang: 0x6a1a1a, machoire: true },
+    coureur:  { peau: 0x9cb060, tissu: 0x6a5a3a, pantalon: 0x3a3a2a, sang: 0x7a2020, machoire: true },
+    colosse:  { peau: 0x5f8a5a, tissu: 0x3a4a38, pantalon: 0x24262c, sang: 0x5a1515, large: 1.3 },
+    cracheur: { peau: 0x4fd0a0, tissu: 0x2a4a3a, pantalon: 0x20303a, sang: 0x2a7a5a, machoire: true, bosses: 0x6af0c0 },
+    hurleur:  { peau: 0xa088c0, tissu: 0x4a3a5a, pantalon: 0x2a2438, sang: 0x5a2a5a, grosseTete: true, machoire: true },
+    explosif: { peau: 0xc8a050, tissu: 0x6a3a1a, pantalon: 0x2a2420, sang: 0x8a3a10, bosses: 0xe07020 },
+    boss:     { peau: 0x3f5f3a, tissu: 0x2a3a28, pantalon: 0x1e2024, sang: 0x4a1010, pointes: true, large: 1.2, machoire: true },
   };
 
   // ============ DÉMARCHE (pose modifiée image par image) ============
@@ -120,6 +135,7 @@ export default function setup(api) {
           b.upper.rotation.z = P.sway * Math.sin(T * 2.1) + P.sway * 0.6;
           b.upper.rotation.y = 0.2 * Math.sin(T * 0.9) * Math.sin(T * 0.37);
           if (b.legL) { b.legL.rotation.x = b.legL.rotation.x * P.limp - 0.12; }
+          if (this._zm && MODELE) MODELE.animerBras(this, P.lean, T, false);
         } catch (_) {}
         return r;
       };
@@ -369,6 +385,7 @@ export default function setup(api) {
     liste("Vagues automatiques :", { non: "Désactivées", intervalle: "Régulières (jour et nuit)", nuit: "La nuit seulement" }, "auto", () => { const g = g0(); if (g) S.derniere = g.time; }),
     liste("Délai entre vagues :", intervalles, "intervalle", () => { S.intervalle = +S.intervalle; }),
     liste("Sons des infectés :", { oui: "Activés", non: "Coupés" }, "sons"),
+    liste("Modèle 3D de zombie :", { oui: "Activé (nouvelles vagues)", non: "Coupé (soldat teinté)" }, "modele"),
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
     btn("Lancer une vague maintenant", () => vague(true)),
     btn("Supprimer tous les infectés", supprimer),
