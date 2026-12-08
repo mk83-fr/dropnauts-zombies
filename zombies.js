@@ -1,16 +1,16 @@
-// Mod Zombies v0.5.8 : archétypes dédiés et apparence sans équipement d'origine
+// Mod Zombies v0.5.9 : dégâts de contact gérés par le mod
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
 // Archétypes propres au mod : ils ne sont créés que par le système de vagues.
 const TYPES = {
-  marcheur:  { nom: "Infecté",   role: "zealot",  hp: 60,  v: 2.3, taille: 1.0,  teinte: 0x7fb069 },
-  coureur:   { nom: "Coureur",   role: "zealot",  hp: 35,  v: 5.4, taille: 0.95, teinte: 0xb6c94a },
-  colosse:   { nom: "Colosse",   role: "zealot",  hp: 260, v: 2.0, taille: 1.3,  teinte: 0x4f7a4a },
-  cracheur:  { nom: "Cracheur",  role: "zealot",  hp: 40,  v: 2.6, taille: 1.0,  teinte: 0x4fd0a0 },
-  hurleur:   { nom: "Hurleur",   role: "zealot",  hp: 70,  v: 2.5, taille: 1.05, teinte: 0xa070c8 },
+  marcheur:  { nom: "Infecté",   role: "zealot",  hp: 60,  v: 2.3, taille: 1.0,  teinte: 0x7fb069, degats: 8,  portee: 2.2, delai: 1.4 },
+  coureur:   { nom: "Coureur",   role: "zealot",  hp: 35,  v: 5.4, taille: 0.95, teinte: 0xb6c94a, degats: 7,  portee: 2.2, delai: 0.9 },
+  colosse:   { nom: "Colosse",   role: "zealot",  hp: 260, v: 2.0, taille: 1.3,  teinte: 0x4f7a4a, degats: 20, portee: 2.6, delai: 2.2 },
+  cracheur:  { nom: "Cracheur",  role: "zealot",  hp: 40,  v: 2.6, taille: 1.0,  teinte: 0x4fd0a0, degats: 4,  portee: 2.0, delai: 1.6 },
+  hurleur:   { nom: "Hurleur",   role: "zealot",  hp: 70,  v: 2.5, taille: 1.05, teinte: 0xa070c8, degats: 8,  portee: 2.2, delai: 1.4 },
   explosif:  { nom: "Explosif",  role: "zealot",  hp: 50,  v: 4.0, taille: 1.1,  teinte: 0xe08a3c },
-  boss:      { nom: "Titan",     role: "zealot",  hp: 900, v: 2.4, taille: 1.7,  teinte: 0x2f4f2f },
+  boss:      { nom: "Titan",     role: "zealot",  hp: 900, v: 2.4, taille: 1.7,  teinte: 0x2f4f2f, degats: 28, portee: 3.0, delai: 2.2 },
 };
 
 const DIFFS = {
@@ -249,6 +249,31 @@ export default function setup(api) {
     return cible ? { unite: cible, distance } : null;
   };
 
+  // Les armes de l'unité de base sont masquées avec le modèle zombie :
+  // applique donc les coups de contact directement depuis le mod.
+  const attaquerAuContact = (g, e) => {
+    const t = TYPES[e._zombie];
+    if (!t || !t.degats || g.time < (e._zMeleeAt || 0)) return;
+    const cible = cibleProche(g, e, t.portee || 2.2);
+    if (!cible) return;
+    const u = cible.unite;
+    let touche = false;
+    try {
+      if (typeof u.damage === "function") {
+        u.damage(t.degats, e, g, { zone: "torso" });
+        touche = true;
+      }
+    } catch (err) { console.warn("[zombies] coup de contact", err); }
+    if (!touche) {
+      try { g.explode(u.pos.x, u.pos.z, 1.2, t.degats, null); touche = true; }
+      catch (err) { console.warn("[zombies] dégâts de contact", err); }
+    }
+    if (touche) {
+      e._zMeleeAt = g.time + (t.delai || 1.4);
+      emettre(g, e, e._zombie);
+    }
+  };
+
   const ralentirAcide = (u, g, secondes = 3.5) => {
     if (typeof u.speed !== "number" || u.speed <= 0) return;
     if (typeof u._zAcidBaseSpeed !== "number") u._zAcidBaseSpeed = u.speed;
@@ -264,7 +289,9 @@ export default function setup(api) {
   };
 
   const capaciteSpeciale = (g, e) => {
-    if (!e.alive || g.time < e._zActionAt) return;
+    if (!e.alive) return;
+    attaquerAuContact(g, e);
+    if (g.time < e._zActionAt) return;
     if (e._zombie === "cracheur") {
       const cible = cibleProche(g, e, 34);
       if (!cible) return;
