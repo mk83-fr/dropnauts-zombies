@@ -1,4 +1,4 @@
-// Mod Zombies v0.2.1 : base = Zélotes du culte (corps à corps, sans peur), teintés
+// Mod Zombies v0.3.0 : base = Zélotes du culte (corps à corps, sans peur), teintés
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -90,67 +90,74 @@ export default function setup(api) {
   };
 
   // --- lancer une vague ---
+  // Les infectés sont mis en file d'attente et apparaissent petit à petit (évite de figer le jeu).
+  const file = [];
+  const MAX_VIVANTS = 400;
+
   const vague = (manuel) => {
     const g = g0(); if (!g) return;
     const a = ancre(g);
     if (!a) { S.msg = "Aucun Dropnaut au sol : pas de vague."; return; }
     S.vague++;
-    const d = D();
-    let n = S.taille > 0 ? S.taille : Math.round(d.base * (1 + d.croiss * (S.vague - 1)));
-    n = Math.min(n, 90);
-    // direction de la vague
+    // +50 infectés à chaque vague : 50, 100, 150, 200...
+    let n = S.taille > 0 ? S.taille : 50 * S.vague;
+    n = Math.min(n, MAX_VIVANTS);
+    const lot = new Set(); vagueEnCours = lot; lot._attente = 0;
+    const boss = S.vague % 5 === 0;
     let cap = null;
     if (S.dir === "hasard") cap = Math.random() * Math.PI * 2;
     else if (ANGLES[S.dir] !== undefined) cap = ANGLES[S.dir];
-    const lot = new Set(); vagueEnCours = lot;
-    const boss = S.vague % 5 === 0;
-    let ok = 0, nbGroupes = 0;
+    let nbGroupes = 0, centres = [];
     if (S.dir === "groupes") {
-      // La vague se divise en plusieurs groupes, chacun sur un point différent
-      // (angle différent, et pas forcément autour du même Dropnaut).
-      nbGroupes = Math.min(6, 3 + (S.vague >= 4 ? 1 : 0) + (S.vague >= 8 ? 1 : 0) + (n >= 40 ? 1 : 0));
+      nbGroupes = Math.min(8, 3 + Math.floor(n / 40));
       const decal = Math.random() * Math.PI * 2;
-      const centres = [];
       for (let k = 0; k < nbGroupes; k++) {
         const ang = decal + (k / nbGroupes) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
-        const ref = ancre(g) || a;
-        const c = point(g, ref, ang, 42, 64);
+        const c = point(g, ancre(g) || a, ang, 42, 64);
         if (c) centres.push(c);
       }
       if (!centres.length) centres.push(point(g, a, 0, 42, 64) || { x: a.pos.x + 45, z: a.pos.z });
       nbGroupes = centres.length;
-      for (let i = 0; i < n; i++) {
-        const c = centres[i % nbGroupes];
-        const j = Math.random() * Math.PI * 2, r = Math.random() * 7;
-        const pt = g.nav.nearestFree(c.x + Math.cos(j) * r, c.z + Math.sin(j) * r, 6);
-        if (!pt) continue;
-        try { creer(g, Array.isArray(pt) ? pt[0] : pt.x, Array.isArray(pt) ? pt[1] : pt.z, tirer(S.vague), lot); ok++; } catch (err) { console.warn("[zombies]", err); }
-      }
-      if (boss) {
-        const c = centres[Math.floor(Math.random() * centres.length)];
-        try { creer(g, c.x, c.z, "boss", lot); ok++; } catch (err) { console.warn("[zombies] boss", err); }
-      }
-    } else {
-      for (let i = 0; i < n; i++) {
-        const angle = cap === null ? Math.random() * Math.PI * 2 : cap + (Math.random() - 0.5) * 1.2;
-        const p = point(g, a, angle, 40, 62);
-        if (!p) continue;
-        try { creer(g, p.x, p.z, tirer(S.vague), lot); ok++; } catch (err) { console.warn("[zombies]", err); }
-      }
-      if (boss) {
-        const p = point(g, a, cap === null ? Math.random() * Math.PI * 2 : cap, 55, 70);
-        if (p) { try { creer(g, p.x, p.z, "boss", lot); ok++; } catch (err) { console.warn("[zombies] boss", err); } }
-      }
     }
-    try { g.invalidateTargets && g.invalidateTargets(); } catch (_) {}
+    const specs = [];
+    for (let i = 0; i < n; i++) {
+      specs.push({ cle: tirer(S.vague), lot, ancre: a, cap, centre: centres.length ? centres[i % centres.length] : null });
+    }
+    if (boss) specs.push({ cle: "boss", lot, ancre: a, cap, centre: centres.length ? centres[Math.floor(Math.random() * centres.length)] : null, grand: true });
+    lot._attente = specs.length;
+    file.push(...specs);
     S.derniere = g.time;
     const lieu = S.dir === "groupes" ? "en " + nbGroupes + " groupes, de points différents" : cap === null ? "de partout" : "du côté " + (S.dir === "hasard" ? "d'une direction inconnue" : S.dir);
-    S.msg = "Vague " + S.vague + " : " + ok + " infectés arrivent " + lieu + (boss ? ", avec un TITAN !" : " !");
+    S.msg = "Vague " + S.vague + " : " + specs.length + " infectés arrivent " + lieu + (boss ? ", avec un TITAN !" : " !");
     try { g.alert && g.alert((boss ? "Un Titan mène la horde ! " : "Une horde approche ! ") + "Vague " + S.vague, "warn", 6); } catch (_) {}
   };
 
+  // Fait apparaître une partie de la file (appelé toutes les 250 ms)
+  const faireApparaitre = () => {
+    const g = g0(); if (!g || !file.length) return;
+    let k = 0;
+    while (file.length && k < 10) {
+      const sp = file.shift(); k++;
+      if (sp.lot) sp.lot._attente--;
+      if (vivants.size >= MAX_VIVANTS + 40) continue;
+      try {
+        let p;
+        if (sp.centre) {
+          const j = Math.random() * Math.PI * 2, r = Math.random() * 9;
+          const pt = g.nav.nearestFree(sp.centre.x + Math.cos(j) * r, sp.centre.z + Math.sin(j) * r, 6);
+          p = pt ? { x: Array.isArray(pt) ? pt[0] : pt.x, z: Array.isArray(pt) ? pt[1] : pt.z } : null;
+        } else {
+          const angle = sp.cap === null ? Math.random() * Math.PI * 2 : sp.cap + (Math.random() - 0.5) * 1.2;
+          p = point(g, sp.ancre, angle, 40, 66);
+        }
+        if (p) creer(g, p.x, p.z, sp.cle, sp.lot);
+      } catch (err) { console.warn("[zombies]", err); }
+    }
+    try { g.invalidateTargets && g.invalidateTargets(); } catch (_) {}
+  };
+
   const supprimer = () => {
-    const g = g0(); let n = 0;
+    const g = g0(); let n = 0; file.length = 0; vagueEnCours = null;
     g.enemies.forEach(e => { if (e._zombie && e.alive) { e._silence = true; try { e.damage(99999, null, g, { zone: "torso" }); n++; } catch (_) {} } });
     S.msg = n + " infectés supprimés.";
   };
@@ -162,7 +169,7 @@ export default function setup(api) {
     const g = g0(); if (!g || !g.enemies) return;
     for (const e of [...vivants]) {
       if (e.alive) {
-        if (e._zombie === "hurleur" && g.time - e._hurlerT > 14 && vivants.size < 120) {
+        if (e._zombie === "hurleur" && g.time - e._hurlerT > 14 && vivants.size < MAX_VIVANTS) {
           e._hurlerT = g.time;
           for (let i = 0; i < 3; i++) {
             const a = Math.random() * Math.PI * 2;
@@ -181,7 +188,7 @@ export default function setup(api) {
       }
     }
     // une vague est survécue quand tous ses infectés sont morts
-    if (vagueEnCours && vagueEnCours.size > 0) {
+    if (vagueEnCours && vagueEnCours.size > 0 && !(vagueEnCours._attente > 0)) {
       let reste = false; for (const e of vagueEnCours) if (e.alive) { reste = true; break; }
       if (!reste) { S.survecues++; S.msg = "Vague " + S.vague + " survécue !"; vagueEnCours = null; }
     }
@@ -193,6 +200,7 @@ export default function setup(api) {
       if (n && g.time - S.derniere > S.intervalle) vague(false);
       S.nuitAvant = n;
     }
+    majBadge();
     if (p.style.display !== "none") maj();
   };
 
@@ -211,7 +219,7 @@ export default function setup(api) {
   const titre = document.createElement("b"); titre.textContent = "Zombies (F7)";
   const info = document.createElement("div"); info.style.cssText = "margin-top:6px;font-size:12px;opacity:.9;min-height:3.4em;line-height:1.4";
   const stats = document.createElement("div"); stats.style.cssText = "margin-top:4px;font-size:12px;opacity:.85;border-top:1px solid #3a5a30;padding-top:4px";
-  const tailles = { 0: "Automatique (selon difficulté)", 5: "5 infectés", 15: "15 infectés", 30: "30 infectés", 60: "60 infectés" };
+  const tailles = { 0: "Automatique : +50 par vague", 5: "5 infectés", 15: "15 infectés", 30: "30 infectés", 60: "60 infectés" };
   const intervalles = { 45: "Toutes les 45 s", 90: "Toutes les 90 s", 180: "Toutes les 3 min" };
   p.append(
     titre,
@@ -231,11 +239,25 @@ export default function setup(api) {
     stats.textContent = "Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + (nuit() ? " · NUIT" : "");
   };
   document.body.appendChild(p);
+
+  // Compteur de vague toujours visible (en haut au centre)
+  const badge = document.createElement("div"); badge.id = "zombies-compteur";
+  badge.style.cssText = "position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99998;background:rgba(15,25,15,.88);color:#d8f0cc;border:1px solid #5a8a4a;border-radius:8px;padding:5px 14px;font:600 14px system-ui,sans-serif;pointer-events:none;display:none;white-space:nowrap";
+  document.body.appendChild(badge);
+  const majBadge = () => {
+    const g = g0(); if (!g) return;
+    if (S.vague === 0) { badge.style.display = "none"; return; }
+    const vivantsN = g.enemies.filter(e => e._zombie && e.alive).length + file.length;
+    badge.style.display = "block";
+    const prochaine = S.taille > 0 ? S.taille : 50 * (S.vague + 1);
+    badge.textContent = "VAGUE " + S.vague + " · " + vivantsN + " infectés restants" + (file.length ? " (+" + file.length + " en approche)" : "") + " · prochaine : " + prochaine;
+  };
   const touche = (ev) => {
     if (ev.key === "F7") { ev.preventDefault(); p.style.display = p.style.display === "none" ? "block" : "none"; maj(); }
   };
   window.addEventListener("keydown", touche, true);
   const boucle = setInterval(tick, 1000);
+  const boucle2 = setInterval(faireApparaitre, 250);
 
-  return () => { clearInterval(boucle); window.removeEventListener("keydown", touche, true); p.remove(); };
+  return () => { clearInterval(boucle); clearInterval(boucle2); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); };
 }

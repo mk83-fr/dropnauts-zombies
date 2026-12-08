@@ -1,4 +1,4 @@
-# Dropnauts : mod Zombies (v0.2.1)
+# Dropnauts : mod Zombies (v0.3.0)
 
 Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche.
 
@@ -10,7 +10,7 @@ puis activer « Autoriser le code ».
 ## Utilisation
 **F7** ouvre le menu Zombies.
 
-- **Difficulté** : Facile, Normal, Cauchemar. Chaque vague est plus grosse et plus costaude que la précédente.
+- **Difficulté** : Facile, Normal, Cauchemar. Les vagues grossissent de 50 infectés à chaque fois (50, 100, 150...), et ils deviennent plus costauds.
 - **Direction des vagues** : plusieurs endroits (la vague se divise en groupes), tout autour, un côté au hasard, ou nord / sud / est / ouest.
 - **Vagues automatiques** : désactivées, régulières, ou **la nuit seulement**.
 - **Lancer une vague maintenant**, **supprimer tous les infectés**, remettre les compteurs à zéro.
