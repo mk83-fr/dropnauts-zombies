@@ -1,6 +1,6 @@
-# Dropnauts : mod Zombies (v0.5.3)
+# Dropnauts : mod Zombies (v0.5.5)
 
-Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.3 ajoute un arrêt complet des apparitions de zombies.
+Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.5 ajoute les capacités spéciales des infectés et le vrai cri audio du Hurleur, audible partout sur la carte.
 
 ## Installation
 Dans le jeu : Mods, ajouter l'adresse
@@ -15,18 +15,18 @@ puis activer « Autoriser le code ».
 - **Vagues automatiques** : désactivées, régulières, ou **la nuit seulement**.
 - **Lancer une vague maintenant**, **arrêter les vagues** (vide aussi les apparitions en attente et coupe les renforts des Hurleurs; les infectés déjà sur la carte restent), **arrêter et supprimer les infectés**, remettre les compteurs à zéro.
 - **Compteurs** : numéro de vague, vagues survécues, infectés tués.
-- **Modèle 3D de zombie** (`modele.js`) : torse déchiré, tête penchée aux yeux jaunes, bras tendus avec griffes, jambes abîmées. Chaque type a ses couleurs (le Cracheur a des poches d'acide, l'Explosif des bulles orange, le Titan des pointes d'os). Désactivable dans le menu.
+- **Modèle 3D de zombie** (`modele.js`) : le Hurleur est pâle et décharné, avec les côtes visibles, de longs membres, des vêtements en lambeaux et la gorge ouverte. Le Colosse est gris, chauve et hyper-musclé, avec des cicatrices, une bouche rugissante, un débardeur sous une chemise déchirée et des bottes. L'Explosif reprend le look d'un zombie militaire rétro : béret rouge à insigne doré, torse nu, treillis kaki, genouillères, mitaines et bottes. Son énorme ventre et ses pustules orange-jaune sont accentués par une géométrie lumineuse. Le Cracheur est une mutante pâle et voûtée, au long cou, à la mâchoire béante, aux dents acérées et aux tresses noires; elle porte un débardeur beige usé, un pantalon sombre, et crache une bave acide. Le Titan a une masse cornue. Le marcheur et le coureur gardent leur apparence habituelle. Désactivable dans le menu.
 - **Démarche de zombie** : penchés en avant, de travers, une jambe qui traîne, à-coups de la tête. Désactivable dans le menu.
-- **Sons** : grognements synthétisés (aucun fichier audio) : un par type d'infecté, cri du Hurleur, rugissement du Titan, râle de mort. Plus ils sont proches de tes soldats, plus ils sont forts. Désactivables dans le menu.
+- **Sons** : grognements synthétisés, cri du Hurleur lorsqu'il appelle des renforts (audible sur toute la carte), rugissement du Titan et râle de mort. Le fichier du cri `sons/hurleur-appel.mp3` est de DRAGON-STUDIO, via Pixabay. Les grognements locaux varient selon la proximité. Tous les sons sont désactivables dans le menu.
 - Un **Titan** (boss) accompagne la horde toutes les 5 vagues.
 
 ## Types d'infectés
-- Infecté : lent, 60 PV.
-- Coureur : rapide, fragile.
-- Cracheur : tire à distance (dès la vague 2).
-- Explosif : explose à sa mort (dès la vague 3).
-- Hurleur : appelle des renforts toutes les 14 secondes (dès la vague 4).
-- Colosse : grand et résistant (dès la vague 5).
-- Titan : boss.
+- Infecté : lent et plus résistant que le Coureur, attaque au corps à corps.
+- Coureur : rapide et fragile, attaque au corps à corps.
+- Cracheur : tire à distance et projette de l'acide sur une cible proche; l'éclaboussure blesse et ralentit les unités touchées (dès la vague 2).
+- Explosif : se fait exploser quand il atteint une unité proche ou quand il meurt (dès la vague 3).
+- Hurleur : appelle trois Coureurs toutes les 14 secondes (dès la vague 4); son cri s'entend sur toute la carte. Arrêter les vagues coupe ses renforts.
+- Colosse : lent et résistant; frappe le sol quand des unités s'approchent (dès la vague 5).
+- Titan : boss des vagues multiples de cinq; annonce son piétinement, puis frappe une grande zone autour de lui.
 
 Base technique : les Zélotes du culte (corps à corps, sans peur), teintés. Le Cracheur est un tireur raider.
