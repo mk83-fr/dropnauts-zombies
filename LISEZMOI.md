@@ -1,4 +1,4 @@
-# Dropnauts : mod Zombies (v0.2.0)
+# Dropnauts : mod Zombies (v0.2.1)
 
 Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche.
 
@@ -8,14 +8,22 @@ Dans le jeu : Mods, ajouter l'adresse
 puis activer « Autoriser le code ».
 
 ## Utilisation
-- **F7** ouvre le menu Zombies.
-- **Lancer une vague** : 5, 15, 30 ou 60 infectés arrivent depuis 40 à 60 m d'un de tes Dropnauts au sol.
-- **Vagues automatiques** : une vague toute les 90 secondes de jeu.
-- **Supprimer tous les infectés**.
+**F7** ouvre le menu Zombies.
+
+- **Difficulté** : Facile, Normal, Cauchemar. Chaque vague est plus grosse et plus costaude que la précédente.
+- **Direction des vagues** : plusieurs endroits (la vague se divise en groupes), tout autour, un côté au hasard, ou nord / sud / est / ouest.
+- **Vagues automatiques** : désactivées, régulières, ou **la nuit seulement**.
+- **Lancer une vague maintenant**, **supprimer tous les infectés**, remettre les compteurs à zéro.
+- **Compteurs** : numéro de vague, vagues survécues, infectés tués.
+- Un **Titan** (boss) accompagne la horde toutes les 5 vagues.
 
 ## Types d'infectés
-- Infecté : 60 PV, lent.
-- Coureur : 35 PV, rapide.
-- Colosse : 260 PV, plus grand et lent.
+- Infecté : lent, 60 PV.
+- Coureur : rapide, fragile.
+- Cracheur : tire à distance (dès la vague 2).
+- Explosif : explose à sa mort (dès la vague 3).
+- Hurleur : appelle des renforts toutes les 14 secondes (dès la vague 4).
+- Colosse : grand et résistant (dès la vague 5).
+- Titan : boss.
 
-Base technique : les Zélotes du culte (corps à corps, sans peur), teintés en vert.
+Base technique : les Zélotes du culte (corps à corps, sans peur), teintés. Le Cracheur est un tireur raider.

@@ -1,4 +1,4 @@
-// Mod Zombies v0.2.0 : base = Zélotes du culte (corps à corps, sans peur), teintés
+// Mod Zombies v0.2.1 : base = Zélotes du culte (corps à corps, sans peur), teintés
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -18,13 +18,13 @@ const DIFFS = {
   cauchemar: { nom: "Cauchemar", base: 16, croiss: 0.45, pv: 1.3, vit: 1.15 },
 };
 
-const DIRS = { tout: "Tout autour", hasard: "Un côté au hasard", nord: "Nord", sud: "Sud", est: "Est", ouest: "Ouest" };
+const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (éparpillés)", hasard: "Un côté au hasard", nord: "Nord", sud: "Sud", est: "Est", ouest: "Ouest" };
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
 export default function setup(api) {
   const g0 = () => window.__game;
-  const S = { diff: "normal", dir: "tout", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
+  const S = { diff: "normal", dir: "groupes", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false };
   const vivants = new Set();
   let vagueEnCours = null; // ensemble des infectés de la vague actuelle
@@ -104,20 +104,47 @@ export default function setup(api) {
     else if (ANGLES[S.dir] !== undefined) cap = ANGLES[S.dir];
     const lot = new Set(); vagueEnCours = lot;
     const boss = S.vague % 5 === 0;
-    let ok = 0;
-    for (let i = 0; i < n; i++) {
-      const angle = cap === null ? Math.random() * Math.PI * 2 : cap + (Math.random() - 0.5) * 1.2;
-      const p = point(g, a, angle, 40, 62);
-      if (!p) continue;
-      try { creer(g, p.x, p.z, tirer(S.vague), lot); ok++; } catch (err) { console.warn("[zombies]", err); }
-    }
-    if (boss) {
-      const p = point(g, a, cap === null ? Math.random() * Math.PI * 2 : cap, 55, 70);
-      if (p) { try { creer(g, p.x, p.z, "boss", lot); ok++; } catch (err) { console.warn("[zombies] boss", err); } }
+    let ok = 0, nbGroupes = 0;
+    if (S.dir === "groupes") {
+      // La vague se divise en plusieurs groupes, chacun sur un point différent
+      // (angle différent, et pas forcément autour du même Dropnaut).
+      nbGroupes = Math.min(6, 3 + (S.vague >= 4 ? 1 : 0) + (S.vague >= 8 ? 1 : 0) + (n >= 40 ? 1 : 0));
+      const decal = Math.random() * Math.PI * 2;
+      const centres = [];
+      for (let k = 0; k < nbGroupes; k++) {
+        const ang = decal + (k / nbGroupes) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+        const ref = ancre(g) || a;
+        const c = point(g, ref, ang, 42, 64);
+        if (c) centres.push(c);
+      }
+      if (!centres.length) centres.push(point(g, a, 0, 42, 64) || { x: a.pos.x + 45, z: a.pos.z });
+      nbGroupes = centres.length;
+      for (let i = 0; i < n; i++) {
+        const c = centres[i % nbGroupes];
+        const j = Math.random() * Math.PI * 2, r = Math.random() * 7;
+        const pt = g.nav.nearestFree(c.x + Math.cos(j) * r, c.z + Math.sin(j) * r, 6);
+        if (!pt) continue;
+        try { creer(g, Array.isArray(pt) ? pt[0] : pt.x, Array.isArray(pt) ? pt[1] : pt.z, tirer(S.vague), lot); ok++; } catch (err) { console.warn("[zombies]", err); }
+      }
+      if (boss) {
+        const c = centres[Math.floor(Math.random() * centres.length)];
+        try { creer(g, c.x, c.z, "boss", lot); ok++; } catch (err) { console.warn("[zombies] boss", err); }
+      }
+    } else {
+      for (let i = 0; i < n; i++) {
+        const angle = cap === null ? Math.random() * Math.PI * 2 : cap + (Math.random() - 0.5) * 1.2;
+        const p = point(g, a, angle, 40, 62);
+        if (!p) continue;
+        try { creer(g, p.x, p.z, tirer(S.vague), lot); ok++; } catch (err) { console.warn("[zombies]", err); }
+      }
+      if (boss) {
+        const p = point(g, a, cap === null ? Math.random() * Math.PI * 2 : cap, 55, 70);
+        if (p) { try { creer(g, p.x, p.z, "boss", lot); ok++; } catch (err) { console.warn("[zombies] boss", err); } }
+      }
     }
     try { g.invalidateTargets && g.invalidateTargets(); } catch (_) {}
     S.derniere = g.time;
-    const lieu = cap === null ? "de partout" : "du côté " + (S.dir === "hasard" ? "d'une direction inconnue" : S.dir);
+    const lieu = S.dir === "groupes" ? "en " + nbGroupes + " groupes, de points différents" : cap === null ? "de partout" : "du côté " + (S.dir === "hasard" ? "d'une direction inconnue" : S.dir);
     S.msg = "Vague " + S.vague + " : " + ok + " infectés arrivent " + lieu + (boss ? ", avec un TITAN !" : " !");
     try { g.alert && g.alert((boss ? "Un Titan mène la horde ! " : "Une horde approche ! ") + "Vague " + S.vague, "warn", 6); } catch (_) {}
   };
