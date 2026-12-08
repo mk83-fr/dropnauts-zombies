@@ -1,8 +1,8 @@
 {
   "id": "mickael.zombies",
   "name": "Zombies",
-  "version": "0.5.1",
-  "description": "Hordes d'infectés hostiles au corps à corps. F7 ouvre le menu : lancer une vague, vagues automatiques, tout supprimer. Nécessite « Autoriser le code ».",
+  "version": "0.5.2",
+  "description": "Hordes d'infectés au corps à corps, qui apparaissent autour de la ville et attaquent les Dropnauts. F7 ouvre le menu. Nécessite « Autoriser le code ».",
   "author": "Mickael",
   "files": {},
   "script": "lanceur.js"
