@@ -1,6 +1,6 @@
-# Dropnauts : mod Zombies (v0.5.7)
+# Dropnauts : mod Zombies (v0.5.8)
 
-Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.7 limite les apparitions des vagues aux fantassins pour éviter les chars et hélicoptères. Le Cracheur garde son crachat acide à distance.
+Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.8 donne aux zombies des archétypes propres au mod et masque l'équipement visuel de l'unité de base, armes comprises. Les vagues utilisent des fantassins; le Cracheur garde son crachat acide à distance.
 
 ## Installation
 Dans le jeu : Mods, ajouter l'adresse
