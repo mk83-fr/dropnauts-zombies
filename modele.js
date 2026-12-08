@@ -242,9 +242,16 @@ export function installerModele(e, opts) {
     } catch (_) {}
   }
   const z = { corps: mk(geo.corps), lueur: geo.lueur ? mk(geo.lueur, matLueur) : null, brasG: mk(geo.brasG), brasD: mk(geo.brasD), jambeG: mk(geo.jambeG), jambeD: mk(geo.jambeD) };
-  // masquer l'ancien corps
-  const anciens = [...b.upper.children, ...b.legL.children, ...b.legR.children];
-  anciens.forEach(c => { c.visible = false; });
+  // Cacher les maillages de l'unité de base, y compris ses armes et accessoires.
+  // Le squelette reste en place pour que l'animation du jeu continue à fonctionner.
+  const nouveaux = new Set(Object.values(z).filter(Boolean));
+  const racine = e.mesh || b.upper;
+  if (typeof racine.traverse === "function") {
+    racine.traverse(o => { if (o.isMesh && !nouveaux.has(o)) o.visible = false; });
+  } else {
+    const anciens = [...b.upper.children, ...b.legL.children, ...b.legR.children];
+    anciens.forEach(c => { if (!nouveaux.has(c)) c.visible = false; });
+  }
   b.upper.add(z.corps);
   if (z.lueur) b.upper.add(z.lueur);
   z.brasG.position.set(-0.3 * (opts.large || 1) * (opts.maigre ? 0.78 : 1), 0.54, 0.02);
