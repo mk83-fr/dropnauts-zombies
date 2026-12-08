@@ -1,4 +1,4 @@
-// Mod Zombies v0.5.0 : base = Zélotes du culte (corps à corps, sans peur), teintés
+// Mod Zombies v0.5.1 : base = Zélotes du culte (corps à corps, sans peur), teintés
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -69,7 +69,13 @@ export default function setup(api) {
 
   const creer = (g, x, z, cle, lot) => {
     const t = TYPES[cle], d = D();
-    const e = g.spawnEnemy(x, z, { mode: t.mode || "swarm" }, t.role);
+    // Le jeu peut rendre calmes les unités en mode swarm selon la faction du site.
+    // Le mode assault garde les zombies hostiles et leur fait poursuivre leurs cibles.
+    const e = g.spawnEnemy(x, z, { mode: "assault", fixed: true }, t.role);
+    if (!e) return null;
+    e.calm = false; e.neutral = false;
+    if (e.ai) { e.ai.calm = false; e.ai.mode = "assault"; e.ai.fixed = true; }
+    g.invalidateTargets?.();
     e._zombie = cle;
     e.name = t.nom + " " + Math.floor(Math.random() * 900 + 100);
     const pv = Math.round(t.hp * d.pv * (1 + Math.min(1.5, 0.06 * Math.max(0, S.vague - 1))));
