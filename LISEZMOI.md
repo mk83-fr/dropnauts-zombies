@@ -1,6 +1,6 @@
-# Dropnauts : mod Zombies (v0.5.1)
+# Dropnauts : mod Zombies (v0.5.3)
 
-Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.1 corrige le ciblage des infectés après la mise à jour du jeu.
+Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.3 ajoute un arrêt complet des apparitions de zombies.
 
 ## Installation
 Dans le jeu : Mods, ajouter l'adresse
@@ -13,7 +13,7 @@ puis activer « Autoriser le code ».
 - **Difficulté** : Facile, Normal, Cauchemar. Les vagues grossissent de 50 infectés à chaque fois (50, 100, 150...), et ils deviennent plus costauds.
 - **Direction des vagues** : plusieurs endroits (la vague se divise en groupes), tout autour, un côté au hasard, ou nord / sud / est / ouest.
 - **Vagues automatiques** : désactivées, régulières, ou **la nuit seulement**.
-- **Lancer une vague maintenant**, **supprimer tous les infectés**, remettre les compteurs à zéro.
+- **Lancer une vague maintenant**, **arrêter les vagues** (vide aussi les apparitions en attente et coupe les renforts des Hurleurs; les infectés déjà sur la carte restent), **arrêter et supprimer les infectés**, remettre les compteurs à zéro.
 - **Compteurs** : numéro de vague, vagues survécues, infectés tués.
 - **Modèle 3D de zombie** (`modele.js`) : torse déchiré, tête penchée aux yeux jaunes, bras tendus avec griffes, jambes abîmées. Chaque type a ses couleurs (le Cracheur a des poches d'acide, l'Explosif des bulles orange, le Titan des pointes d'os). Désactivable dans le menu.
 - **Démarche de zombie** : penchés en avant, de travers, une jambe qui traîne, à-coups de la tête. Désactivable dans le menu.
