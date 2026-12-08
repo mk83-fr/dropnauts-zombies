@@ -1,6 +1,6 @@
-# Dropnauts : mod Zombies (v0.5.9)
+# Dropnauts : mod Zombies (v0.6.1)
 
-Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.9 applique les dégâts de contact directement depuis le mod pour que les zombies sans armes blessent bien les unités. Les zombies gardent leurs archétypes dédiés et leurs capacités spéciales.
+Hordes d'infectés hostiles avec cibles humaines et bâtiments, variantes spatiales, infection et équipement de survie. Mod de Mickael, séparé de la traduction et du menu de triche. Tout reste dans le mod zombie.
 
 ## Installation
 Dans le jeu : Mods, ajouter l'adresse
@@ -13,7 +13,12 @@ puis activer « Autoriser le code ».
 - **Difficulté** : Facile, Normal, Cauchemar. Les vagues grossissent de 50 infectés à chaque fois (50, 100, 150...), et ils deviennent plus costauds.
 - **Direction des vagues** : plusieurs endroits (la vague se divise en groupes), tout autour, un côté au hasard, ou nord / sud / est / ouest.
 - **Vagues automatiques** : désactivées, régulières, ou **la nuit seulement**.
-- **Lancer une vague maintenant**, **arrêter les vagues** (vide aussi les apparitions en attente et coupe les renforts des Hurleurs; les infectés déjà sur la carte restent), **arrêter et supprimer les infectés**, remettre les compteurs à zéro.
+- **Lancer une vague maintenant**, **arrêter les vagues** (annule la file, les brèches retardées et les renforts des Hurleurs; les infectés déjà sur la carte restent), **arrêter et supprimer les infectés**, remettre les compteurs à zéro.
+- Les infectés frappent les soldats, civils, colons et structures construites. Les attaques de mêlée infligent directement leurs dégâts; les structures sont endommagées par le système de dégâts du FOB.
+- **Leurre sonore** : coûte 4 ravitaillements, attire les zombies proches pendant 16 s, puis refroidit 30 s.
+- **Mine improvisée** : coûte 8 ravitaillements, s'arme en 2 s, reste 65 s et explose au passage d'un infecté. Trois mines au maximum.
+- **Spray anti-infection** : coûte 5 ravitaillements et soigne l'allié infecté le plus proche. Les morsures des marcheurs, coureurs et saboteurs ralentissent temporairement la cible.
+- Une **brèche latérale** peut survenir pendant une vague : un petit groupe de dérivants et saboteurs apparaît après une alerte.
 - **Compteurs** : numéro de vague, vagues survécues, infectés tués.
 - **Modèle 3D de zombie** (`modele.js`) : le Hurleur est pâle et décharné, avec les côtes visibles, de longs membres, des vêtements en lambeaux et la gorge ouverte. Le Colosse est gris, chauve et hyper-musclé, avec des cicatrices, une bouche rugissante, un débardeur sous une chemise déchirée et des bottes. L'Explosif reprend le look d'un zombie militaire rétro : béret rouge à insigne doré, torse nu, treillis kaki, genouillères, mitaines et bottes. Son énorme ventre et ses pustules orange-jaune sont accentués par une géométrie lumineuse. Le Cracheur est une mutante pâle et voûtée, au long cou, à la mâchoire béante, aux dents acérées et aux tresses noires; elle porte un débardeur beige usé, un pantalon sombre, et crache une bave acide. Le Titan a une masse cornue. Le marcheur et le coureur gardent leur apparence habituelle. Désactivable dans le menu.
 - **Démarche de zombie** : penchés en avant, de travers, une jambe qui traîne, à-coups de la tête. Désactivable dans le menu.
@@ -23,10 +28,13 @@ puis activer « Autoriser le code ».
 ## Types d'infectés
 - Infecté : lent et plus résistant que le Coureur; frappe au contact.
 - Coureur : rapide et fragile; frappe au contact plus vite que le marcheur.
-- Cracheur : projette de l'acide à distance sur une cible proche; l'éclaboussure blesse et ralentit les unités touchées (dès la vague 2).
-- Explosif : se fait exploser quand il atteint une unité proche ou quand il meurt (dès la vague 3).
-- Hurleur : appelle trois Coureurs toutes les 14 secondes (dès la vague 4); son cri s'entend sur toute la carte. Arrêter les vagues coupe ses renforts.
-- Colosse : lent et résistant; frappe le sol quand des unités s'approchent (dès la vague 5).
+- Cracheur : annonce un petit nuage d'acide qui brûle et ralentit une zone pendant 4 s; les soldats doivent quitter leur couvert (dès la vague 2).
+- Explosif : choisit les défenses regroupées, avertit 2,5 s avant la détonation et explose aussi après sa mort (dès la vague 3).
+- Hurleur : appelle trois Coureurs toutes les 14 secondes (dès la vague 4); pendant son cri, il subit 2,5 fois les dégâts. Son appel s'entend sur toute la carte; arrêter les vagues coupe ses renforts.
+- Colosse : encaisse 45 % des dégâts, privilégie les murs et leur inflige de lourds coups (dès la vague 5).
 - Titan : boss des vagues multiples de cinq; annonce son piétinement, puis frappe une grande zone autour de lui.
+- Briseur pressurisé : lent et résistant, frappe lourdement soldats et bâtiments (dès la vague 3).
+- Dérivant : rapide et fragile, arrive par les flancs et traverse vite les lignes (dès la vague 4).
+- Saboteur : choisit volontiers les structures et leur inflige davantage de dégâts (dès la vague 5).
 
-Base technique : fantassins Zélotes du culte (corps à corps, sans peur), teintés; le crachat acide du Cracheur est géré par le mod.
+Base technique : fantassins Zélotes du culte (corps à corps, sans peur), sans armes visibles; les modèles et capacités restent gérés par le mod. Les mines infligent des dégâts uniquement aux infectés du mod.

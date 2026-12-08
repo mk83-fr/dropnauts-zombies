@@ -1,8 +1,8 @@
 {
   "id": "mickael.zombies",
   "name": "Zombies",
-  "version": "0.5.9",
-  "description": "Hordes d'infectés hostiles, capacités spéciales et cri audio global du Hurleur. F7 ouvre le menu. Nécessite « Autoriser le code ».",
+  "version": "0.6.1",
+  "description": "Hordes hostiles, attaques de structures, rôles spécialisés, infection, leurres et pièges. F7 ouvre le menu. Nécessite « Autoriser le code ».",
   "author": "Mickael",
   "files": {},
   "script": "lanceur.js"

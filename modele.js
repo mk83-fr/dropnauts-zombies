@@ -61,7 +61,8 @@ function pieces(o) {
     musculaire, debardeur, vesteDechiree, cicatrices, bottes, yeuxPales,
     torseNu, beret, insigne, treillis, genouilleres, mitaines, pustules, brasEcartes,
     couLong, tresses, dents, commissures, baveAcide, tachesSombres, piedsNus,
-    griffesSang, minceFeminin, debardeurDechire, brasNus } = o;
+    griffesSang, minceFeminin, debardeurDechire, brasNus,
+    casque, visiere, combinaison, bouteilles, gilet, outils, sacDos, derives } = o;
   const w = large || 1, fin = maigre ? 0.72 : 1;
   // corps + tête
   const corps = nouveau(), lueur = nouveau();
@@ -100,6 +101,41 @@ function pieces(o) {
     boite(corps, [0.02, 0.96, 0.04], [0.31, 0.09, 0.28], [0, 0, -0.08], beret);
     boite(corps, [0.02, 0.925, 0.185], [0.16, 0.035, 0.12], [0, 0, -0.08], beret);
     if (insigne) boite(corps, [0.02, 0.96, 0.19], [0.055, 0.055, 0.025], null, insigne);
+  }
+  if (casque) {
+    boite(corps, [0.02, 0.88, 0.015], [0.32, 0.23, 0.29], null, casque);
+    boite(corps, [0.02, 0.83, 0.16], [0.23, 0.075, 0.055], null, visiere || 0x55b9c9);
+    boite(corps, [-0.17, 0.88, 0.02], [0.035, 0.16, 0.28], null, 0x35434a);
+    boite(corps, [0.21, 0.89, 0.02], [0.04, 0.1, 0.1], null, 0x343d42);
+  }
+  if (combinaison) {
+    boite(corps, [0, 0.34, 0.17], [0.48 * w, 0.53, 0.12], null, combinaison);
+    boite(corps, [0, 0.35, 0.24], [0.16, 0.16, 0.025], null, 0x9aa6a6);
+    boite(corps, [0.18, 0.27, 0.17], [0.09, 0.12, 0.035], null, 0x39464b);
+    for (const side of [-1, 1]) boite(corps, [side * 0.12, 0.47, 0.245], [0.045, 0.035, 0.018], null, 0xd5a64a);
+  }
+  if (bouteilles) for (const side of [-1, 1]) {
+    boite(corps, [side * 0.2, 0.29, -0.22], [0.11, 0.39, 0.12], null, 0x45535b);
+    boite(corps, [side * 0.2, 0.5, -0.22], [0.12, 0.045, 0.13], null, 0x9ca5a3);
+    boite(corps, [side * 0.2, 0.08, -0.22], [0.12, 0.04, 0.13], null, 0x9ca5a3);
+  }
+  if (gilet) {
+    boite(corps, [-0.22, 0.34, 0.17], [0.12, 0.5, 0.09], null, gilet);
+    boite(corps, [0.22, 0.34, 0.17], [0.12, 0.5, 0.09], null, gilet);
+    for (let i = 0; i < 3; i++) boite(corps, [0.15, 0.42 - i * 0.12, 0.23], [0.1, 0.07, 0.045], null, 0x766846);
+  }
+  if (sacDos) {
+    boite(corps, [0, 0.32, -0.19], [0.34, 0.38, 0.17], null, 0x353a30);
+    boite(corps, [0, 0.14, -0.22], [0.28, 0.11, 0.12], null, 0x564c38);
+  }
+  if (outils) {
+    boite(corps, [0.31, 0.05, 0.03], [0.08, 0.34, 0.08], null, 0x534633);
+    boite(corps, [0.31, 0.22, 0.03], [0.19, 0.055, 0.08], null, 0x89908d);
+    boite(corps, [-0.31, 0.05, 0.02], [0.07, 0.29, 0.07], [0, 0, -0.15], 0x877b60);
+  }
+  if (derives) for (const side of [-1, 1]) {
+    boite(corps, [side * 0.19, 0.46, 0.18], [0.045, 0.13, 0.04], [0, 0, side * -0.35], 0x9aa6a3);
+    boite(corps, [side * 0.12, -0.2, 0.16], [0.04, 0.15, 0.035], [0, 0, side * 0.25], 0x8a9693);
   }
   if (musculaire) {
     // Pectoraux et ventre puissant sous le débardeur ouvert.

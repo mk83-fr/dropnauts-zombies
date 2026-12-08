@@ -1,4 +1,4 @@
-// Mod Zombies v0.5.9 : dégâts de contact gérés par le mod
+// Mod Zombies v0.6.1 : capacités lisibles et contre-jeu
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -6,10 +6,13 @@
 const TYPES = {
   marcheur:  { nom: "Infecté",   role: "zealot",  hp: 60,  v: 2.3, taille: 1.0,  teinte: 0x7fb069, degats: 8,  portee: 2.2, delai: 1.4 },
   coureur:   { nom: "Coureur",   role: "zealot",  hp: 35,  v: 5.4, taille: 0.95, teinte: 0xb6c94a, degats: 7,  portee: 2.2, delai: 0.9 },
-  colosse:   { nom: "Colosse",   role: "zealot",  hp: 260, v: 2.0, taille: 1.3,  teinte: 0x4f7a4a, degats: 20, portee: 2.6, delai: 2.2 },
+  colosse:   { nom: "Colosse",   role: "zealot",  hp: 260, v: 2.0, taille: 1.3,  teinte: 0x4f7a4a, degats: 20, portee: 2.6, delai: 2.2, batiment: 2.4 },
   cracheur:  { nom: "Cracheur",  role: "zealot",  hp: 40,  v: 2.6, taille: 1.0,  teinte: 0x4fd0a0, degats: 4,  portee: 2.0, delai: 1.6 },
   hurleur:   { nom: "Hurleur",   role: "zealot",  hp: 70,  v: 2.5, taille: 1.05, teinte: 0xa070c8, degats: 8,  portee: 2.2, delai: 1.4 },
   explosif:  { nom: "Explosif",  role: "zealot",  hp: 50,  v: 4.0, taille: 1.1,  teinte: 0xe08a3c },
+  combinaison: { nom: "Briseur pressurisé", role: "zealot", hp: 180, v: 1.8, taille: 1.12, teinte: 0x76828a, degats: 13, portee: 2.6, delai: 1.7, batiment: 1.8 },
+  derive:    { nom: "Dérivant", role: "zealot", hp: 42, v: 6.2, taille: 0.9, teinte: 0x91a7a5, degats: 6, portee: 2.1, delai: 0.75 },
+  saboteur:  { nom: "Saboteur", role: "zealot", hp: 95, v: 3.1, taille: 1.0, teinte: 0xc07d48, degats: 8, portee: 2.4, delai: 1.1, batiment: 2.6 },
   boss:      { nom: "Titan",     role: "zealot",  hp: 900, v: 2.4, taille: 1.7,  teinte: 0x2f4f2f, degats: 28, portee: 3.0, delai: 2.2 },
 };
 
@@ -26,7 +29,8 @@ const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 export default function setup(api) {
   const g0 = () => window.__game;
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
-              vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false };
+              vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
+              leurre: null, pieges: [], zonesAcide: [], evenementAt: 0 };
   const vivants = new Set();
   let vagueEnCours = null; // ensemble des infectés de la vague actuelle
 
@@ -39,6 +43,9 @@ export default function setup(api) {
     if (n >= 3) poids.explosif = 1.5;
     if (n >= 4) poids.hurleur = 1;
     if (n >= 5) poids.colosse = 1 + Math.min(3, (n - 5) * 0.3);
+    if (n >= 3) poids.combinaison = 1;
+    if (n >= 4) poids.derive = 1.5;
+    if (n >= 5) poids.saboteur = 1.2;
     const tot = Object.values(poids).reduce((a, b) => a + b, 0);
     let r = Math.random() * tot;
     for (const [k, p] of Object.entries(poids)) { r -= p; if (r < 0) return k; }
@@ -79,6 +86,14 @@ export default function setup(api) {
     e.name = t.nom + " " + Math.floor(Math.random() * 900 + 100);
     const pv = Math.round(t.hp * d.pv * (1 + Math.min(1.5, 0.06 * Math.max(0, S.vague - 1))));
     e.maxHp = pv; e.hp = pv; e.speed = t.v * d.vit; e.fearless = true;
+    if (typeof e.damage === "function" && (cle === "hurleur" || cle === "colosse")) {
+      const damageBase = e.damage;
+      e.damage = function (amount, ...args) {
+        const coeff = this._zombie === "hurleur" && g.time < (this._zHowlUntil || 0) ? 2.5
+          : this._zombie === "colosse" ? 0.55 : 1;
+        return damageBase.call(this, amount * coeff, ...args);
+      };
+    }
     try { if (e.mesh && t.taille !== 1) e.mesh.scale.multiplyScalar(t.taille); } catch (_) {}
     let modeleOk = false;
     try { modeleOk = S.modele === "oui" && !!MODELE && MODELE.installerModele(e, MODELES[cle] || MODELES.marcheur); } catch (err) { console.warn("[zombies] modèle", err); }
@@ -110,6 +125,9 @@ export default function setup(api) {
     cracheur: { peau: 0xb4aca3, tissu: 0xaaa087, pantalon: 0x242326, sang: 0x642f2c, maigre: true, minceFeminin: true, brasLongs: true, jambesLongues: true, brasNus: true, debardeur: 0xb7aa8d, debardeurDechire: true, haillons: true, couLong: true, tresses: 0x171719, boucheBeante: true, dents: 0xe9ddd1, commissures: 0x73383b, baveAcide: 0x65ce72, yeuxPales: true, cicatrices: 0x684d49, tachesSombres: 0x4d4643, griffesSang: 0x6e3430, sacsAcide: 0x7ae49c, piedsNus: true },
     hurleur:  { peau: 0xcbb9b4, tissu: 0x51474a, pantalon: 0x252328, sang: 0x713b40, maigre: true, cotes: true, brasLongs: true, jambesLongues: true, haillons: true, boucheBeante: true, gorge: 0x8e494c },
     explosif: { peau: 0x85817c, tissu: 0x3e4035, pantalon: 0x565940, sang: 0x70423a, large: 1.12, torseNu: true, beret: 0x941b24, insigne: 0xd8b84d, treillis: true, genouilleres: 0x292a27, mitaines: true, bottes: true, boucheBeante: true, yeuxPales: true, ventreExplosif: 0xf05a12, pustules: 0xef6815, brasEcartes: true },
+    combinaison: { peau: 0x8a9295, tissu: 0x59636a, pantalon: 0x303940, sang: 0x5c3030, large: 1.08, casque: 0x45535b, visiere: 0x55b9c9, combinaison: 0x58656c, bouteilles: true },
+    derive: { peau: 0x9ca9a2, tissu: 0x4c5a58, pantalon: 0x282e31, sang: 0x613638, maigre: true, haillons: true, brasLongs: true, jambesLongues: true, derives: true },
+    saboteur: { peau: 0x8f8b79, tissu: 0x55503e, pantalon: 0x34362e, sang: 0x693b2c, gilet: 0x55503e, outils: true, sacDos: true },
     boss:     { peau: 0x3f5f3a, tissu: 0x2a3a28, pantalon: 0x1e2024, sang: 0x4a1010, pointes: true, couronne: true, large: 1.2, massif: true, machoire: true },
   };
 
@@ -123,6 +141,9 @@ export default function setup(api) {
     cracheur: { lean: 0.82, sway: 0.15, limp: 0.70 },
     hurleur:  { lean: -0.12, sway: 0.05, limp: 0.90 },
     explosif: { lean: 0.60, sway: 0.16, limp: 0.80 },
+    combinaison: { lean: 0.28, sway: 0.04, limp: 0.45 },
+    derive: { lean: 0.9, sway: 0.13, limp: 0.7 },
+    saboteur: { lean: 0.52, sway: 0.08, limp: 0.55 },
     boss:     { lean: 0.30, sway: 0.05, limp: 0.80 },
   };
   const installerPose = (e) => {
@@ -228,6 +249,22 @@ export default function setup(api) {
     o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05); nz.stop(t + dur + 0.05);
   };
 
+  const bipLeurre = (g, x, z) => {
+    try {
+      const c = audio(); if (!c || c.state !== "running") return;
+      const t = c.currentTime, o = c.createOscillator(), gain = c.createGain();
+      o.type = "sine"; o.frequency.setValueAtTime(980, t); o.frequency.exponentialRampToValueAtTime(620, t + 0.28);
+      gain.gain.setValueAtTime(0.001, t); gain.gain.linearRampToValueAtTime(0.16, t + 0.025); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+      let out = gain;
+      if (c.createStereoPanner) {
+        const pan = c.createStereoPanner();
+        try { const w = window.innerWidth, sp = g.pr.worldToScreen({ x, y: 0.4, z }); pan.pan.value = Math.max(-1, Math.min(1, (sp.x - w / 2) / (w / 2))); } catch (_) {}
+        gain.connect(pan); out = pan;
+      }
+      out.connect(maitre); o.connect(gain); o.start(t); o.stop(t + 0.34);
+    } catch (_) {}
+  };
+
   // volume et placement d'après la distance au Dropnaut le plus proche et la position à l'écran
   const emettre = (g, e, cle) => {
     if (S.sons !== "oui") return;
@@ -239,14 +276,51 @@ export default function setup(api) {
     voix(cle, 1 - d / 90, pan);
   };
 
-  const ciblesAmies = (g) => g.units.filter(u => u.alive && u.side === "friendly" && !u.extracted && !u.mounted && !u.civilian && !u.colonist);
-  const cibleProche = (g, e, portee = Infinity) => {
-    let cible = null, distance = portee;
-    for (const u of ciblesAmies(g)) {
-      const d = Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z);
-      if (d < distance) { cible = u; distance = d; }
+  const ciblesAmies = (g) => (g.units || []).filter(u => u.alive && u.side === "friendly" && !u.extracted && !u.mounted && !u.boarded && !u.interior);
+  const estMur = (s) => s.kind === "barrier" || /wall|barrier/i.test(String(s.kind || "")) || !!(s.def?.wall || s.def?.barrier);
+  const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => s.alive && s.built && !s.wrecked && (!s.def?.drag || (e?._zombie === "colosse" && estMur(s))));
+  const positionStructure = (s) => s.pos || (Number.isFinite(s.x) && Number.isFinite(s.z) ? { x: s.x, z: s.z } : null);
+  const cibles = (g, e, batiments = false) => {
+    const res = [];
+    for (const u of ciblesAmies(g)) res.push({ unite: u, pos: u.pos, distance: Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z) });
+    if (batiments || e._zombie === "saboteur" || e._zombie === "combinaison" || e._zombie === "colosse") for (const s of structuresAmies(g, e)) {
+      const pos = positionStructure(s); if (!pos) continue;
+      const rayon = Math.max(0, (s.def?.size || 1) * 0.5);
+      res.push({ structure: s, pos, distance: Math.max(0, Math.hypot(pos.x - e.pos.x, pos.z - e.pos.z) - rayon) });
     }
-    return cible ? { unite: cible, distance } : null;
+    return res;
+  };
+  const cibleProche = (g, e, portee = Infinity, batiments = false) => {
+    const choix = cibles(g, e, batiments).filter(x => x.distance <= portee);
+    if (!choix.length) return null;
+    choix.sort((a, b) => {
+      const pref = e._zombie === "saboteur" ? (x => x.structure ? -5 : 0)
+        : e._zombie === "combinaison" ? (x => x.structure ? -2 : 0)
+          : e._zombie === "colosse" ? (x => x.structure && estMur(x.structure) ? -12 : x.structure ? -3 : 0) : (() => 0);
+      return a.distance + pref(a) - b.distance - pref(b);
+    });
+    return choix[0];
+  };
+  const defenseRegroupee = (g, e) => {
+    const points = [
+      ...ciblesAmies(g).map(unite => ({ pos: unite.pos, poids: 1 })),
+      ...structuresAmies(g, e).map(structure => ({ pos: positionStructure(structure), poids: 1.8 })),
+    ].filter(x => x.pos && Number.isFinite(x.pos.x) && Number.isFinite(x.pos.z));
+    let meilleur = null;
+    for (const graine of points) {
+      const groupe = points.filter(x => Math.hypot(x.pos.x - graine.pos.x, x.pos.z - graine.pos.z) <= 10);
+      const score = groupe.reduce((n, x) => n + x.poids, 0) - Math.hypot(e.pos.x - graine.pos.x, e.pos.z - graine.pos.z) * 0.015;
+      if (!meilleur || score > meilleur.score) {
+        const total = groupe.reduce((n, x) => n + x.poids, 0);
+        meilleur = { score, pos: { x: groupe.reduce((n, x) => n + x.pos.x * x.poids, 0) / total, z: groupe.reduce((n, x) => n + x.pos.z * x.poids, 0) / total }, distance: Math.hypot(e.pos.x - graine.pos.x, e.pos.z - graine.pos.z), count: groupe.length };
+      }
+    }
+    return meilleur;
+  };
+  const poursuivre = (g, e, cible) => {
+    if (!cible || g.time < (e._zNextTag || 0) || typeof e.askTag !== "function") return;
+    e._zNextTag = g.time + 1.8;
+    try { e.askTag(g, cible.pos.x, cible.pos.z, "hb"); } catch (_) {}
   };
 
   // Les armes de l'unité de base sont masquées avec le modèle zombie :
@@ -254,65 +328,91 @@ export default function setup(api) {
   const attaquerAuContact = (g, e) => {
     const t = TYPES[e._zombie];
     if (!t || !t.degats || g.time < (e._zMeleeAt || 0)) return;
-    const cible = cibleProche(g, e, t.portee || 2.2);
+    const cible = cibleProche(g, e, t.portee || 2.2, true);
     if (!cible) return;
-    const u = cible.unite;
     let touche = false;
     try {
-      if (typeof u.damage === "function") {
-        u.damage(t.degats, e, g, { zone: "torso" });
+      if (cible.unite && typeof cible.unite.damage === "function") {
+        cible.unite.damage(t.degats, e, g, { zone: "torso" });
+        if (e._zombie === "marcheur" || e._zombie === "coureur" || e._zombie === "saboteur") infecter(cible.unite, g, 20);
+        touche = true;
+      } else if (cible.structure && g.fob?.damageStructure) {
+        g.fob.damageStructure(cible.structure, t.degats * (t.batiment || 1), e);
         touche = true;
       }
     } catch (err) { console.warn("[zombies] coup de contact", err); }
-    if (!touche) {
-      try { g.explode(u.pos.x, u.pos.z, 1.2, t.degats, null); touche = true; }
-      catch (err) { console.warn("[zombies] dégâts de contact", err); }
-    }
     if (touche) {
       e._zMeleeAt = g.time + (t.delai || 1.4);
       emettre(g, e, e._zombie);
     }
   };
 
-  const ralentirAcide = (u, g, secondes = 3.5) => {
+  const appliquerRalentissement = (u, g, cle, secondes, facteur) => {
     if (typeof u.speed !== "number" || u.speed <= 0) return;
-    if (typeof u._zAcidBaseSpeed !== "number") u._zAcidBaseSpeed = u.speed;
-    u._zAcidUntil = Math.max(u._zAcidUntil || 0, g.time + secondes);
-    u.speed = Math.min(u.speed, u._zAcidBaseSpeed * 0.6);
+    if (typeof u._zBaseSpeed !== "number") u._zBaseSpeed = u.speed;
+    u._zEffects ||= {};
+    u._zEffects[cle] = { until: Math.max(u._zEffects[cle]?.until || 0, g.time + secondes), facteur };
+    u.speed = u._zBaseSpeed * Math.min(1, ...Object.values(u._zEffects).map(x => x.facteur));
+  };
+  const ralentirAcide = (u, g, secondes = 3.5) => appliquerRalentissement(u, g, "acide", secondes, 0.6);
+  const infecter = (u, g, secondes = 20) => appliquerRalentissement(u, g, "infection", secondes, 0.8);
+
+  const avertirExplosif = (g, e, centre = e.pos) => {
+    if (e._zDetonneAt) return;
+    e._zDetonneCentre = { x: centre.x, z: centre.z };
+    e._zDetonneAt = g.time + 2.5;
+    try { g.alert?.("Explosif ! Détonation imminente sur les défenses regroupées.", "warn", 3); } catch (_) {}
+    emettre(g, e, "explosif");
   };
 
   const detonnerExplosif = (g, e) => {
     if (e._zombieExplose) return;
     e._zombieExplose = true;
-    try { g.explode(e.pos.x, e.pos.z, 13, 3.2, null); } catch (err) { console.warn("[zombies] explosion", err); }
+    const centre = e._zDetonneCentre || e.pos;
+    try { g.explode(centre.x, centre.z, 13, 3.2, e); } catch (err) { console.warn("[zombies] explosion", err); }
+    try { g.fx?.explosion?.(centre.x, centre.z, 13); } catch (_) {}
     if (e.alive) try { e.damage(99999, null, g, { zone: "torso" }); } catch (_) {}
   };
 
   const capaciteSpeciale = (g, e) => {
     if (!e.alive) return;
+    if (S.leurre && g.time < S.leurre.until && Math.hypot(e.pos.x - S.leurre.x, e.pos.z - S.leurre.z) < 55) {
+      poursuivre(g, e, { pos: S.leurre });
+    } else poursuivre(g, e, e._zombie === "explosif" ? defenseRegroupee(g, e) : cibleProche(g, e, Infinity, true));
     attaquerAuContact(g, e);
+    if (e._zombie === "explosif") {
+      if (e._zDetonneAt) {
+        try { g.fx?.glow?.spawn({ x: e._zDetonneCentre.x, y: 0.35, z: e._zDetonneCentre.z, vx: 0, vy: 0, vz: 0, life: 1.05, s0: 2.2, s1: 0.8, a: 0.9, c0: [1, 0.18, 0.05] }); } catch (_) {}
+        if (g.time >= e._zDetonneAt) detonnerExplosif(g, e);
+        return;
+      }
+      const cible = defenseRegroupee(g, e);
+      if (cible && cible.distance <= 8) avertirExplosif(g, e, cible.pos);
+      return;
+    }
     if (g.time < e._zActionAt) return;
     if (e._zombie === "cracheur") {
       const cible = cibleProche(g, e, 34);
       if (!cible) return;
       e._zActionAt = g.time + 6.5;
       const { unite } = cible;
-      try { g.explode(unite.pos.x, unite.pos.z, 7, 1.4, null); } catch (err) { console.warn("[zombies] crachat acide", err); }
-      for (const u of ciblesAmies(g)) {
-        if (Math.hypot(u.pos.x - unite.pos.x, u.pos.z - unite.pos.z) <= 8) ralentirAcide(u, g);
-      }
+      S.zonesAcide.push({ x: unite.pos.x, z: unite.pos.z, warningUntil: g.time + 1.2, nextDamage: g.time + 1.2, until: g.time + 4.2, source: e });
+      try { g.fx?.glow?.spawn({ x: unite.pos.x, y: 0.18, z: unite.pos.z, vx: 0, vy: 0, vz: 0, life: 1.1, s0: 2.2, s1: 1.5, a: 0.75, c0: [0.25, 0.95, 0.35] }); } catch (_) {}
+      try { g.alert?.("Crachat acide imminent ! Écarte les soldats de la zone.", "warn", 2); } catch (_) {}
       emettre(g, e, "cracheur");
       return;
     }
     if (e._zombie === "colosse") {
-      const cible = cibleProche(g, e, 11);
-      if (!cible) return;
+      const cible = cibleProche(g, e, 5, true);
+      if (!cible?.structure || !estMur(cible.structure)) return;
       e._zActionAt = g.time + 8.5;
-      try { g.explode(e.pos.x, e.pos.z, 11, 2.6, null); } catch (err) { console.warn("[zombies] frappe du Colosse", err); }
+      try { g.fob?.damageStructure?.(cible.structure, 55, e); } catch (err) { console.warn("[zombies] coup du Colosse sur un mur", err); }
+      try { g.fx?.explosion?.(cible.pos.x, cible.pos.z, 5); } catch (_) {}
+      try { g.alert?.("Le Colosse frappe un mur !", "warn", 2); } catch (_) {}
       return;
     }
     if (e._zombie === "boss") {
-      const cible = cibleProche(g, e, 17);
+      const cible = cibleProche(g, e, 17, true);
       if (!cible) { e._zTitanAverti = false; e._zActionAt = g.time + 2; return; }
       if (!e._zTitanAverti) {
         e._zTitanAverti = true; e._zActionAt = g.time + 2;
@@ -325,17 +425,14 @@ export default function setup(api) {
       emettre(g, e, "boss");
       return;
     }
-    if (e._zombie === "explosif") {
-      const cible = cibleProche(g, e, 7);
-      if (cible) detonnerExplosif(g, e);
-    }
   };
 
   const restaurerRalentis = (g) => {
     for (const u of g.units) {
-      if (u._zAcidUntil && g.time >= u._zAcidUntil) {
-        if (typeof u._zAcidBaseSpeed === "number") u.speed = u._zAcidBaseSpeed;
-        delete u._zAcidUntil; delete u._zAcidBaseSpeed;
+      if (u._zEffects) {
+        for (const [k, effect] of Object.entries(u._zEffects)) if (g.time >= effect.until) delete u._zEffects[k];
+        if (Object.keys(u._zEffects).length) u.speed = u._zBaseSpeed * Math.min(1, ...Object.values(u._zEffects).map(x => x.facteur));
+        else { if (typeof u._zBaseSpeed === "number") u.speed = u._zBaseSpeed; delete u._zBaseSpeed; delete u._zEffects; }
       }
     }
   };
@@ -346,7 +443,7 @@ export default function setup(api) {
     if (S.sons !== "oui") return;
     try {
       if (!audioHurleur) {
-        audioHurleur = new Audio(new URL("sons/hurleur-appel.mp3?v=0.5.6", import.meta.url).href);
+        audioHurleur = new Audio(new URL("sons/hurleur-appel.mp3?v=0.6.0", import.meta.url).href);
         audioHurleur.preload = "auto";
         audioHurleur.volume = 0.82;
       }
@@ -380,6 +477,105 @@ export default function setup(api) {
   const file = [];
   const MAX_VIVANTS = 400;
 
+  const programmerEvenement = (g, lot) => {
+    if (Math.random() > 0.3) { S.evenementAt = 0; return; }
+    S.evenementAt = g.time + 12;
+    S._evenementLot = lot;
+  };
+
+  const lancerBreach = (g) => {
+    if (!S.evenementAt || g.time < S.evenementAt || S.arretVagues) return;
+    S.evenementAt = 0;
+    const lot = S._evenementLot;
+    S._evenementLot = null;
+    const a = ancre(g) || ciblesAmies(g)[0];
+    if (!a || vivants.size >= MAX_VIVANTS) return;
+    const centre = point(g, a, Math.random() * Math.PI * 2, 35, 48);
+    if (!centre) return;
+    const specs = Array.from({ length: 5 }, (_, i) => ({ cle: i < 3 ? "derive" : "saboteur", lot, ancre: a, cap: null, centre }));
+    if (lot) lot._attente = (lot._attente || 0) + specs.length;
+    file.push(...specs);
+    S.msg = "Brèche latérale ! Des infectés contournent les défenses.";
+    try { g.alert?.(S.msg, "warn", 6); } catch (_) {}
+  };
+
+  const pointProche = (g, ancreUnite, distance = 3) => {
+    const p = g.nav?.nearestFree(ancreUnite.pos.x + (Math.random() - 0.5) * distance, ancreUnite.pos.z + (Math.random() - 0.5) * distance, 8);
+    if (!p) return { x: ancreUnite.pos.x, z: ancreUnite.pos.z };
+    return Array.isArray(p) ? { x: g.nav.minX + p[0] + 0.5, z: g.nav.minZ + p[1] + 0.5 } : { x: p.x, z: p.z };
+  };
+
+  const placerLeurre = () => {
+    const g = g0(), a = g && (ancre(g) || ciblesAmies(g)[0]);
+    if (!g || !a) { S.msg = "Aucun Dropnaut disponible pour poser le leurre."; return; }
+    if (g.time < (S._leurreReady || 0)) { S.msg = "Le leurre sonore refroidit encore."; return; }
+    if ((g.fob?.supply || 0) < 4) { S.msg = "Il faut 4 ravitaillements pour fabriquer un leurre."; return; }
+    g.fob.supply -= 4;
+    const p = pointProche(g, a, 5);
+    S.leurre = { ...p, until: g.time + 16 };
+    S._leurreReady = g.time + 30;
+    bipLeurre(g, p.x, p.z);
+    try { g.fx?.glow?.spawn({ x: p.x, y: 0.35, z: p.z, vx: 0, vy: 0, vz: 0, life: 0.4, s0: 0.5, s1: 0.18, a: 0.85, c0: [0.2, 0.75, 1] }); } catch (_) {}
+    S.msg = "Leurre sonore actif pendant 16 s (coût : 4 ravitaillements).";
+  };
+
+  const poserPiege = () => {
+    const g = g0(), a = g && (ancre(g) || ciblesAmies(g)[0]);
+    if (!g || !a) { S.msg = "Aucun Dropnaut disponible pour poser le piège."; return; }
+    S.pieges = S.pieges.filter(x => x.until > g.time);
+    if (S.pieges.length >= 3) { S.msg = "Maximum de 3 mines improvisées actives."; return; }
+    if ((g.fob?.supply || 0) < 8) { S.msg = "Il faut 8 ravitaillements pour fabriquer une mine."; return; }
+    g.fob.supply -= 8;
+    const p = pointProche(g, a, 7);
+    S.pieges.push({ ...p, armed: g.time + 2, until: g.time + 65 });
+    try { g.fx?.glow?.spawn({ x: p.x, y: 0.22, z: p.z, vx: 0, vy: 0, vz: 0, life: 0.35, s0: 0.35, s1: 0.12, a: 0.75, c0: [0.9, 0.55, 0.15] }); } catch (_) {}
+    S.msg = "Mine improvisée posée : armement en 2 s, durée 65 s (coût : 8 ravitaillements).";
+  };
+
+  const sprayAntiInfection = () => {
+    const g = g0();
+    if (!g || (g.fob?.supply || 0) < 5) { S.msg = "Il faut 5 ravitaillements pour préparer le spray."; return; }
+    const ref = ancre(g) || ciblesAmies(g)[0];
+    if (!ref) { S.msg = "Aucun Dropnaut disponible pour administrer le spray."; return; }
+    const malade = ciblesAmies(g).filter(u => u._zEffects?.infection).sort((a, b) => Math.hypot(a.pos.x - ref.pos.x, a.pos.z - ref.pos.z) - Math.hypot(b.pos.x - ref.pos.x, b.pos.z - ref.pos.z))[0];
+    if (!malade) { S.msg = "Aucun allié infecté à soigner."; return; }
+    g.fob.supply -= 5;
+    delete malade._zEffects.infection;
+    if (Object.keys(malade._zEffects).length) malade.speed = malade._zBaseSpeed * Math.min(1, ...Object.values(malade._zEffects).map(x => x.facteur));
+    else { malade.speed = malade._zBaseSpeed; delete malade._zBaseSpeed; delete malade._zEffects; }
+    S.msg = "Infection neutralisée sur l’allié le plus proche (coût : 5 ravitaillements).";
+  };
+
+  const gererPieges = (g) => {
+    if (S.leurre && g.time >= S.leurre.until) S.leurre = null;
+    S.pieges = S.pieges.filter(p => {
+      if (g.time >= p.until) return false;
+      if (g.time < p.armed) return true;
+      const cible = [...vivants].find(e => e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= 3.2);
+      if (!cible) return true;
+      for (const e of [...vivants]) if (e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= 4.5) {
+        try { e.damage(e._zombie === "colosse" || e._zombie === "boss" ? 100 : 180, null, g, { zone: "torso" }); } catch (_) {}
+      }
+      try { g.alert?.("Une mine improvisée a explosé !", "warn", 3); } catch (_) {}
+      return false;
+    });
+  };
+
+  const gererZonesAcide = (g) => {
+    S.zonesAcide = S.zonesAcide.filter(zone => {
+      if (g.time >= zone.until) return false;
+      try { g.fx?.glow?.spawn({ x: zone.x, y: 0.12, z: zone.z, vx: 0, vy: 0, vz: 0, life: 1.1, s0: 2.2, s1: 1.6, a: 0.6, c0: [0.25, 0.95, 0.35] }); } catch (_) {}
+      if (g.time >= zone.nextDamage) {
+        zone.nextDamage = g.time + 1;
+        for (const u of ciblesAmies(g)) if (Math.hypot(u.pos.x - zone.x, u.pos.z - zone.z) <= 4.5) {
+          try { u.damage?.(7, zone.source, g, { zone: "torso" }); } catch (_) {}
+          ralentirAcide(u, g, 4);
+        }
+      }
+      return true;
+    });
+  };
+
   const vague = (manuel) => {
     const g = g0(); if (!g) return;
     S.arretVagues = false;
@@ -390,6 +586,7 @@ export default function setup(api) {
     let n = S.taille > 0 ? S.taille : 50 * S.vague;
     n = Math.min(n, MAX_VIVANTS);
     const lot = new Set(); vagueEnCours = lot; lot._attente = 0;
+    programmerEvenement(g, lot);
     const boss = S.vague % 5 === 0;
     let cap = null;
     if (S.dir === "hasard") cap = Math.random() * Math.PI * 2;
@@ -452,6 +649,7 @@ export default function setup(api) {
     S.auto = "non";
     S.arretVagues = true;
     file.length = 0;
+    S.evenementAt = 0; S._evenementLot = null;
     vagueEnCours = null;
     if (g) S.derniere = g.time;
     S.msg = "Vagues arrêtées. Les infectés déjà présents restent sur la carte.";
@@ -470,30 +668,46 @@ export default function setup(api) {
   const tick = () => {
     const g = g0(); if (!g || !g.enemies) return;
     restaurerRalentis(g);
+    gererZonesAcide(g);
+    gererPieges(g);
+    lancerBreach(g);
     for (const e of [...vivants]) {
       if (e.alive) {
         capaciteSpeciale(g, e);
         if (!e.alive) continue;
+        if (e._zHowlUntil && g.time < e._zHowlUntil) {
+          try { g.fx?.glow?.spawn({ x: e.pos.x, y: 1.2, z: e.pos.z, vx: 0, vy: 0, vz: 0, life: 0.9, s0: 1.1, s1: 0.55, a: 0.8, c0: [1, 0.82, 0.25] }); } catch (_) {}
+        }
         if (!S.arretVagues && e._zombie === "hurleur" && g.time - e._hurlerT > 14 && vivants.size < MAX_VIVANTS) {
-          e._hurlerT = g.time; crierHurleur();
+          e._hurlerT = g.time; e._zHowlUntil = g.time + 9; crierHurleur();
+          try { g.alert?.("Le Hurleur crie : ses renforts arrivent, il est vulnérable !", "warn", 3); } catch (_) {}
           for (let i = 0; i < 3; i++) {
             const a = Math.random() * Math.PI * 2;
             const p = g.nav.nearestFree(e.pos.x + Math.cos(a) * 4, e.pos.z + Math.sin(a) * 4, 6);
-            if (p) try { creer(g, Array.isArray(p) ? p[0] : p.x, Array.isArray(p) ? p[1] : p.z, "coureur", e._lotVague); } catch (_) {}
+            if (p) try { const q = Array.isArray(p) ? { x: g.nav.minX + p[0] + 0.5, z: g.nav.minZ + p[1] + 0.5 } : p; creer(g, q.x, q.z, "coureur", e._lotVague); } catch (_) {}
           }
           S.msg = "Un Hurleur appelle des renforts !";
         }
         continue;
       }
+      if (e._silence) { vivants.delete(e); continue; }
+      if (e._zombie === "explosif" && !e._zombieExplose) {
+        if (!e._zDetonneAt) avertirExplosif(g, e, e._zDetonneCentre || e.pos);
+        if (g.time < e._zDetonneAt) {
+          const c = e._zDetonneCentre || e.pos;
+          try { g.fx?.glow?.spawn({ x: c.x, y: 0.35, z: c.z, vx: 0, vy: 0, vz: 0, life: 1.05, s0: 2.2, s1: 0.8, a: 0.9, c0: [1, 0.18, 0.05] }); } catch (_) {}
+          continue;
+        }
+        detonnerExplosif(g, e);
+      }
       vivants.delete(e);
-      if (e._silence) continue;
+      if (e._zombieExplose && !e.alive) { S.tues++; continue; }
       S.tues++;
       if (Math.random() < 0.5) emettre(g, e, "mort");
-      if (e._zombie === "explosif") detonnerExplosif(g, e);
     }
     // une vague est survécue quand tous ses infectés sont morts
     if (vagueEnCours && vagueEnCours.size > 0 && !(vagueEnCours._attente > 0)) {
-      let reste = false; for (const e of vagueEnCours) if (e.alive) { reste = true; break; }
+      let reste = false; for (const e of vagueEnCours) if (e.alive || (e._zombie === "explosif" && e._zDetonneAt && !e._zombieExplose)) { reste = true; break; }
       if (!reste) { S.survecues++; S.msg = "Vague " + S.vague + " survécue !"; vagueEnCours = null; }
     }
     // vagues automatiques
@@ -510,7 +724,7 @@ export default function setup(api) {
 
   // --- panneau (F7) ---
   const p = document.createElement("div"); p.id = "zombies-menu";
-  p.style.cssText = "position:fixed;top:60px;right:16px;z-index:99999;width:270px;background:rgba(15,25,15,.93);color:#cfe8c4;border:1px solid #5a8a4a;border-radius:8px;padding:10px;font:13px system-ui,sans-serif;display:none";
+  p.style.cssText = "position:fixed;top:60px;right:16px;z-index:99999;width:290px;max-height:calc(100vh - 80px);overflow:auto;background:rgba(15,25,15,.93);color:#cfe8c4;border:1px solid #5a8a4a;border-radius:8px;padding:10px;font:13px system-ui,sans-serif;display:none";
   const btn = (txt, fn) => { const b = document.createElement("button"); b.textContent = txt; b.style.cssText = "display:block;width:100%;margin:4px 0;padding:6px;background:#2d4a26;color:#e6f5de;border:1px solid #5a8a4a;border-radius:5px;cursor:pointer"; b.onclick = (ev) => { ev.stopPropagation(); fn(b); maj(); }; return b; };
   const liste = (label, opts, cle, fn) => {
     const w = document.createElement("label"); w.style.cssText = "display:block;margin:4px 0;font-size:12px";
@@ -532,7 +746,7 @@ export default function setup(api) {
     liste("Taille de la vague :", tailles, "taille", () => { S.taille = +S.taille; }),
     liste("Vagues automatiques :", { non: "Désactivées", intervalle: "Régulières (jour et nuit)", nuit: "La nuit seulement" }, "auto", () => {
       const g = g0(); if (g) S.derniere = g.time;
-      if (S.auto === "non") { S.arretVagues = true; file.length = 0; vagueEnCours = null; S.msg = "Vagues automatiques arrêtées ; la file d'apparition est vidée."; }
+      if (S.auto === "non") { S.arretVagues = true; file.length = 0; vagueEnCours = null; S.evenementAt = 0; S._evenementLot = null; S.msg = "Vagues automatiques arrêtées ; la file et les renforts différés sont annulés."; }
       else { S.arretVagues = false; S.msg = "Vagues automatiques activées."; }
     }),
     liste("Délai entre vagues :", intervalles, "intervalle", () => { S.intervalle = +S.intervalle; }),
@@ -543,6 +757,9 @@ export default function setup(api) {
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
     btn("Lancer une vague maintenant", () => vague(true)),
     btn("Arrêter les vagues", arreterVagues),
+    btn("Poser un leurre sonore (4 ravitaillements)", placerLeurre),
+    btn("Poser une mine improvisée (8 ravitaillements)", poserPiege),
+    btn("Spray anti-infection (5 ravitaillements)", sprayAntiInfection),
     btn("Arrêter et supprimer les infectés", supprimer),
     btn("Remettre les compteurs à zéro", raz),
     info, stats
@@ -550,7 +767,7 @@ export default function setup(api) {
   const maj = () => {
     const g = g0(); const n = g ? g.enemies.filter(e => e._zombie && e.alive).length : 0;
     info.textContent = S.msg;
-    stats.textContent = "Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + (nuit() ? " · NUIT" : "");
+    stats.textContent = "Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + " · ravitaillement : " + (g?.fob?.supply || 0) + (nuit() ? " · NUIT" : "");
   };
   document.body.appendChild(p);
 
