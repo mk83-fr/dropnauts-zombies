@@ -269,7 +269,8 @@ export function installerModele(e, opts) {
     geo = { corps: geometrie(G, A, p.corps), lueur: p.lueur.pos.length ? geometrie(G, A, p.lueur) : null, brasG: geometrie(G, A, p.brasG), brasD: geometrie(G, A, p.brasD), jambeG: geometrie(G, A, p.jambeG), jambeD: geometrie(G, A, p.jambeD) };
     cache.set(cle, geo);
   }
-  const mk = (g, materiau = mat) => { const m = new Mesh(g, materiau); m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false; return m; };
+  // Pas d'ombres par zombie; le frustum culling évite aussi de dessiner les morceaux hors écran.
+  const mk = (g, materiau = mat) => { const m = new Mesh(g, materiau); m.castShadow = false; m.receiveShadow = false; m.frustumCulled = true; return m; };
   let matLueur = mat;
   if (geo.lueur) {
     try {

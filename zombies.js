@@ -1,4 +1,4 @@
-// Mod Zombies v0.6.1 : capacités lisibles et contre-jeu
+// Mod Zombies v0.6.2 : vagues plafonnées et apparition progressive
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -81,7 +81,6 @@ export default function setup(api) {
     if (!e) return null;
     e.calm = false; e.neutral = false;
     if (e.ai) e.ai.calm = false;
-    g.invalidateTargets?.();
     e._zombie = cle;
     e.name = t.nom + " " + Math.floor(Math.random() * 900 + 100);
     const pv = Math.round(t.hp * d.pv * (1 + Math.min(1.5, 0.06 * Math.max(0, S.vague - 1))));
@@ -475,7 +474,9 @@ export default function setup(api) {
   // --- lancer une vague ---
   // Les infectés sont mis en file d'attente et apparaissent petit à petit (évite de figer le jeu).
   const file = [];
-  const MAX_VIVANTS = 400;
+  // Chaque infecté ajoute plusieurs maillages animés au rendu du jeu.
+  const MAX_VIVANTS = 80;
+  const MAX_TAILLE_VAGUE = 200;
 
   const programmerEvenement = (g, lot) => {
     if (Math.random() > 0.3) { S.evenementAt = 0; return; }
@@ -578,13 +579,18 @@ export default function setup(api) {
 
   const vague = (manuel) => {
     const g = g0(); if (!g) return;
+    if (file.length || [...vivants].some(e => e.alive)) {
+      if (!manuel) S.derniere = g.time;
+      S.msg = "La vague actuelle doit être terminée avant d'en lancer une autre.";
+      return;
+    }
     S.arretVagues = false;
     const a = ancre(g);
     if (!a) { S.msg = "Aucun Dropnaut au sol : pas de vague."; return; }
     S.vague++;
     // +50 infectés à chaque vague : 50, 100, 150, 200...
     let n = S.taille > 0 ? S.taille : 50 * S.vague;
-    n = Math.min(n, MAX_VIVANTS);
+    n = Math.min(n, MAX_TAILLE_VAGUE);
     const lot = new Set(); vagueEnCours = lot; lot._attente = 0;
     programmerEvenement(g, lot);
     const boss = S.vague % 5 === 0;
@@ -621,11 +627,10 @@ export default function setup(api) {
     const g = g0(); if (!g) return;
     if (S.arretVagues) { file.length = 0; return; }
     if (!file.length) return;
-    let k = 0;
-    while (file.length && k < 10) {
+    let k = 0, ajoute = false;
+    while (file.length && k < 2 && vivants.size < MAX_VIVANTS) {
       const sp = file.shift(); k++;
       if (sp.lot) sp.lot._attente--;
-      if (vivants.size >= MAX_VIVANTS + 40) continue;
       try {
         let p;
         if (sp.centre) {
@@ -638,10 +643,10 @@ export default function setup(api) {
           const angle = sp.cap === null ? Math.random() * Math.PI * 2 : sp.cap + (Math.random() - 0.5) * 1.2;
           p = point(g, sp.ancre, angle, 40, 66);
         }
-        if (p) creer(g, p.x, p.z, sp.cle, sp.lot);
+        if (p && creer(g, p.x, p.z, sp.cle, sp.lot)) ajoute = true;
       } catch (err) { console.warn("[zombies]", err); }
     }
-    try { g.invalidateTargets && g.invalidateTargets(); } catch (_) {}
+    if (ajoute) try { g.invalidateTargets && g.invalidateTargets(); } catch (_) {}
   };
 
   const arreterVagues = () => {
@@ -681,11 +686,13 @@ export default function setup(api) {
         if (!S.arretVagues && e._zombie === "hurleur" && g.time - e._hurlerT > 14 && vivants.size < MAX_VIVANTS) {
           e._hurlerT = g.time; e._zHowlUntil = g.time + 9; crierHurleur();
           try { g.alert?.("Le Hurleur crie : ses renforts arrivent, il est vulnérable !", "warn", 3); } catch (_) {}
-          for (let i = 0; i < 3; i++) {
+          let renforts = 0;
+          for (let i = 0; i < 3 && vivants.size < MAX_VIVANTS; i++) {
             const a = Math.random() * Math.PI * 2;
             const p = g.nav.nearestFree(e.pos.x + Math.cos(a) * 4, e.pos.z + Math.sin(a) * 4, 6);
-            if (p) try { const q = Array.isArray(p) ? { x: g.nav.minX + p[0] + 0.5, z: g.nav.minZ + p[1] + 0.5 } : p; creer(g, q.x, q.z, "coureur", e._lotVague); } catch (_) {}
+            if (p) try { const q = Array.isArray(p) ? { x: g.nav.minX + p[0] + 0.5, z: g.nav.minZ + p[1] + 0.5 } : p; if (creer(g, q.x, q.z, "coureur", e._lotVague)) renforts++; } catch (_) {}
           }
+          if (renforts) try { g.invalidateTargets?.(); } catch (_) {}
           S.msg = "Un Hurleur appelle des renforts !";
         }
         continue;
