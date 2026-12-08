@@ -1,4 +1,4 @@
-// Mod Zombies v0.3.0 : base = Zélotes du culte (corps à corps, sans peur), teintés
+// Mod Zombies v0.4.0 : base = Zélotes du culte (corps à corps, sans peur), teintés
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -24,7 +24,7 @@ const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
 export default function setup(api) {
   const g0 = () => window.__game;
-  const S = { diff: "normal", dir: "groupes", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
+  const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false };
   const vivants = new Set();
   let vagueEnCours = null; // ensemble des infectés de la vague actuelle
@@ -79,6 +79,8 @@ export default function setup(api) {
     e._lotVague = lot; e._hurlerT = 0;
     vivants.add(e);
     if (lot) lot.add(e);
+    installerPose(e);
+    if (cle === "boss") emettre(g, e, "boss");
     return e;
   };
 
@@ -87,6 +89,143 @@ export default function setup(api) {
     const p = g.nav.nearestFree(a.pos.x + Math.cos(angle) * d, a.pos.z + Math.sin(angle) * d, 8);
     if (!p) return null;
     return { x: Array.isArray(p) ? p[0] : p.x, z: Array.isArray(p) ? p[1] : p.z };
+  };
+
+  // ============ DÉMARCHE (pose modifiée image par image) ============
+  // Le jeu recalcule la pose à chaque image : on enveloppe stepPose de chaque infecté
+  // pour appliquer ensuite penché en avant, balancement, jambe qui traîne et à-coups.
+  const POSES = {
+    marcheur: { lean: 0.55, sway: 0.10, limp: 0.55 },
+    coureur:  { lean: 0.95, sway: 0.06, limp: 0.85 },
+    colosse:  { lean: 0.35, sway: 0.07, limp: 0.70 },
+    cracheur: { lean: 0.70, sway: 0.12, limp: 0.60 },
+    hurleur:  { lean: -0.12, sway: 0.05, limp: 0.90 },
+    explosif: { lean: 0.60, sway: 0.16, limp: 0.80 },
+    boss:     { lean: 0.30, sway: 0.05, limp: 0.80 },
+  };
+  const installerPose = (e) => {
+    try {
+      const proto = Object.getPrototypeOf(e);
+      const orig = proto.stepPose;
+      if (typeof orig !== "function" || !e.body || !e.body.upper) return;
+      const P = POSES[e._zombie] || POSES.marcheur;
+      e._zph = Math.random() * 6.28;
+      e.stepPose = function (...a) {
+        const r = orig.apply(this, a);
+        if (S.anim !== "oui") return r;
+        try {
+          const b = this.body; if (!b || !b.upper) return r;
+          const T = performance.now() / 1000 + this._zph;
+          b.upper.rotation.x = P.lean + 0.07 * Math.sin(T * 1.7);
+          b.upper.rotation.z = P.sway * Math.sin(T * 2.1) + P.sway * 0.6;
+          b.upper.rotation.y = 0.2 * Math.sin(T * 0.9) * Math.sin(T * 0.37);
+          if (b.legL) { b.legL.rotation.x = b.legL.rotation.x * P.limp - 0.12; }
+        } catch (_) {}
+        return r;
+      };
+    } catch (err) { console.warn("[zombies] pose", err); }
+  };
+
+  // ============ SONS (synthétisés, aucun fichier audio) ============
+  let ctx = null, maitre = null, actifs = 0;
+  const audio = () => {
+    if (ctx) return ctx;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      ctx = new AC(); maitre = ctx.createGain(); maitre.gain.value = 0.55; maitre.connect(ctx.destination);
+    } catch (_) { ctx = null; }
+    return ctx;
+  };
+  const reveiller = () => { try { if (ctx && ctx.state === "suspended") ctx.resume(); } catch (_) {} };
+  const amorcer = () => { audio(); reveiller(); };
+  window.addEventListener("pointerdown", amorcer, true);
+  window.addEventListener("keydown", amorcer, true);
+
+  let bruit = null;
+  const tamponBruit = () => {
+    if (bruit) return bruit;
+    const n = ctx.sampleRate * 2, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    return (bruit = buf);
+  };
+
+  // type : parametres d'un grognement
+  const VOIX = {
+    marcheur: { f: 85,  dur: 1.2, f1: [650, 420], vib: 5,  souffle: 0.25, vol: 0.5 },
+    coureur:  { f: 150, dur: 0.5, f1: [900, 700], vib: 9,  souffle: 0.55, vol: 0.45 },
+    colosse:  { f: 55,  dur: 1.9, f1: [420, 260], vib: 4,  souffle: 0.3,  vol: 0.8 },
+    cracheur: { f: 190, dur: 0.8, f1: [800, 500], vib: 15, souffle: 0.7,  vol: 0.45 },
+    hurleur:  { f: 420, dur: 1.5, f1: [1100, 1500], vib: 7, souffle: 0.2, vol: 0.7, monte: true },
+    explosif: { f: 110, dur: 0.9, f1: [600, 500], vib: 11, souffle: 0.8,  vol: 0.5, pulse: 8 },
+    boss:     { f: 40,  dur: 2.6, f1: [350, 200], vib: 3,  souffle: 0.4,  vol: 1.0 },
+    mort:     { f: 130, dur: 0.55, f1: [700, 300], vib: 6, souffle: 0.5,  vol: 0.55 },
+  };
+
+  const voix = (cle, gain, pan) => {
+    if (S.sons !== "oui" || gain < 0.03 || actifs >= 8) return;
+    const c = audio(); if (!c || c.state !== "running") return;
+    const v = VOIX[cle] || VOIX.marcheur, t = c.currentTime, dur = v.dur * (0.85 + Math.random() * 0.3);
+    const f0 = v.f * (0.9 + Math.random() * 0.25);
+    actifs++; setTimeout(() => { actifs = Math.max(0, actifs - 1); }, dur * 1000 + 100);
+    const sortie = c.createGain(); sortie.gain.value = 0;
+    let fin = sortie;
+    if (c.createStereoPanner) { const sp = c.createStereoPanner(); sp.pan.value = Math.max(-1, Math.min(1, pan || 0)); sortie.connect(sp); fin = sp; }
+    fin.connect(maitre);
+    // enveloppe
+    const pic = Math.min(1, gain) * v.vol;
+    sortie.gain.setValueAtTime(0, t);
+    sortie.gain.linearRampToValueAtTime(pic, t + 0.08);
+    sortie.gain.setValueAtTime(pic, t + dur * 0.55);
+    sortie.gain.linearRampToValueAtTime(0, t + dur);
+    if (v.pulse) { const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = v.pulse; lg.gain.value = pic * 0.5; l.connect(lg); lg.connect(sortie.gain); l.start(t); l.stop(t + dur); }
+    // corde vocale : dent de scie qui descend (ou monte pour le Hurleur)
+    const o = c.createOscillator(); o.type = "sawtooth";
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f0 * (v.monte ? 1.7 : 0.65)), t + dur);
+    const vib = c.createOscillator(), vg = c.createGain(); vib.frequency.value = v.vib; vg.gain.value = f0 * 0.05; vib.connect(vg); vg.connect(o.frequency);
+    // voyelle : deux filtres passe-bande qui glissent
+    const mix = c.createGain(); mix.gain.value = 1;
+    [[v.f1[0], v.f1[1], 7], [v.f1[0] * 2.2, v.f1[1] * 2.0, 9]].forEach(([a, b, q], i) => {
+      const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = q;
+      bp.frequency.setValueAtTime(a, t); bp.frequency.linearRampToValueAtTime(b, t + dur);
+      const gg = c.createGain(); gg.gain.value = i === 0 ? 1.0 : 0.45;
+      o.connect(bp); bp.connect(gg); gg.connect(mix);
+    });
+    // grain (légère saturation)
+    const ws = c.createWaveShaper(), courbe = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const x = i / 128 - 1; courbe[i] = Math.tanh(x * 2.2); }
+    ws.curve = courbe; mix.connect(ws); ws.connect(sortie);
+    // souffle
+    const nz = c.createBufferSource(); nz.buffer = tamponBruit(); nz.loop = true;
+    const nb = c.createBiquadFilter(); nb.type = "bandpass"; nb.frequency.value = 1000 + Math.random() * 600; nb.Q.value = 0.8;
+    const ng = c.createGain(); ng.gain.value = v.souffle * 0.5;
+    nz.connect(nb); nb.connect(ng); ng.connect(sortie);
+    o.start(t); vib.start(t); nz.start(t);
+    o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05); nz.stop(t + dur + 0.05);
+  };
+
+  // volume et placement d'après la distance au Dropnaut le plus proche et la position à l'écran
+  const emettre = (g, e, cle) => {
+    if (S.sons !== "oui") return;
+    let d = 1e9;
+    for (const u of g.units) { if (u.alive && u.side === "friendly" && !u.extracted && !u.mounted && !u.civilian && !u.colonist) { const dd = Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z); if (dd < d) d = dd; } }
+    if (d > 90) return;
+    let pan = 0;
+    try { const w = window.innerWidth; const sp = g.pr.worldToScreen({ x: e.pos.x, y: 1, z: e.pos.z }); pan = (sp.x - w / 2) / (w / 2); } catch (_) {}
+    voix(cle, 1 - d / 90, pan);
+  };
+
+  // Toutes les 0,5 s : quelques infectés au hasard grognent
+  const grognements = () => {
+    const g = g0(); if (!g || S.sons !== "oui" || !ctx) return;
+    const v = [...vivants].filter(e => e.alive);
+    if (!v.length) return;
+    const nb = Math.min(2, 1 + Math.floor(v.length / 60));
+    for (let i = 0; i < nb; i++) {
+      if (Math.random() > 0.55) continue;
+      const e = v[Math.floor(Math.random() * v.length)];
+      emettre(g, e, e._zombie);
+    }
   };
 
   // --- lancer une vague ---
@@ -170,7 +309,7 @@ export default function setup(api) {
     for (const e of [...vivants]) {
       if (e.alive) {
         if (e._zombie === "hurleur" && g.time - e._hurlerT > 14 && vivants.size < MAX_VIVANTS) {
-          e._hurlerT = g.time;
+          e._hurlerT = g.time; emettre(g, e, "hurleur");
           for (let i = 0; i < 3; i++) {
             const a = Math.random() * Math.PI * 2;
             const p = g.nav.nearestFree(e.pos.x + Math.cos(a) * 4, e.pos.z + Math.sin(a) * 4, 6);
@@ -183,6 +322,7 @@ export default function setup(api) {
       vivants.delete(e);
       if (e._silence) continue;
       S.tues++;
+      if (Math.random() < 0.5) emettre(g, e, "mort");
       if (e._zombie === "explosif") {
         try { g.explode(e.pos.x, e.pos.z, 55, 4, null); } catch (err) { console.warn("[zombies] explosion", err); }
       }
@@ -228,6 +368,8 @@ export default function setup(api) {
     liste("Taille de la vague :", tailles, "taille", () => { S.taille = +S.taille; }),
     liste("Vagues automatiques :", { non: "Désactivées", intervalle: "Régulières (jour et nuit)", nuit: "La nuit seulement" }, "auto", () => { const g = g0(); if (g) S.derniere = g.time; }),
     liste("Délai entre vagues :", intervalles, "intervalle", () => { S.intervalle = +S.intervalle; }),
+    liste("Sons des infectés :", { oui: "Activés", non: "Coupés" }, "sons"),
+    liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
     btn("Lancer une vague maintenant", () => vague(true)),
     btn("Supprimer tous les infectés", supprimer),
     btn("Remettre les compteurs à zéro", raz),
@@ -258,6 +400,7 @@ export default function setup(api) {
   window.addEventListener("keydown", touche, true);
   const boucle = setInterval(tick, 1000);
   const boucle2 = setInterval(faireApparaitre, 250);
+  const boucle3 = setInterval(grognements, 500);
 
-  return () => { clearInterval(boucle); clearInterval(boucle2); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); };
+  return () => { clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); };
 }

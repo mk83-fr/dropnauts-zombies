@@ -1,4 +1,4 @@
-# Dropnauts : mod Zombies (v0.3.0)
+# Dropnauts : mod Zombies (v0.4.0)
 
 Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche.
 
@@ -15,6 +15,8 @@ puis activer « Autoriser le code ».
 - **Vagues automatiques** : désactivées, régulières, ou **la nuit seulement**.
 - **Lancer une vague maintenant**, **supprimer tous les infectés**, remettre les compteurs à zéro.
 - **Compteurs** : numéro de vague, vagues survécues, infectés tués.
+- **Démarche de zombie** : penchés en avant, de travers, une jambe qui traîne, à-coups de la tête. Désactivable dans le menu.
+- **Sons** : grognements synthétisés (aucun fichier audio) : un par type d'infecté, cri du Hurleur, rugissement du Titan, râle de mort. Plus ils sont proches de tes soldats, plus ils sont forts. Désactivables dans le menu.
 - Un **Titan** (boss) accompagne la horde toutes les 5 vagues.
 
 ## Types d'infectés
