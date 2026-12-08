@@ -1,6 +1,6 @@
-# Dropnauts : mod Zombies (v0.5.6)
+# Dropnauts : mod Zombies (v0.5.7)
 
-Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.6 raccourcit à 10 secondes le cri audio du Hurleur, audible partout sur la carte.
+Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.7 limite les apparitions des vagues aux fantassins pour éviter les chars et hélicoptères. Le Cracheur garde son crachat acide à distance.
 
 ## Installation
 Dans le jeu : Mods, ajouter l'adresse
@@ -23,10 +23,10 @@ puis activer « Autoriser le code ».
 ## Types d'infectés
 - Infecté : lent et plus résistant que le Coureur, attaque au corps à corps.
 - Coureur : rapide et fragile, attaque au corps à corps.
-- Cracheur : tire à distance et projette de l'acide sur une cible proche; l'éclaboussure blesse et ralentit les unités touchées (dès la vague 2).
+- Cracheur : projette de l'acide à distance sur une cible proche; l'éclaboussure blesse et ralentit les unités touchées (dès la vague 2).
 - Explosif : se fait exploser quand il atteint une unité proche ou quand il meurt (dès la vague 3).
 - Hurleur : appelle trois Coureurs toutes les 14 secondes (dès la vague 4); son cri s'entend sur toute la carte. Arrêter les vagues coupe ses renforts.
 - Colosse : lent et résistant; frappe le sol quand des unités s'approchent (dès la vague 5).
 - Titan : boss des vagues multiples de cinq; annonce son piétinement, puis frappe une grande zone autour de lui.
 
-Base technique : les Zélotes du culte (corps à corps, sans peur), teintés. Le Cracheur est un tireur raider.
+Base technique : fantassins Zélotes du culte (corps à corps, sans peur), teintés; le crachat acide du Cracheur est géré par le mod.
