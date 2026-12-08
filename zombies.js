@@ -1,4 +1,4 @@
-// Mod Zombies v0.5.1 : base = Zélotes du culte (corps à corps, sans peur), teintés
+// Mod Zombies v0.5.2 : base = Zélotes du culte (corps à corps, sans peur), teintés
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -69,12 +69,10 @@ export default function setup(api) {
 
   const creer = (g, x, z, cle, lot) => {
     const t = TYPES[cle], d = D();
-    // Le jeu peut rendre calmes les unités en mode swarm selon la faction du site.
-    // Le mode assault garde les zombies hostiles et leur fait poursuivre leurs cibles.
-    const e = g.spawnEnemy(x, z, { mode: "assault", fixed: true }, t.role);
+    const e = g.spawnEnemy(x, z, { mode: t.mode || "swarm" }, t.role);
     if (!e) return null;
     e.calm = false; e.neutral = false;
-    if (e.ai) { e.ai.calm = false; e.ai.mode = "assault"; e.ai.fixed = true; }
+    if (e.ai) e.ai.calm = false;
     g.invalidateTargets?.();
     e._zombie = cle;
     e.name = t.nom + " " + Math.floor(Math.random() * 900 + 100);
@@ -96,7 +94,9 @@ export default function setup(api) {
     const d = dmin + Math.random() * (dmax - dmin);
     const p = g.nav.nearestFree(a.pos.x + Math.cos(angle) * d, a.pos.z + Math.sin(angle) * d, 8);
     if (!p) return null;
-    return { x: Array.isArray(p) ? p[0] : p.x, z: Array.isArray(p) ? p[1] : p.z };
+    return Array.isArray(p)
+      ? { x: g.nav.minX + p[0] + 0.5, z: g.nav.minZ + p[1] + 0.5 }
+      : { x: p.x, z: p.z };
   };
 
   // ============ MODÈLE 3D (modele.js) ============
@@ -306,7 +306,9 @@ export default function setup(api) {
         if (sp.centre) {
           const j = Math.random() * Math.PI * 2, r = Math.random() * 9;
           const pt = g.nav.nearestFree(sp.centre.x + Math.cos(j) * r, sp.centre.z + Math.sin(j) * r, 6);
-          p = pt ? { x: Array.isArray(pt) ? pt[0] : pt.x, z: Array.isArray(pt) ? pt[1] : pt.z } : null;
+          p = pt ? (Array.isArray(pt)
+            ? { x: g.nav.minX + pt[0] + 0.5, z: g.nav.minZ + pt[1] + 0.5 }
+            : { x: pt.x, z: pt.z }) : null;
         } else {
           const angle = sp.cap === null ? Math.random() * Math.PI * 2 : sp.cap + (Math.random() - 0.5) * 1.2;
           p = point(g, sp.ancre, angle, 40, 66);
