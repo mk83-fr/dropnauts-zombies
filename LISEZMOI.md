@@ -1,6 +1,6 @@
-# Dropnauts : mod Zombies (v0.5.0)
+# Dropnauts : mod Zombies (v0.5.1)
 
-Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche.
+Hordes d'infectés qui attaquent au corps à corps. Mod de Mickael, séparé de la traduction et du menu de triche. La v0.5.1 corrige le ciblage des infectés après la mise à jour du jeu.
 
 ## Installation
 Dans le jeu : Mods, ajouter l'adresse
