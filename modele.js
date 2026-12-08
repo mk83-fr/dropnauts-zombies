@@ -55,41 +55,166 @@ const nouveau = () => ({ pos: [], nor: [], col: [], idx: [] });
 
 // ---- construction des pièces (repère du soldat : origine = hanche, +z = devant, +y = haut) ----
 function pieces(o) {
-  const { peau, tissu, pantalon, sang, large, grosseTete, machoire, bosses, pointes } = o;
-  const w = large || 1;
+  const { peau, tissu, pantalon, sang, large, grosseTete, machoire, bosses, pointes,
+    massif, sacsAcide, boucheBeante, gorge, ventreExplosif, couronne,
+    maigre, cotes, brasLongs, jambesLongues, haillons,
+    musculaire, debardeur, vesteDechiree, cicatrices, bottes, yeuxPales,
+    torseNu, beret, insigne, treillis, genouilleres, mitaines, pustules, brasEcartes,
+    couLong, tresses, dents, commissures, baveAcide, tachesSombres, piedsNus,
+    griffesSang, minceFeminin, debardeurDechire, brasNus } = o;
+  const w = large || 1, fin = maigre ? 0.72 : 1;
   // corps + tête
-  const corps = nouveau();
-  boite(corps, [0, -0.02, 0], [0.42 * w, 0.22, 0.27], null, pantalon);              // bassin
-  boite(corps, [0, 0.29, 0], [0.5 * w, 0.62, 0.28], [0.04, 0, 0.03], tissu);         // torse
+  const corps = nouveau(), lueur = nouveau();
+  boite(corps, [0, -0.02, 0], [minceFeminin ? 0.46 * fin : 0.42 * w * fin, 0.22, 0.27], null, pantalon); // bassin
+  boite(corps, [0, 0.29, 0], [minceFeminin ? 0.43 * fin : 0.5 * w * fin, 0.62, 0.28], [0.04, 0, 0.03], (cotes || musculaire || torseNu) ? peau : tissu); // torse
   boite(corps, [0.08 * w, 0.32, 0.145], [0.22, 0.28, 0.03], null, 0x7a2a2a);         // chair à vif
   boite(corps, [-0.1 * w, 0.18, 0.145], [0.16, 0.2, 0.03], null, sang);              // tache de sang
   boite(corps, [0, 0.07, 0.14], [0.52 * w, 0.06, 0.04], null, 0x2b2118);             // ceinture
-  boite(corps, [0.02, 0.64, 0.03], [0.12, 0.1, 0.12], null, peau);                   // cou
+  if (couLong) {
+    boite(corps, [0.02, 0.72, 0.02], [0.13, 0.22, 0.14], [0.08, 0, -0.12], peau);
+    boite(corps, [0.035, 0.84, 0.055], [0.11, 0.13, 0.12], [-0.08, 0, 0.08], peau);
+  } else boite(corps, [0.02, 0.64, 0.03], [0.12, 0.1, 0.12], null, peau); // cou
   const th = grosseTete ? 1.25 : 1;
-  boite(corps, [0.02, 0.8, 0.09], [0.26 * th, 0.28 * th, 0.26 * th], [0.28, 0, 0.16], peau); // tête penchée
-  boite(corps, [0.02, 0.7 - (machoire ? 0.03 : 0), 0.17], [0.2 * th, machoire ? 0.1 : 0.05, 0.16 * th], [0.4, 0, 0.16], 0x4a1e1e); // mâchoire / bouche
-  boite(corps, [-0.04, 0.83, 0.225], [0.05, 0.045, 0.02], [0.28, 0, 0.16], 0xe8e070); // œil
-  boite(corps, [0.1, 0.82, 0.215], [0.05, 0.045, 0.02], [0.28, 0, 0.16], 0xe8e070);   // œil
+  const dyTete = couLong ? 0.14 : 0, yBouche = 0.7 + dyTete;
+  boite(corps, [0.02, 0.8 + dyTete, 0.09], [0.26 * th, 0.28 * th, 0.26 * th], [0.28, 0, 0.16], peau); // tête penchée
+  boite(corps, [0.02, yBouche - (machoire ? 0.03 : 0), 0.17], [0.2 * th, boucheBeante ? 0.21 : machoire ? 0.1 : 0.05, 0.16 * th], [0.4, 0, 0.16], boucheBeante ? 0x160d12 : 0x4a1e1e); // mâchoire / bouche
+  boite(corps, [-0.04, 0.83 + dyTete, 0.225], [0.05, 0.045, 0.02], [0.28, 0, 0.16], yeuxPales ? 0xe4e5df : 0xe8e070); // œil
+  boite(corps, [0.1, 0.82 + dyTete, 0.215], [0.05, 0.045, 0.02], [0.28, 0, 0.16], yeuxPales ? 0xe4e5df : 0xe8e070); // œil
+  if (dents) for (let i = 0; i < 6; i++) {
+    const x = -0.08 + i * 0.04;
+    boite(corps, [x, yBouche + (i % 2 ? 0.065 : 0.05), 0.265], [0.024, 0.052, 0.025], [0.08, 0, (i % 2 ? 0.08 : -0.08)], dents);
+    boite(corps, [x, yBouche - 0.075, 0.26], [0.024, 0.045, 0.025], [-0.08, 0, 0], dents);
+  }
+  if (commissures) for (const side of [-1, 1]) boite(corps, [side * 0.13, yBouche + 0.005, 0.235], [0.065, 0.025, 0.02], [0, 0, side * 0.25], commissures);
+  if (baveAcide) {
+    boite(corps, [0.045, yBouche - 0.13, 0.27], [0.045, 0.11, 0.035], [0.12, 0, 0], baveAcide);
+    boite(corps, [0.11, yBouche - 0.19, 0.255], [0.035, 0.055, 0.03], null, 0xb9ffd2);
+  }
+  if (tresses) for (const side of [-1, 1]) {
+    boite(corps, [side * 0.155, 0.82 + dyTete, 0.015], [0.055, 0.1, 0.07], [0.12, 0, side * 0.15], tresses);
+    for (let i = 0; i < 5; i++) boite(corps, [side * (0.17 + (i % 2) * 0.025), 0.75 + dyTete - i * 0.065, 0.015], [0.045, 0.09, 0.055], [0, 0, side * (i % 2 ? 0.22 : -0.22)], tresses);
+  }
+  if (tachesSombres) for (let i = 0; i < 5; i++) boite(corps, [-0.18 + (i % 3) * 0.14, 0.51 - Math.floor(i / 3) * 0.18, 0.148], [0.055, 0.045, 0.018], null, tachesSombres);
+  if (beret) {
+    // Béret bas, légèrement incliné, avec son insigne doré sur le front.
+    boite(corps, [0.02, 0.96, 0.04], [0.31, 0.09, 0.28], [0, 0, -0.08], beret);
+    boite(corps, [0.02, 0.925, 0.185], [0.16, 0.035, 0.12], [0, 0, -0.08], beret);
+    if (insigne) boite(corps, [0.02, 0.96, 0.19], [0.055, 0.055, 0.025], null, insigne);
+  }
+  if (musculaire) {
+    // Pectoraux et ventre puissant sous le débardeur ouvert.
+    for (const side of [-1, 1]) {
+      boite(corps, [side * 0.13, 0.43, 0.17], [0.25, 0.2, 0.13], [0.02, 0, side * -0.08], peau);
+      boite(corps, [side * 0.1, 0.2, 0.17], [0.19, 0.12, 0.1], null, peau);
+    }
+  }
+  if (debardeur) {
+    boite(corps, [0, 0.31, 0.226], [0.23, 0.43, 0.035], null, debardeur);
+    if (debardeurDechire) {
+      boite(corps, [-0.16, 0.48, 0.2], [0.11, 0.15, 0.035], [0, 0, -0.25], debardeur);
+      boite(corps, [0.16, 0.18, 0.2], [0.1, 0.14, 0.035], [0, 0, 0.2], debardeur);
+    }
+  }
+  if (vesteDechiree) {
+    // Deux pans irréguliers forment la chemise sans manches ouverte.
+    boite(corps, [-0.22, 0.39, 0.18], [0.11, 0.43, 0.075], [0, 0, -0.08], vesteDechiree);
+    boite(corps, [0.22, 0.39, 0.18], [0.11, 0.4, 0.075], [0, 0, 0.08], vesteDechiree);
+    boite(corps, [-0.23, 0.1, 0.18], [0.1, 0.18, 0.07], [0, 0, -0.18], vesteDechiree);
+    boite(corps, [0.23, 0.13, 0.18], [0.1, 0.15, 0.07], [0, 0, 0.16], vesteDechiree);
+  }
+  if (cicatrices) for (let i = 0; i < 4; i++) {
+    boite(corps, [-0.18 + i * 0.095, 0.42 - (i % 2) * 0.19, 0.245], [0.1, 0.018, 0.012], [0, 0, 0.42], cicatrices);
+  }
   if (bosses) for (let i = 0; i < 3; i++) boite(corps, [-0.12 + i * 0.13, 0.35 + (i % 2) * 0.1, 0.16], [0.13, 0.13, 0.1], [0.3 * i, 0.2, 0.2 * i], bosses); // bulles
   if (pointes) for (let i = 0; i < 5; i++) boite(corps, [-0.18 + i * 0.09, 0.55 - Math.abs(i - 2) * 0.06, -0.17], [0.06, 0.07, 0.26], [-0.6, 0, 0], 0xd8d2c0); // pointes d'os dans le dos
+  if (cotes) for (let i = 0; i < 4; i++) for (const side of [-1, 1]) {
+    boite(corps, [side * (0.105 + i * 0.006), 0.46 - i * 0.105, 0.17], [0.23, 0.035, 0.025], [0, 0, side * -0.17], 0xd4c4ae);
+  }
+  if (cotes) {
+    // Des lambeaux de tissu sur les épaules laissent la cage thoracique à nu.
+    boite(corps, [-0.19, 0.48, 0.145], [0.11, 0.25, 0.045], [0.05, 0, -0.22], tissu);
+    boite(corps, [0.19, 0.49, 0.145], [0.11, 0.22, 0.045], [-0.05, 0, 0.22], tissu);
+  }
+  if (massif) {
+    for (const side of [-1, 1]) {
+      boite(corps, [side * 0.27 * w, 0.52, 0.02], [0.28 * w, 0.3, 0.32], [0, 0, side * -0.12], tissu);
+      boite(corps, [side * 0.27 * w, 0.32, 0.17], [0.2 * w, 0.22, 0.1], [0, 0, side * -0.1], peau);
+    }
+  }
+  if (sacsAcide) {
+    // Trois poches translucides stylisées sur le poitrail du Cracheur.
+    boite(corps, [0, 0.43, 0.205], [0.16, 0.16, 0.09], [0.1, 0, 0], sacsAcide);
+    boite(corps, [-0.17, 0.31, 0.17], [0.1, 0.12, 0.08], [0, 0, -0.18], sacsAcide);
+    boite(corps, [0.17, 0.31, 0.17], [0.1, 0.12, 0.08], [0, 0, 0.18], sacsAcide);
+    boite(corps, [0.02, 0.66, 0.19], [0.09, 0.09, 0.07], null, 0xb9ffd2);
+  }
+  if (gorge) {
+    // Glande du cri et tendons saillants du Hurleur.
+    boite(corps, [0, 0.61, 0.14], [0.16, 0.17, 0.12], null, gorge);
+    for (let i = 0; i < 3; i++) boite(corps, [0, 0.59 - i * 0.055, 0.2], [0.19 - i * 0.025, 0.025, 0.025], null, 0xcaa7a2);
+    if (boucheBeante) {
+      boite(corps, [-0.055, 0.74, 0.23], [0.035, 0.06, 0.025], [0, 0, 0.1], 0xe1d6c9);
+      boite(corps, [0.055, 0.74, 0.23], [0.035, 0.06, 0.025], [0, 0, -0.1], 0xe1d6c9);
+    }
+  }
+  if (ventreExplosif) {
+    // Ventre gonflé en couches de couleurs chaudes, rendu en facettes rétro.
+    boite(lueur, [0, 0.12, 0.2], [0.52, 0.48, 0.3], null, ventreExplosif);
+    boite(lueur, [0, 0.12, 0.36], [0.34, 0.32, 0.035], [0, 0, 0.06], 0xffa51e);
+    boite(lueur, [0.01, 0.13, 0.385], [0.2, 0.19, 0.02], null, 0xffe568);
+    boite(lueur, [-0.045, 0.18, 0.4], [0.07, 0.08, 0.018], null, 0xffffb0);
+    for (const side of [-1, 1]) {
+      boite(lueur, [side * 0.25, 0.43, 0.18], [0.16, 0.16, 0.12], [0, 0, side * 0.2], ventreExplosif);
+      boite(corps, [side * 0.22, 0.02, 0.12], [0.13, 0.16, 0.1], [0, 0, side * 0.18], 0x702d20);
+    }
+    boite(corps, [0, 0.12, 0.352], [0.035, 0.3, 0.018], null, 0xd95313);
+  }
+  if (treillis) {
+    // Taches carrées kaki pour évoquer le treillis en basse résolution.
+    for (let i = 0; i < 5; i++) {
+      boite(corps, [-0.16 + (i % 3) * 0.14, -0.02 + Math.floor(i / 3) * 0.055, 0.145], [0.075, 0.04, 0.012], null, i % 2 ? 0x77734b : 0x343b2e);
+    }
+  }
+  if (genouilleres) {
+    // Plaques sombres visibles à l'avant des deux genoux.
+    boite(corps, [-0.1, -0.43, 0.17], [0.16, 0.12, 0.035], null, genouilleres);
+    boite(corps, [0.1, -0.43, 0.17], [0.16, 0.12, 0.035], null, genouilleres);
+  }
+  if (pustules) {
+    for (let i = 0; i < 3; i++) boite(corps, [-0.27 + i * 0.055, 0.48 + i * 0.07, 0.2], [0.075, 0.075, 0.05], null, i === 1 ? 0xffbc2c : pustules);
+  }
+  if (couronne) for (const side of [-1, 1]) {
+    boite(corps, [side * 0.14, 0.94, 0.03], [0.09, 0.27, 0.1], [0, 0, side * -0.35], 0xd8d2c0);
+  }
+  if (haillons) {
+    boite(corps, [-0.19, -0.16, 0.08], [0.1, 0.34, 0.045], [0.2, 0, -0.15], pantalon);
+    boite(corps, [0.17, -0.18, 0.08], [0.09, 0.28, 0.045], [-0.18, 0, 0.2], 0x242126);
+  }
   // bras : pivot à l'épaule, le bras pend le long de -y
   const bras = (cote) => {
-    const b = nouveau(), x = cote * 0.02;
-    boite(b, [x, -0.13, 0], [0.11, 0.3, 0.11], null, tissu);                 // haut du bras (manche déchirée)
-    boite(b, [x, -0.38, 0.01], [0.09, 0.22, 0.09], null, peau);              // avant-bras nu
-    boite(b, [x, -0.54, 0.02], [0.11, 0.12, 0.07], null, peau);              // main
-    for (let i = -1; i <= 1; i++) boite(b, [x + i * 0.035, -0.64, 0.025], [0.02, 0.1, 0.02], [0.2, 0, 0], 0xd8d2c0); // griffes
+    const b = nouveau(), longueur = brasLongs ? 1.38 : 1, epaisseur = fin * (massif ? 2.15 : 1);
+    const ecart = (niveau) => cote * (brasLongs ? 0.15 * longueur * niveau : brasEcartes ? 0.1 * niveau : 0.02);
+    boite(b, [ecart(0.55), -0.13 * longueur, 0], [0.11 * epaisseur, 0.3 * longueur, 0.11 * epaisseur], null, (musculaire || torseNu || brasNus) ? peau : tissu); // haut du bras
+    boite(b, [ecart(0.9), -0.38 * longueur, 0.01], [0.09 * epaisseur, 0.22 * longueur, 0.09 * epaisseur], null, peau); // avant-bras
+    if (musculaire) boite(b, [ecart(0.75), -0.2 * longueur, 0.055], [0.16 * epaisseur, 0.22 * longueur, 0.13 * epaisseur], null, peau); // biceps saillant
+    boite(b, [ecart(1.05), -0.54 * longueur, 0.02], [0.11 * epaisseur, 0.12 * epaisseur, 0.07], null, mitaines ? 0x171719 : peau); // main / mitaine
+    if (!mitaines) for (let i = -1; i <= 1; i++) boite(b, [ecart(1.1) + i * 0.035 * epaisseur, -0.64 * longueur, 0.025], [0.02, 0.1 * longueur, 0.02], [0.2, 0, 0], griffesSang || 0xd8d2c0); // griffes
+    if (pustules && cote < 0) for (let i = 0; i < 3; i++) boite(b, [-0.055, -0.16 - i * 0.12, 0.075], [0.065, 0.065, 0.045], null, i === 1 ? 0xffc33a : pustules); // pustules lumineuses du bras gauche
+    if (tachesSombres) for (let i = 0; i < 2; i++) boite(b, [cote * (0.025 + i * 0.025), -0.25 - i * 0.16, 0.055], [0.035, 0.045, 0.018], null, tachesSombres);
     return b;
   };
   // jambes : pivot à la hanche
   const jambe = (cote) => {
-    const j = nouveau();
-    boite(j, [0, -0.27, 0.02], [0.15, 0.5, 0.16], null, pantalon);           // pantalon
-    boite(j, [0, -0.58, 0.02], [0.12, 0.2, 0.13], null, cote < 0 ? peau : 0x4c4538); // mollet nu / déchiré
-    boite(j, [0, -0.76, 0.07], [0.15, 0.09, 0.26], null, cote < 0 ? 0x3a2a22 : 0x1e1a16); // pied
+    const j = nouveau(), longueur = jambesLongues ? 1.13 : 1;
+    boite(j, [0, -0.27 * longueur, 0.02], [0.15 * fin, 0.5 * longueur, 0.16 * fin], null, pantalon); // pantalon
+    if (treillis) for (let i = 0; i < 3; i++) boite(j, [i % 2 ? 0.025 : -0.025, -0.16 - i * 0.11, 0.105], [0.065, 0.055, 0.012], null, i % 2 ? 0x77734b : 0x343b2e); // taches kaki
+    if (genouilleres) boite(j, [0, -0.39 * longueur, 0.105], [0.17, 0.13, 0.035], null, genouilleres);
+    boite(j, [0, -0.58 * longueur, 0.02], [0.12 * fin, 0.2 * longueur, 0.13 * fin], null, bottes ? 0x34302c : cote < 0 ? peau : 0x4c4538); // mollet / tige de botte
+    boite(j, [0, -0.76 * longueur, 0.07], [bottes ? 0.2 : piedsNus ? 0.14 : 0.15 * fin, bottes ? 0.12 : 0.09 * fin, bottes ? 0.31 : 0.26], null, bottes ? 0x282522 : piedsNus ? peau : cote < 0 ? 0x3a2a22 : 0x1e1a16); // pied / botte
+    if (piedsNus) for (let i = -1; i <= 1; i++) boite(j, [i * 0.035, -0.77 * longueur, 0.2], [0.025, 0.035, 0.09], null, peau); // orteils
     return j;
   };
-  return { corps, brasG: bras(-1), brasD: bras(1), jambeG: jambe(-1), jambeD: jambe(1) };
+  return { corps, lueur, brasG: bras(-1), brasD: bras(1), jambeG: jambe(-1), jambeD: jambe(1) };
 }
 
 const cache = new Map();
@@ -105,17 +230,25 @@ export function installerModele(e, opts) {
   let geo = cache.get(cle);
   if (!geo) {
     const p = pieces(opts);
-    geo = { corps: geometrie(G, A, p.corps), brasG: geometrie(G, A, p.brasG), brasD: geometrie(G, A, p.brasD), jambeG: geometrie(G, A, p.jambeG), jambeD: geometrie(G, A, p.jambeD) };
+    geo = { corps: geometrie(G, A, p.corps), lueur: p.lueur.pos.length ? geometrie(G, A, p.lueur) : null, brasG: geometrie(G, A, p.brasG), brasD: geometrie(G, A, p.brasD), jambeG: geometrie(G, A, p.jambeG), jambeD: geometrie(G, A, p.jambeD) };
     cache.set(cle, geo);
   }
-  const mk = (g) => { const m = new Mesh(g, mat); m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false; return m; };
-  const z = { corps: mk(geo.corps), brasG: mk(geo.brasG), brasD: mk(geo.brasD), jambeG: mk(geo.jambeG), jambeD: mk(geo.jambeD) };
+  const mk = (g, materiau = mat) => { const m = new Mesh(g, materiau); m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false; return m; };
+  let matLueur = mat;
+  if (geo.lueur) {
+    try {
+      const allumer = (m) => { const c = m.clone(); if (c.emissive) { c.emissive.setHex(0xff4b00); c.emissiveIntensity = 1.35; } return c; };
+      matLueur = Array.isArray(mat) ? mat.map(allumer) : allumer(mat);
+    } catch (_) {}
+  }
+  const z = { corps: mk(geo.corps), lueur: geo.lueur ? mk(geo.lueur, matLueur) : null, brasG: mk(geo.brasG), brasD: mk(geo.brasD), jambeG: mk(geo.jambeG), jambeD: mk(geo.jambeD) };
   // masquer l'ancien corps
   const anciens = [...b.upper.children, ...b.legL.children, ...b.legR.children];
   anciens.forEach(c => { c.visible = false; });
   b.upper.add(z.corps);
-  z.brasG.position.set(-0.3 * (opts.large || 1), 0.54, 0.02);
-  z.brasD.position.set(0.3 * (opts.large || 1), 0.54, 0.02);
+  if (z.lueur) b.upper.add(z.lueur);
+  z.brasG.position.set(-0.3 * (opts.large || 1) * (opts.maigre ? 0.78 : 1), 0.54, 0.02);
+  z.brasD.position.set(0.3 * (opts.large || 1) * (opts.maigre ? 0.78 : 1), 0.54, 0.02);
   b.upper.add(z.brasG); b.upper.add(z.brasD);
   b.legL.add(z.jambeG); b.legR.add(z.jambeD);
   e._zm = z;
