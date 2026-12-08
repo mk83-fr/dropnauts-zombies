@@ -1,4 +1,4 @@
-// Mod Zombies v0.5.4 : silhouettes spéciales et Hurleur à cri global
+// Mod Zombies v0.5.5 : capacités spéciales et cri audio du Hurleur
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -82,7 +82,7 @@ export default function setup(api) {
     let modeleOk = false;
     try { modeleOk = S.modele === "oui" && !!MODELE && MODELE.installerModele(e, MODELES[cle] || MODELES.marcheur); } catch (err) { console.warn("[zombies] modèle", err); }
     if (!modeleOk) teinter(e, t.teinte);
-    e._lotVague = lot; e._hurlerT = 0;
+    e._lotVague = lot; e._hurlerT = g.time; e._zActionAt = g.time + 2 + Math.random() * 3; e._zombieExplose = false;
     vivants.add(e);
     if (lot) lot.add(e);
     installerPose(e);
@@ -105,10 +105,10 @@ export default function setup(api) {
   const MODELES = {
     marcheur: { peau: 0x7fa070, tissu: 0x4a5a48, pantalon: 0x2e3440, sang: 0x6a1a1a, machoire: true },
     coureur:  { peau: 0x9cb060, tissu: 0x6a5a3a, pantalon: 0x3a3a2a, sang: 0x7a2020, machoire: true },
-    colosse:  { peau: 0x5f8a5a, tissu: 0x3a4a38, pantalon: 0x24262c, sang: 0x5a1515, large: 1.3, massif: true },
-    cracheur: { peau: 0x4fd0a0, tissu: 0x2a4a3a, pantalon: 0x20303a, sang: 0x2a7a5a, machoire: true, sacsAcide: 0x6af0c0 },
+    colosse:  { peau: 0x777977, tissu: 0x514e4a, pantalon: 0x292827, sang: 0x5a3838, large: 1.3, massif: true, musculaire: true, debardeur: 0x77716b, vesteDechiree: 0x514e4a, cicatrices: 0x4c3b39, bottes: true, boucheBeante: true, yeuxPales: true },
+    cracheur: { peau: 0xb4aca3, tissu: 0xaaa087, pantalon: 0x242326, sang: 0x642f2c, maigre: true, minceFeminin: true, brasLongs: true, jambesLongues: true, brasNus: true, debardeur: 0xb7aa8d, debardeurDechire: true, haillons: true, couLong: true, tresses: 0x171719, boucheBeante: true, dents: 0xe9ddd1, commissures: 0x73383b, baveAcide: 0x65ce72, yeuxPales: true, cicatrices: 0x684d49, tachesSombres: 0x4d4643, griffesSang: 0x6e3430, sacsAcide: 0x7ae49c, piedsNus: true },
     hurleur:  { peau: 0xcbb9b4, tissu: 0x51474a, pantalon: 0x252328, sang: 0x713b40, maigre: true, cotes: true, brasLongs: true, jambesLongues: true, haillons: true, boucheBeante: true, gorge: 0x8e494c },
-    explosif: { peau: 0xc8a050, tissu: 0x6a3a1a, pantalon: 0x2a2420, sang: 0x8a3a10, ventreExplosif: 0xe07020 },
+    explosif: { peau: 0x85817c, tissu: 0x3e4035, pantalon: 0x565940, sang: 0x70423a, large: 1.12, torseNu: true, beret: 0x941b24, insigne: 0xd8b84d, treillis: true, genouilleres: 0x292a27, mitaines: true, bottes: true, boucheBeante: true, yeuxPales: true, ventreExplosif: 0xf05a12, pustules: 0xef6815, brasEcartes: true },
     boss:     { peau: 0x3f5f3a, tissu: 0x2a3a28, pantalon: 0x1e2024, sang: 0x4a1010, pointes: true, couronne: true, large: 1.2, massif: true, machoire: true },
   };
 
@@ -119,7 +119,7 @@ export default function setup(api) {
     marcheur: { lean: 0.55, sway: 0.10, limp: 0.55 },
     coureur:  { lean: 0.95, sway: 0.06, limp: 0.85 },
     colosse:  { lean: 0.35, sway: 0.07, limp: 0.70 },
-    cracheur: { lean: 0.70, sway: 0.12, limp: 0.60 },
+    cracheur: { lean: 0.82, sway: 0.15, limp: 0.70 },
     hurleur:  { lean: -0.12, sway: 0.05, limp: 0.90 },
     explosif: { lean: 0.60, sway: 0.16, limp: 0.80 },
     boss:     { lean: 0.30, sway: 0.05, limp: 0.80 },
@@ -238,8 +238,101 @@ export default function setup(api) {
     voix(cle, 1 - d / 90, pan);
   };
 
+  const ciblesAmies = (g) => g.units.filter(u => u.alive && u.side === "friendly" && !u.extracted && !u.mounted && !u.civilian && !u.colonist);
+  const cibleProche = (g, e, portee = Infinity) => {
+    let cible = null, distance = portee;
+    for (const u of ciblesAmies(g)) {
+      const d = Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z);
+      if (d < distance) { cible = u; distance = d; }
+    }
+    return cible ? { unite: cible, distance } : null;
+  };
+
+  const ralentirAcide = (u, g, secondes = 3.5) => {
+    if (typeof u.speed !== "number" || u.speed <= 0) return;
+    if (typeof u._zAcidBaseSpeed !== "number") u._zAcidBaseSpeed = u.speed;
+    u._zAcidUntil = Math.max(u._zAcidUntil || 0, g.time + secondes);
+    u.speed = Math.min(u.speed, u._zAcidBaseSpeed * 0.6);
+  };
+
+  const detonnerExplosif = (g, e) => {
+    if (e._zombieExplose) return;
+    e._zombieExplose = true;
+    try { g.explode(e.pos.x, e.pos.z, 13, 3.2, null); } catch (err) { console.warn("[zombies] explosion", err); }
+    if (e.alive) try { e.damage(99999, null, g, { zone: "torso" }); } catch (_) {}
+  };
+
+  const capaciteSpeciale = (g, e) => {
+    if (!e.alive || g.time < e._zActionAt) return;
+    if (e._zombie === "cracheur") {
+      const cible = cibleProche(g, e, 34);
+      if (!cible) return;
+      e._zActionAt = g.time + 6.5;
+      const { unite } = cible;
+      try { g.explode(unite.pos.x, unite.pos.z, 7, 1.4, null); } catch (err) { console.warn("[zombies] crachat acide", err); }
+      for (const u of ciblesAmies(g)) {
+        if (Math.hypot(u.pos.x - unite.pos.x, u.pos.z - unite.pos.z) <= 8) ralentirAcide(u, g);
+      }
+      emettre(g, e, "cracheur");
+      return;
+    }
+    if (e._zombie === "colosse") {
+      const cible = cibleProche(g, e, 11);
+      if (!cible) return;
+      e._zActionAt = g.time + 8.5;
+      try { g.explode(e.pos.x, e.pos.z, 11, 2.6, null); } catch (err) { console.warn("[zombies] frappe du Colosse", err); }
+      return;
+    }
+    if (e._zombie === "boss") {
+      const cible = cibleProche(g, e, 17);
+      if (!cible) { e._zTitanAverti = false; e._zActionAt = g.time + 2; return; }
+      if (!e._zTitanAverti) {
+        e._zTitanAverti = true; e._zActionAt = g.time + 2;
+        try { g.alert && g.alert("Le Titan prépare un piétinement ! Éloigne tes unités.", "warn", 2); } catch (_) {}
+        return;
+      }
+      e._zActionAt = g.time + 13;
+      e._zTitanAverti = false;
+      try { g.explode(e.pos.x, e.pos.z, 17, 4.2, null); } catch (err) { console.warn("[zombies] piétinement du Titan", err); }
+      emettre(g, e, "boss");
+      return;
+    }
+    if (e._zombie === "explosif") {
+      const cible = cibleProche(g, e, 7);
+      if (cible) detonnerExplosif(g, e);
+    }
+  };
+
+  const restaurerRalentis = (g) => {
+    for (const u of g.units) {
+      if (u._zAcidUntil && g.time >= u._zAcidUntil) {
+        if (typeof u._zAcidBaseSpeed === "number") u.speed = u._zAcidBaseSpeed;
+        delete u._zAcidUntil; delete u._zAcidBaseSpeed;
+      }
+    }
+  };
+
   // L'appel de renforts est centré et sans atténuation par distance : il traverse toute la carte.
-  const crierHurleur = () => { if (S.sons === "oui") voix("appel", 1, 0); };
+  let audioHurleur = null;
+  const crierHurleur = () => {
+    if (S.sons !== "oui") return;
+    try {
+      if (!audioHurleur) {
+        audioHurleur = new Audio(new URL("sons/hurleur-appel.mp3", import.meta.url).href);
+        audioHurleur.preload = "auto";
+        audioHurleur.volume = 0.82;
+      }
+      // Ne pas redémarrer le cri si plusieurs Hurleurs appellent presque en même temps.
+      if (audioHurleur.paused || audioHurleur.ended) {
+        audioHurleur.currentTime = 0;
+        const lecture = audioHurleur.play();
+        if (lecture && lecture.catch) lecture.catch(err => { console.warn("[zombies] audio du Hurleur", err); voix("appel", 1, 0); });
+      }
+    } catch (err) {
+      console.warn("[zombies] audio du Hurleur", err);
+      voix("appel", 1, 0);
+    }
+  };
 
   // Toutes les 0,5 s : quelques infectés au hasard grognent
   const grognements = () => {
@@ -348,8 +441,11 @@ export default function setup(api) {
   // --- tick 1 fois/seconde : morts, explosions, hurleurs, vagues auto ---
   const tick = () => {
     const g = g0(); if (!g || !g.enemies) return;
+    restaurerRalentis(g);
     for (const e of [...vivants]) {
       if (e.alive) {
+        capaciteSpeciale(g, e);
+        if (!e.alive) continue;
         if (!S.arretVagues && e._zombie === "hurleur" && g.time - e._hurlerT > 14 && vivants.size < MAX_VIVANTS) {
           e._hurlerT = g.time; crierHurleur();
           for (let i = 0; i < 3; i++) {
@@ -365,9 +461,7 @@ export default function setup(api) {
       if (e._silence) continue;
       S.tues++;
       if (Math.random() < 0.5) emettre(g, e, "mort");
-      if (e._zombie === "explosif") {
-        try { g.explode(e.pos.x, e.pos.z, 55, 4, null); } catch (err) { console.warn("[zombies] explosion", err); }
-      }
+      if (e._zombie === "explosif") detonnerExplosif(g, e);
     }
     // une vague est survécue quand tous ses infectés sont morts
     if (vagueEnCours && vagueEnCours.size > 0 && !(vagueEnCours._attente > 0)) {
@@ -414,7 +508,9 @@ export default function setup(api) {
       else { S.arretVagues = false; S.msg = "Vagues automatiques activées."; }
     }),
     liste("Délai entre vagues :", intervalles, "intervalle", () => { S.intervalle = +S.intervalle; }),
-    liste("Sons des infectés :", { oui: "Activés", non: "Coupés" }, "sons"),
+    liste("Sons des infectés :", { oui: "Activés", non: "Coupés" }, "sons", () => {
+      if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; }
+    }),
     liste("Modèle 3D de zombie :", { oui: "Activé (nouvelles vagues)", non: "Coupé (soldat teinté)" }, "modele"),
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
     btn("Lancer une vague maintenant", () => vague(true)),
@@ -450,5 +546,5 @@ export default function setup(api) {
   const boucle2 = setInterval(faireApparaitre, 250);
   const boucle3 = setInterval(grognements, 500);
 
-  return () => { clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); };
+  return () => { clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
 }
