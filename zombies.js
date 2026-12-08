@@ -1,4 +1,4 @@
-// Mod Zombies v0.5.6 : cri du Hurleur raccourci à 10 secondes
+// Mod Zombies v0.5.7 : unités des vagues limitées aux fantassins
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -6,7 +6,7 @@ const TYPES = {
   marcheur:  { nom: "Infecté",   role: "zealot",  hp: 60,  v: 2.3, taille: 1.0,  teinte: 0x7fb069 },
   coureur:   { nom: "Coureur",   role: "zealot",  hp: 35,  v: 5.4, taille: 0.95, teinte: 0xb6c94a },
   colosse:   { nom: "Colosse",   role: "zealot",  hp: 260, v: 2.0, taille: 1.3,  teinte: 0x4f7a4a },
-  cracheur:  { nom: "Cracheur",  role: "raider",  hp: 40,  v: 2.6, taille: 1.0,  teinte: 0x4fd0a0, mode: "assault" },
+  cracheur:  { nom: "Cracheur",  role: "zealot",  hp: 40,  v: 2.6, taille: 1.0,  teinte: 0x4fd0a0 },
   hurleur:   { nom: "Hurleur",   role: "zealot",  hp: 70,  v: 2.5, taille: 1.05, teinte: 0xa070c8 },
   explosif:  { nom: "Explosif",  role: "zealot",  hp: 50,  v: 4.0, taille: 1.1,  teinte: 0xe08a3c },
   boss:      { nom: "Titan",     role: "zealot",  hp: 900, v: 2.4, taille: 1.7,  teinte: 0x2f4f2f },
