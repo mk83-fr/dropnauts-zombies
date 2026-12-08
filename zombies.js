@@ -71,12 +71,12 @@ export default function setup(api) {
     msg = n + " infectés supprimés.";
   };
 
-  // --- panneau (F9) ---
+  // --- panneau (F7) ---
   const css = "position:fixed;top:60px;right:16px;z-index:99999;width:250px;background:rgba(15,25,15,.93);color:#cfe8c4;border:1px solid #5a8a4a;border-radius:8px;padding:10px;font:13px system-ui,sans-serif;display:none";
   const p = document.createElement("div"); p.id = "zombies-menu"; p.style.cssText = css;
   const btn = (txt, fn) => { const b = document.createElement("button"); b.textContent = txt; b.style.cssText = "display:block;width:100%;margin:4px 0;padding:6px;background:#2d4a26;color:#e6f5de;border:1px solid #5a8a4a;border-radius:5px;cursor:pointer"; b.onclick = (ev) => { ev.stopPropagation(); fn(b); maj(); }; return b; };
   const info = document.createElement("div"); info.style.cssText = "margin-top:6px;font-size:12px;opacity:.85;min-height:2.6em";
-  const titre = document.createElement("b"); titre.textContent = "Zombies (F9)";
+  const titre = document.createElement("b"); titre.textContent = "Zombies (F7)";
   const sel = document.createElement("select"); sel.style.cssText = "width:100%;margin:4px 0;padding:4px";
   [5, 15, 30, 60].forEach(n => { const o = document.createElement("option"); o.value = n; o.textContent = "Taille de la vague : " + n; if (n === taille) o.selected = true; sel.appendChild(o); });
   sel.onchange = () => { taille = +sel.value; };
@@ -89,9 +89,9 @@ export default function setup(api) {
   };
   document.body.appendChild(p);
   const touche = (ev) => {
-    if (ev.key === "F9") { ev.preventDefault(); p.style.display = p.style.display === "none" ? "block" : "none"; maj(); }
+    if (ev.key === "F7") { ev.preventDefault(); p.style.display = p.style.display === "none" ? "block" : "none"; maj(); }
   };
-  window.addEventListener("keydown", touche);
+  window.addEventListener("keydown", touche, true);
 
   const boucle = setInterval(() => {
     const g = g0(); if (!g) return;
@@ -100,5 +100,5 @@ export default function setup(api) {
   }, 1000);
 
   api.registerSystem && 0;
-  return () => { clearInterval(boucle); window.removeEventListener("keydown", touche); p.remove(); };
+  return () => { clearInterval(boucle); window.removeEventListener("keydown", touche, true); p.remove(); };
 }
