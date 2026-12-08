@@ -1,7 +1,8 @@
-// Mod Zombies v0.5.7 : unités des vagues limitées aux fantassins
+// Mod Zombies v0.5.8 : archétypes dédiés et apparence sans équipement d'origine
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
+// Archétypes propres au mod : ils ne sont créés que par le système de vagues.
 const TYPES = {
   marcheur:  { nom: "Infecté",   role: "zealot",  hp: 60,  v: 2.3, taille: 1.0,  teinte: 0x7fb069 },
   coureur:   { nom: "Coureur",   role: "zealot",  hp: 35,  v: 5.4, taille: 0.95, teinte: 0xb6c94a },
