@@ -1,4 +1,4 @@
-// Mod Zombies v0.7.0 : infection évolutive, réglages sauvegardés, butin de ravitaillement
+// Mod Zombies v0.8.0 : vagues thématiques, horde silencieuse, barbelés, variantes visuelles, compte à rebours
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -31,20 +31,21 @@ export default function setup(api) {
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
-              butin: "oui", record: 0, butinTotal: 0, _reste: 0, _pret: false };
+              butin: "oui", themes: "oui", tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "record"];
+  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "record", "tuesTotal"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
-    for (const k of ["sons", "anim", "modele", "butin"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["sons", "anim", "modele", "butin", "themes"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if ([45, 90, 180].includes(+r.intervalle)) S.intervalle = +r.intervalle;
     if ([0, 5, 15, 30, 60].includes(+r.taille)) S.taille = +r.taille;
     if (Number.isFinite(+r.record) && +r.record > 0) S.record = Math.floor(+r.record);
+    if (Number.isFinite(+r.tuesTotal) && +r.tuesTotal > 0) S.tuesTotal = Math.floor(+r.tuesTotal);
   } catch (_) {}
   const sauver = () => {
     try { localStorage.setItem(CLE_SAVE, JSON.stringify(Object.fromEntries(SAUVE.map(k => [k, S[k]])))); } catch (_) {}
@@ -56,7 +57,24 @@ export default function setup(api) {
   const D = () => DIFFS[S.diff];
 
   // --- tirage des types selon le numéro de vague ---
-  const tirer = (n) => {
+  // Vagues thématiques : composition imposée (à partir de la vague 2, jamais pendant un Titan).
+  const THEMES = {
+    meute:       { nom: "Meute de coureurs", min: 2, facteur: 0.8, poids: { coureur: 6, derive: 3, marcheur: 1 } },
+    chimique:    { nom: "Nuée chimique", min: 3, facteur: 0.6, poids: { cracheur: 5, explosif: 3, hurleur: 1, marcheur: 2 } },
+    blindee:     { nom: "Horde blindée", min: 5, facteur: 0.4, poids: { colosse: 3, combinaison: 4, saboteur: 2, marcheur: 1 } },
+    silencieuse: { nom: "Horde silencieuse", min: 3, facteur: 1, poids: null, dist: [26, 42] },
+  };
+  const choisirTheme = (n) => {
+    if (S.themes !== "oui" || n < 2 || Math.random() > 0.4) return null;
+    const ok = Object.values(THEMES).filter(t => n >= t.min);
+    return ok.length ? ok[Math.floor(Math.random() * ok.length)] : null;
+  };
+  const tirer = (n, theme) => {
+    if (theme?.poids) {
+      const tot = Object.values(theme.poids).reduce((a, b) => a + b, 0);
+      let r = Math.random() * tot;
+      for (const [k, p] of Object.entries(theme.poids)) { r -= p; if (r < 0) return k; }
+    }
     const poids = { marcheur: 8, coureur: 3 };
     if (n >= 2) poids.cracheur = 2;
     if (n >= 3) poids.explosif = 1.5;
@@ -103,7 +121,7 @@ export default function setup(api) {
     e._zombie = cle;
     e.name = t.nom + " " + Math.floor(Math.random() * 900 + 100);
     const pv = Math.round(t.hp * d.pv * (1 + Math.min(1.5, 0.06 * Math.max(0, S.vague - 1))));
-    e.maxHp = pv; e.hp = pv; e.speed = t.v * d.vit; e.fearless = true;
+    e.maxHp = pv; e.hp = pv; e.speed = t.v * d.vit; e._zVitBase = e.speed; e.fearless = true;
     if (typeof e.damage === "function" && (cle === "hurleur" || cle === "colosse")) {
       const damageBase = e.damage;
       e.damage = function (amount, ...args) {
@@ -114,7 +132,7 @@ export default function setup(api) {
     }
     try { if (e.mesh && t.taille !== 1) e.mesh.scale.multiplyScalar(t.taille); } catch (_) {}
     let modeleOk = false;
-    try { modeleOk = S.modele === "oui" && !!MODELE && MODELE.installerModele(e, MODELES[cle] || MODELES.marcheur); } catch (err) { console.warn("[zombies] modèle", err); }
+    try { modeleOk = S.modele === "oui" && !!MODELE && MODELE.installerModele(e, varier(cle)); } catch (err) { console.warn("[zombies] modèle", err); }
     if (!modeleOk) teinter(e, t.teinte);
     e._lotVague = lot; e._hurlerT = g.time; e._zActionAt = g.time + 2 + Math.random() * 3; e._zombieExplose = false;
     vivants.add(e);
@@ -147,6 +165,16 @@ export default function setup(api) {
     derive: { peau: 0x9ca9a2, tissu: 0x4c5a58, pantalon: 0x282e31, sang: 0x613638, maigre: true, haillons: true, brasLongs: true, jambesLongues: true, derives: true },
     saboteur: { peau: 0x8f8b79, tissu: 0x55503e, pantalon: 0x34362e, sang: 0x693b2c, gilet: 0x55503e, outils: true, sacDos: true },
     boss:     { peau: 0x3f5f3a, tissu: 0x2a3a28, pantalon: 0x1e2024, sang: 0x4a1010, pointes: true, couronne: true, large: 1.2, massif: true, machoire: true },
+  };
+
+  // Variantes de tenue pour le marcheur et le coureur (évite l'effet clones)
+  const PALETTES = [{ tissu: 0x5a3a3a, pantalon: 0x2c3038 }, { tissu: 0x3f4f63, pantalon: 0x23262b }, { tissu: 0x6b6248, pantalon: 0x3a3328 }, { tissu: 0x4a5a48, pantalon: 0x2e3440 }, { tissu: 0x7a7a74, pantalon: 0x303236 }];
+  const PEAUX = [0x7fa070, 0x8aa07a, 0x9a9a80, 0x7a8f78];
+  const varier = (cle) => {
+    const base = MODELES[cle] || MODELES.marcheur;
+    if (cle !== "marcheur" && cle !== "coureur") return base;
+    const pal = PALETTES[Math.floor(Math.random() * PALETTES.length)];
+    return { ...base, ...pal, peau: cle === "marcheur" ? PEAUX[Math.floor(Math.random() * PEAUX.length)] : base.peau };
   };
 
   // ============ DÉMARCHE (pose modifiée image par image) ============
@@ -615,6 +643,36 @@ export default function setup(api) {
     S.msg = "Infection neutralisée sur l’allié le plus proche (coût : 5 ravitaillements).";
   };
 
+  const poserBarbeles = () => {
+    const g = g0(), a = g && (ancre(g) || ciblesAmies(g)[0]);
+    if (!g || !a) { S.msg = "Aucun Dropnaut disponible pour poser des barbelés."; return; }
+    S.barbeles = S.barbeles.filter(b => b.until > g.time);
+    if (S.barbeles.length >= 3) { S.msg = "Trois barbelés au maximum."; return; }
+    if ((g.fob?.supply || 0) < 6) { S.msg = "Il faut 6 ravitaillements pour poser des barbelés."; return; }
+    const p = pointProche(g, a, 8); if (!p) { S.msg = "Pas de place pour des barbelés ici."; return; }
+    g.fob.supply -= 6;
+    S.barbeles.push({ x: p.x, z: p.z, until: g.time + 120 });
+    S.msg = "Barbelés posés : infectés ralentis et blessés dans la zone pendant 2 min (coût : 6 ravitaillements).";
+  };
+  const gererBarbeles = (g) => {
+    S.barbeles = S.barbeles.filter(b => b.until > g.time);
+    for (const b of S.barbeles) {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + g.time;
+        try { g.fx?.glow?.spawn({ x: b.x + Math.cos(a) * 4.2, y: 0.3, z: b.z + Math.sin(a) * 4.2, vx: 0, vy: 0, vz: 0, life: 0.9, s0: 0.35, s1: 0.2, a: 0.6, c0: [0.75, 0.75, 0.8] }); } catch (_) {}
+      }
+    }
+    for (const e of vivants) {
+      if (!e.alive || typeof e._zVitBase !== "number") continue;
+      const dedans = S.barbeles.some(b => Math.hypot(e.pos.x - b.x, e.pos.z - b.z) <= 4.5);
+      if (dedans) {
+        e._zBarb = true;
+        e.speed = e._zVitBase * (e._zombie === "boss" ? 0.7 : 0.4);
+        if (e._zombie !== "boss") try { e.damage(3, null, g, { zone: "torso" }); } catch (_) {}
+      } else if (e._zBarb) { e._zBarb = false; e.speed = e._zVitBase; }
+    }
+  };
+
   const gererPieges = (g) => {
     if (S.leurre && g.time >= S.leurre.until) S.leurre = null;
     S.pieges = S.pieges.filter(p => {
@@ -658,10 +716,13 @@ export default function setup(api) {
     S.vague++;
     // +50 infectés à chaque vague : 50, 100, 150, 200...
     let n = S.taille > 0 ? S.taille : 50 * S.vague;
-    n = Math.min(n, MAX_TAILLE_VAGUE);
-    const lot = new Set(); vagueEnCours = lot; lot._attente = 0;
-    programmerEvenement(g, lot);
     const boss = S.vague % 5 === 0;
+    const theme = boss ? null : choisirTheme(S.vague);
+    if (theme) n = Math.max(5, Math.round(n * theme.facteur));
+    n = Math.min(n, MAX_TAILLE_VAGUE);
+    const lot = new Set(); vagueEnCours = lot; lot._attente = 0; lot._theme = theme;
+    const dist = theme?.dist || [42, 64];
+    programmerEvenement(g, lot);
     let cap = null;
     if (S.dir === "hasard") cap = Math.random() * Math.PI * 2;
     else if (ANGLES[S.dir] !== undefined) cap = ANGLES[S.dir];
@@ -671,23 +732,24 @@ export default function setup(api) {
       const decal = Math.random() * Math.PI * 2;
       for (let k = 0; k < nbGroupes; k++) {
         const ang = decal + (k / nbGroupes) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
-        const c = point(g, ancre(g) || a, ang, 42, 64);
+        const c = point(g, ancre(g) || a, ang, dist[0], dist[1]);
         if (c) centres.push(c);
       }
-      if (!centres.length) centres.push(point(g, a, 0, 42, 64) || { x: a.pos.x + 45, z: a.pos.z });
+      if (!centres.length) centres.push(point(g, a, 0, dist[0], dist[1]) || { x: a.pos.x + 45, z: a.pos.z });
       nbGroupes = centres.length;
     }
     const specs = [];
     for (let i = 0; i < n; i++) {
-      specs.push({ cle: tirer(S.vague), lot, ancre: a, cap, centre: centres.length ? centres[i % centres.length] : null });
+      specs.push({ cle: tirer(S.vague, theme), lot, dist, ancre: a, cap, centre: centres.length ? centres[i % centres.length] : null });
     }
     if (boss) specs.push({ cle: "boss", lot, ancre: a, cap, centre: centres.length ? centres[Math.floor(Math.random() * centres.length)] : null, grand: true });
     lot._attente = specs.length;
     file.push(...specs);
     S.derniere = g.time;
     const lieu = S.dir === "groupes" ? "en " + nbGroupes + " groupes, de points différents" : cap === null ? "de partout" : "du côté " + (S.dir === "hasard" ? "d'une direction inconnue" : S.dir);
-    S.msg = "Vague " + S.vague + " : " + specs.length + " infectés arrivent " + lieu + (boss ? ", avec un TITAN !" : " !");
-    try { g.alert && g.alert((boss ? "Un Titan mène la horde ! " : "Une horde approche ! ") + "Vague " + S.vague, "warn", 6); } catch (_) {}
+    S.msg = "Vague " + S.vague + (theme ? " (" + theme.nom + ")" : "") + " : " + specs.length + " infectés arrivent " + lieu + (boss ? ", avec un TITAN !" : " !");
+    if (theme === THEMES.silencieuse) S.msg += " Aucune alerte : restez attentifs.";
+    else try { g.alert && g.alert((boss ? "Un Titan mène la horde ! " : theme ? theme.nom + " ! " : "Une horde approche ! ") + "Vague " + S.vague, "warn", 6); } catch (_) {}
   };
 
   // Fait apparaître une partie de la file (appelé toutes les 250 ms)
@@ -709,7 +771,7 @@ export default function setup(api) {
             : { x: pt.x, z: pt.z }) : null;
         } else {
           const angle = sp.cap === null ? Math.random() * Math.PI * 2 : sp.cap + (Math.random() - 0.5) * 1.2;
-          p = point(g, sp.ancre, angle, 40, 66);
+          p = point(g, sp.ancre, angle, sp.dist ? sp.dist[0] - 2 : 40, sp.dist ? sp.dist[1] + 2 : 66);
         }
         if (p && creer(g, p.x, p.z, sp.cle, sp.lot)) ajoute = true;
       } catch (err) { console.warn("[zombies]", err); }
@@ -743,7 +805,9 @@ export default function setup(api) {
     if (!S._pret) { S._pret = true; S.derniere = g.time; }
     restaurerRalentis(g);
     gererInfection(g);
+    gererBarbeles(g);
     gererZonesAcide(g);
+    if (S._sale && ++S._nSave >= 10) { S._nSave = 0; S._sale = false; sauver(); }
     gererPieges(g);
     lancerBreach(g);
     for (const e of [...vivants]) {
@@ -778,8 +842,8 @@ export default function setup(api) {
         detonnerExplosif(g, e);
       }
       vivants.delete(e);
-      if (e._zombieExplose && !e.alive) { S.tues++; butin(g, e); continue; }
-      S.tues++; butin(g, e);
+      if (e._zombieExplose && !e.alive) { S.tues++; S.tuesTotal++; S._sale = true; butin(g, e); continue; }
+      S.tues++; S.tuesTotal++; S._sale = true; butin(g, e);
       if (Math.random() < 0.5) emettre(g, e, "mort");
     }
     // une vague est survécue quand tous ses infectés sont morts
@@ -787,7 +851,7 @@ export default function setup(api) {
       let reste = false; for (const e of vagueEnCours) if (e.alive || (e._zombie === "explosif" && e._zDetonneAt && !e._zombieExplose)) { reste = true; break; }
       if (!reste) { S.survecues++;
         let prime = 0;
-        if (S.butin === "oui" && g.fob) { prime = 4 + 2 * S.vague; g.fob.supply = (g.fob.supply || 0) + prime; S.butinTotal += prime; }
+        if (S.butin === "oui" && g.fob) { prime = Math.round((4 + 2 * S.vague) * (vagueEnCours?._theme ? 1.25 : 1)); g.fob.supply = (g.fob.supply || 0) + prime; S.butinTotal += prime; }
         S.msg = "Vague " + S.vague + " survécue !" + (prime ? " Prime : +" + prime + " ravitaillements." : "");
         if (S.survecues > S.record) { S.record = S.survecues; sauver(); } vagueEnCours = null; }
     }
@@ -834,6 +898,7 @@ export default function setup(api) {
     liste("Sons des infectés :", { oui: "Activés", non: "Coupés" }, "sons", () => {
       if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; }
     }),
+    liste("Vagues thématiques :", { oui: "Activées (meute, nuée, blindée, silencieuse)", non: "Coupées" }, "themes"),
     liste("Butin de ravitaillement :", { oui: "Activé (kills et fin de vague)", non: "Coupé" }, "butin"),
     liste("Modèle 3D de zombie :", { oui: "Activé (nouvelles vagues)", non: "Coupé (soldat teinté)" }, "modele"),
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
@@ -841,6 +906,7 @@ export default function setup(api) {
     btn("Arrêter les vagues", arreterVagues),
     btn("Poser un leurre sonore (4 ravitaillements)", placerLeurre),
     btn("Poser une mine improvisée (8 ravitaillements)", poserPiege),
+    btn("Poser des barbelés (6 ravitaillements)", poserBarbeles),
     btn("Spray anti-infection (5 ravitaillements)", sprayAntiInfection),
     btn("Arrêter et supprimer les infectés", supprimer),
     btn("Remettre les compteurs à zéro", raz),
@@ -849,7 +915,7 @@ export default function setup(api) {
   const maj = () => {
     const g = g0(); const n = g ? g.enemies.filter(e => e._zombie && e.alive).length : 0;
     info.textContent = S.msg;
-    stats.textContent = "Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + " · ravitaillement : " + (g?.fob?.supply || 0) + " · record : " + S.record + (nuit() ? " · NUIT" : "");
+    stats.textContent = "Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + " · ravitaillement : " + (g?.fob?.supply || 0) + " · record : " + S.record + " · total tués : " + S.tuesTotal + (nuit() ? " · NUIT" : "");
   };
   document.body.appendChild(p);
 
@@ -863,7 +929,15 @@ export default function setup(api) {
     const vivantsN = g.enemies.filter(e => e._zombie && e.alive).length + file.length;
     badge.style.display = "block";
     const prochaine = S.taille > 0 ? S.taille : 50 * (S.vague + 1);
-    badge.textContent = "VAGUE " + S.vague + " · " + vivantsN + " infectés restants" + (file.length ? " (+" + file.length + " en approche)" : "") + " · prochaine : " + prochaine;
+    const theme = vagueEnCours?._theme;
+    let txt = "VAGUE " + S.vague + (theme ? " · " + theme.nom : "") + " · " + vivantsN + " infectés restants" + (file.length ? " (+" + file.length + " en approche)" : "") + " · prochaine : " + prochaine;
+    const titan = g.enemies.find(e => e._zombie === "boss" && e.alive);
+    if (titan) txt += " · TITAN " + Math.max(0, Math.round(100 * titan.hp / (titan.maxHp || 1))) + " %";
+    if (vivantsN === 0 && S.auto !== "non" && !S.arretVagues) {
+      if (S.auto === "nuit" && !nuit()) txt += " · prochaine vague à la nuit";
+      else txt += " · prochaine vague dans " + Math.max(0, Math.round(S.intervalle - (g.time - S.derniere))) + " s";
+    }
+    badge.textContent = txt;
   };
   const touche = (ev) => {
     if (ev.key === "F7") { ev.preventDefault(); p.style.display = p.style.display === "none" ? "block" : "none"; maj(); }

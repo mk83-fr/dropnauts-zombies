@@ -1,4 +1,4 @@
-# Dropnauts : mod Zombies (v0.7.0)
+# Dropnauts : mod Zombies (v0.8.0)
 
 Hordes d'infectés hostiles avec cibles humaines et bâtiments, variantes spatiales, infection et équipement de survie. Mod de Mickael, séparé de la traduction et du menu de triche. Tout reste dans le mod zombie.
 
@@ -19,6 +19,10 @@ puis activer « Autoriser le code ».
 - **Leurre sonore** : coûte 4 ravitaillements, attire les zombies proches pendant 16 s, puis refroidit 30 s.
 - **Mine improvisée** : coûte 8 ravitaillements, s'arme en 2 s, reste 65 s et explose au passage d'un infecté. Trois mines au maximum.
 - **Spray anti-infection** : coûte 5 ravitaillements et soigne l'allié infecté le plus proche. Les morsures des marcheurs, coureurs et saboteurs infectent la cible : l'infection s'aggrave à chaque morsure (stades 1 à 3, ralentissement croissant, fièvre qui ôte des PV sans jamais descendre sous 20 % de vie) pendant 40 s. Un allié qui meurt infecté **se relève en infecté**; le spray le sauve.
+- **Vagues thématiques** (40 % des vagues dès la 2, jamais avec un Titan) : meute de coureurs, nuée chimique (dès la 3), horde blindée (dès la 5) et **horde silencieuse** (dès la 3 : aucune alerte, apparition plus près, à repérer soi-même). Les vagues thématiques sont plus petites mais rapportent une prime majorée de 25 %. Désactivables dans le menu.
+- **Barbelés** : coûtent 6 ravitaillements, ralentissent (×0,4, ×0,7 pour le Titan) et blessent les infectés dans la zone pendant 2 min. Trois au maximum.
+- **Interface** : le compteur affiche le thème de la vague, la vie du Titan en pourcentage et le compte à rebours avant la prochaine vague automatique. Le total d'infectés tués est conservé d'une partie à l'autre.
+- **Variantes de tenue** : les Infectés et Coureurs ont des vêtements et teintes de peau variés.
 - **Butin** : chaque infecté tué rapporte du ravitaillement (Infecté/Coureur 0,3 … Colosse 2, Titan 12) et chaque vague survécue donne une prime de 4 + 2 × n° de vague. Désactivable dans le menu.
 - **Réglages sauvegardés** : difficulté, direction, taille, vagues automatiques, sons, modèle, démarche et butin sont mémorisés dans le navigateur, ainsi que le record de vagues survécues.
 - Une **brèche latérale** peut survenir pendant une vague : un petit groupe de dérivants et saboteurs apparaît après une alerte.
