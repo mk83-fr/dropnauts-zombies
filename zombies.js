@@ -1,4 +1,4 @@
-// Mod Zombies v0.10.0 : nouvelles voix (gémissements, rugissements Colosse et Titan, cris et crachats du Cracheur, râle de mort)
+// Mod Zombies v0.10.1 : ciblage robuste (ignore les bâtiments détruits ou inaccessibles, anti-blocage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -375,12 +375,18 @@ export default function setup(api) {
     return Math.max(0, c * 0.5);
   };
   const DECOR = new Set(["lampPost", "graveyard"]);
-  const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => s.alive && s.built && !s.wrecked && !DECOR.has(s.kind) && (!s.def?.drag || (e?._zombie === "colosse" && estMur(s))));
+  const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => s.alive && s.built && !s.wrecked && !s.removed && !(s.hp <= 0) && !s.def?.laid && !DECOR.has(s.kind) && (!s.def?.drag || (e?._zombie === "colosse" && estMur(s))));
   const positionStructure = (s) => s.pos || (Number.isFinite(s.x) && Number.isFinite(s.z) ? { x: s.x, z: s.z } : null);
+  // Cibles à ignorer un temps (détruites, inaccessibles ou impossibles à endommager)
+  const ignorer = (g, e, c, secondes = 25) => { if (c) (e._zIgn ||= new Map()).set(c, g.time + secondes); };
+  const cibleInvalide = (c) => !c || c.wrecked || !c.alive || c.removed || c.extracted || c.mounted || c.hp <= 0;
   const cibles = (g, e, batiments = false) => {
     const res = [];
-    for (const u of ciblesAmies(g)) res.push({ unite: u, pos: u.pos, distance: Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z) });
+    const ign = e._zIgn && e._zIgn.size ? e._zIgn : null;
+    if (ign) for (const [k, t] of ign) if (t <= g.time) ign.delete(k);
+    for (const u of ciblesAmies(g)) if (!ign || !ign.has(u)) res.push({ unite: u, pos: u.pos, distance: Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z) });
     if (batiments || e._zombie === "saboteur" || e._zombie === "combinaison" || e._zombie === "colosse") for (const s of structuresAmies(g, e)) {
+      if (ign && ign.has(s)) continue;
       const pos = positionStructure(s); if (!pos) continue;
       const rayon = rayonStructure(s);
       res.push({ structure: s, pos, distance: Math.max(0, Math.hypot(pos.x - e.pos.x, pos.z - e.pos.z) - rayon) });
@@ -451,12 +457,20 @@ export default function setup(api) {
         if (e._zombie === "marcheur" || e._zombie === "coureur" || e._zombie === "saboteur") infecter(cible.unite, g);
         touche = true;
       } else if (cible.structure && g.fob?.damageStructure) {
-        g.fob.damageStructure(cible.structure, t.degats * (t.batiment || 1), e);
-        cible.structure._zHit = g.time;
+        // attaquant null : dégâts de mêlée exacts, sans le calcul d'armure lié à l'arme masquée du soldat de base
+        const st = cible.structure, hp0 = st.hp;
+        g.fob.damageStructure(st, t.degats * (t.batiment || 1), null);
+        st._zHit = g.time;
         touche = true;
+        if (!st.wrecked && st.hp >= hp0) {
+          // la structure ne perd rien (indestructible ?) : on l'ignore après 3 coups inutiles
+          e._zSansEffet = (e._zSansEffet || 0) + 1;
+          if (e._zSansEffet >= 3) { ignorer(g, e, st, 60); e._zSansEffet = 0; e._zCible = null; e._zNextTag = 0; }
+        } else e._zSansEffet = 0;
       }
     } catch (err) { console.warn("[zombies] coup de contact", err); }
     if (touche) {
+      e._zTouche = g.time;
       e._zMeleeAt = g.time + (t.delai || 1.4);
       emettre(g, e, e._zombie);
     }
@@ -540,12 +554,22 @@ export default function setup(api) {
 
   const capaciteSpeciale = (g, e) => {
     if (!e.alive) return;
+    // cible détruite ou disparue : on en cherche tout de suite une autre
+    if (e._zCible && cibleInvalide(e._zCible)) { e._zCible = null; e._zNextTag = 0; e._zLast = null; }
+    // anti-blocage : immobile depuis 6 s sans frapper, sans incantation ni détonation => on ignore la cible actuelle
+    const L = e._zLast;
+    if (!L || Math.hypot(e.pos.x - L.x, e.pos.z - L.z) > 1.2) e._zLast = { x: e.pos.x, z: e.pos.z, t: g.time };
+    else if (g.time - L.t >= 6 && g.time - (e._zTouche ?? -99) > 6 && !e._zDetonneAt && g.time >= (e._zHowlUntil || 0)) {
+      ignorer(g, e, e._zCible);
+      e._zCible = null; e._zNextTag = 0; e._zLast = { x: e.pos.x, z: e.pos.z, t: g.time };
+    }
     if (S.leurre && g.time < S.leurre.until && Math.hypot(e.pos.x - S.leurre.x, e.pos.z - S.leurre.z) < 55) {
       poursuivre(g, e, { pos: S.leurre });
     } else if (e._zombie === "explosif") poursuivre(g, e, defenseRegroupee(g, e));
     else {
       const proche = cibleProche(g, e, Infinity, true);
       const bruit = proche && proche.distance < 10 ? null : bruitProche(g, e);
+      e._zCible = bruit ? null : (proche?.structure || proche?.unite || null);
       poursuivre(g, e, bruit ? { pos: bruit } : proche);
     }
     attaquerAuContact(g, e);
@@ -1036,6 +1060,7 @@ export default function setup(api) {
     }));
     offs.push(api.on("structureWrecked", (jeu, st) => {
       const g = g0();
+      if (g && st) for (const z of vivants) if (z._zCible === st) { z._zCible = null; z._zNextTag = 0; }
       if (!g || !st || g.time - (st._zHit ?? -99) > 4) return;
       const m = (st.def?.name || "Bâtiment") + " détruit par les infectés !";
       S.msg = m;
