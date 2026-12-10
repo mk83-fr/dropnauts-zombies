@@ -1,4 +1,4 @@
-// Mod Zombies v0.20.0 : textures réalistes (bâtiments Zombie, panneaux, tenues des recrues)
+// Mod Zombies v0.20.1 : bâtiments Zombie à leur vraie taille, guérite du poste de contrôle retirée
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -29,7 +29,7 @@ const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (épa
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.20.0";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.20.1";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
