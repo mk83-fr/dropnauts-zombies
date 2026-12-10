@@ -1,4 +1,4 @@
-// Mod Zombies v0.9.0 : réaction aux bruits (tirs, explosions), plafond adaptatif, alertes de destruction
+// Mod Zombies v0.9.1 : vrais grognements (échantillons CC0) pour les infectés courants
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -252,9 +252,44 @@ export default function setup(api) {
     mort:     { f: 130, dur: 0.55, f1: [700, 300], vib: 6, souffle: 0.5,  vol: 0.55 },
   };
 
+  // Échantillons de grognements (sons/grognement-1..6.mp3, CC0). Hauteur et volume variés par type.
+  // Les types absents de la table (Cracheur, Hurleur, Explosif, Titan) gardent la voix synthétisée.
+  const ECH_NB = 6;
+  const ECH_TYPES = {
+    marcheur: { r: [0.75, 1.0], vol: 0.9 }, coureur: { r: [1.15, 1.45], vol: 0.8 }, colosse: { r: [0.5, 0.62], vol: 1.0 },
+    combinaison: { r: [0.6, 0.78], vol: 0.9 }, derive: { r: [1.25, 1.5], vol: 0.8 }, saboteur: { r: [0.85, 1.05], vol: 0.85 },
+    mort: { r: [0.7, 0.9], vol: 0.7 },
+  };
+  let ECH = [], echEtat = 0, echDernier = -1;
+  const chargerEchantillons = (c) => {
+    if (echEtat) return; echEtat = 1;
+    const base = new URL("sons/", import.meta.url).href;
+    Promise.all(Array.from({ length: ECH_NB }, (_, i) =>
+      fetch(base + "grognement-" + (i + 1) + ".mp3").then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).catch(() => null)
+    )).then(l => { ECH = l.filter(Boolean); echEtat = 2; }).catch(() => { echEtat = 2; });
+  };
+  const jouerEchantillon = (c, cle, gain, pan) => {
+    const t = ECH_TYPES[cle]; if (!t || !ECH.length) return false;
+    let i = Math.floor(Math.random() * ECH.length);
+    if (ECH.length > 1 && i === echDernier) i = (i + 1) % ECH.length;
+    echDernier = i;
+    const src = c.createBufferSource(); src.buffer = ECH[i];
+    const rate = t.r[0] + Math.random() * (t.r[1] - t.r[0]); src.playbackRate.value = rate;
+    const gn = c.createGain(); gn.gain.value = Math.min(1, gain) * t.vol;
+    src.connect(gn);
+    let fin = gn;
+    if (c.createStereoPanner) { const sp = c.createStereoPanner(); sp.pan.value = Math.max(-1, Math.min(1, pan || 0)); gn.connect(sp); fin = sp; }
+    fin.connect(maitre);
+    actifs++; setTimeout(() => { actifs = Math.max(0, actifs - 1); }, (ECH[i].duration / rate) * 1000 + 100);
+    src.start();
+    return true;
+  };
+
   const voix = (cle, gain, pan) => {
     if (S.sons !== "oui" || gain < 0.03 || actifs >= 8) return;
     const c = audio(); if (!c || c.state !== "running") return;
+    chargerEchantillons(c);
+    if (jouerEchantillon(c, cle, gain, pan)) return;
     const v = VOIX[cle] || VOIX.marcheur, t = c.currentTime, dur = v.dur * (0.85 + Math.random() * 0.3);
     const f0 = v.f * (0.9 + Math.random() * 0.25);
     actifs++; setTimeout(() => { actifs = Math.max(0, actifs - 1); }, dur * 1000 + 100);
