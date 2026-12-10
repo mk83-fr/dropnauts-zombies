@@ -30,6 +30,7 @@ const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (épa
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
 import { RECETTES, BATIMENTS } from "./batiments.js?v=0.26.0";
+import { RECETTES2, BATIMENTS2, POSITIONS } from "./nouveautes.js?v=0.28.0";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -38,28 +39,30 @@ export default function setup(api) {
   const g0 = () => window.__game;
   // --- bâtiments « Zombie » : modèles 3D + fiches ajoutées à la table BUILDABLES du jeu (API officielle des mods) ---
   const etatBat = window.__zombiesBatiments = { recettes: 0, ajoutes: 0, erreurs: [] };
-  for (const [id, r] of Object.entries(RECETTES)) {
+  for (const [id, r] of Object.entries({ ...RECETTES, ...RECETTES2 })) {
     try { api.registerRecipe(id, r); etatBat.recettes++; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
   }
-  try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: BATIMENTS }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
+  try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: { ...BATIMENTS, ...BATIMENTS2 } }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
   try { api.define({ "ui.buildsub.other": "Zombie" }); } catch (_) {}
   if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
   // les recrues du mod se sélectionnent et se dirigent comme l'escouade (hook « selectables » des systèmes du jeu)
-  try { api.registerSystem({ name: "recrues", selectables: (game) => (game?.units || []).filter(u => u.alive && !u._zSoins && (u._zRecrue || (typeof u.name === "string" && /^(Infirmier NBC|Anti-émeute|Brancardier) /.test(u.name)))) }); } catch (err) { console.warn("[zombies] sélection des recrues", err); }
-  const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage", KP = "mickael.zombies:portail", KR = "mickael.zombies:recrutement";
+  try { api.registerSystem({ name: "recrues", selectables: (game) => (game?.units || []).filter(u => u.alive && !u._zSoins && (u._zRecrue || (typeof u.name === "string" && /^(Infirmier NBC|Anti-émeute|Brancardier|Lance-flammes|Tireur d'élite) /.test(u.name)))) }); } catch (err) { console.warn("[zombies] sélection des recrues", err); }
+  const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage", KP = "mickael.zombies:portail", KR = "mickael.zombies:recrutement", KT = "mickael.zombies:tour", KI = "mickael.zombies:incinerateur", KE = "mickael.zombies:grillage_elec", KGEN = "mickael.zombies:generateur";
+  const estGrillage = (s) => s.kind === KG || s.kind === KE;
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
-              butin: "oui", tenues: "oui", hopital: "oui", volume: "100", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
+              butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "record", "tuesTotal"];
+  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "projecteurs", "record", "tuesTotal"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
-    for (const k of ["sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    if (r.projecteurs === "nuit" || r.projecteurs === "toujours") S.projecteurs = r.projecteurs;
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if (["40", "70", "100", "140"].includes(String(r.volume))) S.volume = String(r.volume);
     if ([45, 90, 180].includes(+r.intervalle)) S.intervalle = +r.intervalle;
@@ -157,12 +160,15 @@ export default function setup(api) {
     prendreLeControle(e);
     const pv = Math.round(t.hp * d.pv * (1 + Math.min(1.5, 0.06 * Math.max(0, S.vague - 1))));
     e.maxHp = pv; e.hp = pv; e.speed = t.v * d.vit; e._zVitBase = e.speed; e.fearless = true;
-    if (typeof e.damage === "function" && (cle === "hurleur" || cle === "colosse")) {
+    if (typeof e.damage === "function") {
       const damageBase = e.damage;
-      e.damage = function (amount, ...args) {
-        const coeff = this._zombie === "hurleur" && g.time < (this._zHowlUntil || 0) ? 2.5
+      e.damage = function (amount, src, ...args) {
+        let coeff = this._zombie === "hurleur" && g.time < (this._zHowlUntil || 0) ? 2.5
           : this._zombie === "colosse" ? 0.55 : 1;
-        return damageBase.call(this, amount * coeff, ...args);
+        const tenue = src?._zTenue || src?._zRecrue;
+        if (tenue === "tireur" && BOSS.has(this._zombie)) coeff *= 2;           // tireur d'élite : dégâts doublés sur les boss
+        if (tenue === "lanceflammes" || src?.w?.cls === "flamer") this._zBrule = g.time; // tué par les flammes : le corps est brûlé
+        return damageBase.call(this, amount * coeff, src, ...args);
       };
     }
     try { if (e.mesh && t.taille !== 1) e.mesh.scale.multiplyScalar(t.taille); } catch (_) {}
@@ -411,7 +417,7 @@ export default function setup(api) {
   };
 
   const ciblesAmies = (g) => (g.units || []).filter(u => u.alive && u.side === "friendly" && !u.extracted && !u.mounted && !u.boarded && !u.interior && !u._zSoins);
-  const estMur = (s) => s.kind === "mickael.zombies:grillage" || s.kind === "barrier" || /wall|barrier|hesco/i.test(String(s.kind || "")) || !!(s.def?.wall || s.def?.barrier);
+  const estMur = (s) => estGrillage(s) || s.kind === "barrier" || /wall|barrier|hesco/i.test(String(s.kind || "")) || !!(s.def?.wall || s.def?.barrier);
   // Dans le jeu, def.size est un tableau [largeur, profondeur] : on prend le plus grand côté.
   const rayonStructure = (s) => {
     const t = s.def?.size;
@@ -419,7 +425,7 @@ export default function setup(api) {
     return Math.max(0, c * 0.5);
   };
   const DECOR = new Set(["lampPost", "graveyard"]);
-  const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => s.alive && s.built && !s.wrecked && !s.removed && !(s.hp <= 0) && !s.def?.laid && !DECOR.has(s.kind) && (!s.def?.drag || s.kind === "mickael.zombies:grillage" || (e?._zombie === "colosse" && estMur(s))));
+  const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => s.alive && s.built && !s.wrecked && !s.removed && !(s.hp <= 0) && !s.def?.laid && !DECOR.has(s.kind) && (!s.def?.drag || estGrillage(s) || (e?._zombie === "colosse" && estMur(s))));
   const positionStructure = (s) => s.pos || (Number.isFinite(s.x) && Number.isFinite(s.z) ? { x: s.x, z: s.z } : null);
   // Cibles à ignorer un temps (détruites, inaccessibles ou impossibles à endommager)
   const ignorer = (g, e, c, secondes = 25) => { if (c) (e._zIgn ||= new Map()).set(c, g.time + secondes); };
@@ -511,7 +517,7 @@ export default function setup(api) {
   // applique donc les coups de contact directement depuis le mod.
   const attaquerAuContact = (g, e) => {
     const t = TYPES[e._zombie];
-    if (!t || !t.degats || g.time < (e._zMeleeAt || 0)) return;
+    if (!t || !t.degats || g.time < (e._zMeleeAt || 0) || g.time < (e._zEtourdi || 0)) return;
     const cible = cibleProche(g, e, t.portee || 2.2, true);
     if (!cible) return;
     let touche = false;
@@ -525,7 +531,8 @@ export default function setup(api) {
         const st = cible.structure, hp0 = st.hp;
         g.fob.damageStructure(st, t.degats * (t.batiment || 1), null);
         st._zHit = g.time; st._zHpMin = Math.min(st._zHpMin ?? st.hp, st.hp); assiegees.add(st);
-        if (st.kind === KG && e.alive) try { e.damage(3, null, g, { zone: "torso" }); } catch (_) {} // barbelés
+        if (estGrillage(st) && e.alive) try { e.damage(3, null, g, { zone: "torso" }); } catch (_) {} // barbelés
+        if (st.kind === KE && e.alive) electrocuter(g, e, st);
         touche = true;
         if (!st.wrecked && st.hp >= hp0) {
           // la structure ne perd rien (indestructible ?) : on l'ignore après 3 coups inutiles
@@ -826,6 +833,8 @@ export default function setup(api) {
     infirmier:   { nom: "Infirmier NBC", role: "medic", arme: "smg", pv: 120, cout: 25, bat: [KR], batNom: "Centre de recrutement biohazard" },
     emeute:      { nom: "Anti-émeute", role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KR], batNom: "Centre de recrutement biohazard" },
     brancardier: { nom: "Brancardier", role: "engineer", arme: "smg", pv: 110, cout: 20, bat: [KR], batNom: "Centre de recrutement biohazard" },
+    lanceflammes: { nom: "Lance-flammes", role: "rifleman", arme: "flamer", pv: 150, cout: 35, bat: [KR], batNom: "Centre de recrutement biohazard" },
+    tireur:      { nom: "Tireur d'élite", role: "recon", arme: "antiMateriel", pv: 100, cout: 40, bat: [KR], batNom: "Centre de recrutement biohazard" },
   };
   const MAX_RECRUES = 4;
   const PRENOMS = ["Moreau", "Lefèvre", "Garnier", "Faure", "Rousseau", "Blanc", "Guerin", "Muller", "Henry", "Roussel", "Nicolas", "Perrin", "Morin", "Mathieu", "Clement", "Gauthier"];
@@ -839,12 +848,7 @@ export default function setup(api) {
     const n = g.units.filter(u => u.alive && typeRecrue(u) === type).length;
     if (n >= MAX_RECRUES) { S.msg = "Maximum atteint : " + MAX_RECRUES + " " + R.nom.toLowerCase() + "s."; return; }
     if ((g.fob?.supply || 0) < R.cout) { S.msg = "Pas assez de ravitaillement (" + R.cout + " requis)."; return; }
-    // classe d'un vrai soldat (pas un véhicule ni un civil) pour créer la recrue
-    const ROLES = new Set(["rifleman", "medic", "gunner", "engineer", "recon", "leader"]);
-    const estSoldat = u => u && u.side === "friendly" && u.body && !u.civilian && !u.colonist && !u.isVehicle && !u.vehicle && !u.isCraft && ROLES.has(u.role);
-    const ref = (g.squad || []).find(estSoldat) || g.units.find(estSoldat);
-    const U = ref && Object.getPrototypeOf(ref).constructor;
-    if (!U) { S.msg = "Aucune unité alliée de référence : recrutement impossible pour l'instant."; return; }
+    if (!classeSoldat(g)) { S.msg = "Aucune unité alliée de référence : recrutement impossible pour l'instant."; return; }
     const st = bat && bats.includes(bat) ? bat : bats[Math.floor(Math.random() * bats.length)];
     // sortie par le sas d'entrée (devant l'arche de décontamination)
     const y = st.yaw || 0, lx = -2.4 + (Math.random() - 0.5) * 1.2, lz = 6.3;
@@ -852,15 +856,28 @@ export default function setup(api) {
     let q = null; try { q = g.nav.nearestFree(ex, ez, 8); } catch (_) {}
     const p = q ? (Array.isArray(q) ? { x: g.nav.minX + q[0] + 0.5, z: g.nav.minZ + q[1] + 0.5 } : q) : { x: ex, z: ez };
     try {
-      const u = new U(g.scene, { name: R.nom + " " + PRENOMS[Math.floor(Math.random() * PRENOMS.length)], role: R.role, weapon: R.arme, x: p.x, z: p.z, maxHp: R.pv, mode: "auto" }, "friendly");
-      u._zRecrue = type;
-      g.units.push(u);
+      const u = creerRecrue(g, type, p.x, p.z);
       g.fob.supply -= R.cout;
-      try { g.invalidateTargets?.(); } catch (_) {}
-      habiller(g);
       S.msg = u.name + " sort du " + (st.def?.name || "centre de recrutement") + " (−" + R.cout + " ravitaillement).";
       try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
     } catch (err) { console.warn("[zombies] recrutement", err); S.msg = "Recrutement impossible : " + (err?.message || err); }
+  };
+  // classe d'un vrai soldat (pas un véhicule ni un civil) pour créer une recrue
+  const classeSoldat = (g) => {
+    const ROLES = new Set(["rifleman", "medic", "gunner", "engineer", "recon", "leader"]);
+    const estSoldat = u => u && u.side === "friendly" && u.body && !u.civilian && !u.colonist && !u.isVehicle && !u.vehicle && !u.isCraft && ROLES.has(u.role);
+    const ref = (g.squad || []).find(estSoldat) || g.units.find(estSoldat);
+    return ref ? Object.getPrototypeOf(ref).constructor : null;
+  };
+  const creerRecrue = (g, type, x, z) => {
+    const R = RECRUES[type], U = classeSoldat(g);
+    if (!U) throw new Error("aucune unité alliée de référence");
+    const u = new U(g.scene, { name: R.nom + " " + PRENOMS[Math.floor(Math.random() * PRENOMS.length)], role: R.role, weapon: R.arme, x, z, maxHp: R.pv, mode: "auto" }, "friendly");
+    u._zRecrue = type;
+    g.units.push(u);
+    try { g.invalidateTargets?.(); } catch (_) {}
+    habiller(g);
+    return u;
   };
   // habille les recrues (le jeu peut reconstruire le corps d'une unité : on vérifie chaque seconde)
   const habiller = (g) => {
@@ -869,6 +886,11 @@ export default function setup(api) {
       const t = u.alive && u.body ? typeRecrue(u) : null;
       if (!t) { if (u._zTenueMesh) MODELE.retirerSoldat(u); continue; }
       u._zRecrue = t; u._zTenue = t;
+      if (t === "lanceflammes" && !u._zLourd) {                 // lent (réservoirs pleins) et peu protégé (combinaison sans plaques lourdes)
+        u._zLourd = true;
+        if (typeof u.speed === "number") u.speed *= 0.8;
+        if (typeof u.damage === "function") { const base = u.damage; u.damage = function (amount, ...a) { return base.call(this, amount * 1.25, ...a); }; }
+      }
       if (MODELE.tenueEnPlace(u)) continue;
       if (u._zTenueMesh) MODELE.retirerSoldat(u);
       try { MODELE.installerSoldat(u, { tenue: t }); } catch (err) { console.warn("[zombies] tenue", err); }
@@ -884,6 +906,358 @@ export default function setup(api) {
         if (v !== u && typeof v.hp === "number" && v.hp < v.maxHp && Math.hypot(v.pos.x - u.pos.x, v.pos.z - u.pos.z) < 4) v.hp = Math.min(v.maxHp, v.hp + 2);
       }
     }
+  };
+
+  // ============ OBJETS 3D DU MOD HORS BÂTIMENTS (hélicoptère, caisse, parachute, tête de projecteur) ============
+  // Le jeu fabrique un maillage à partir d'une recette enregistrée (propMesh) : on retrouve cette fonction
+  // parmi les exports du module principal du jeu (déjà chargé, donc même instance).
+  let FORGE = null;
+  (async () => {
+    try {
+      const urls = [...performance.getEntriesByType("resource").map(e => e.name), ...[...document.querySelectorAll("script[src],link[href]")].map(n => n.src || n.href)];
+      const url = urls.find(n => /\/assets\/boot-[^/?#]+\.js$/.test(n));
+      if (!url) { console.warn("[zombies] module du jeu introuvable : largages et projecteurs désactivés"); return; }
+      const M = await import(url);
+      FORGE = Object.values(M).find(v => v && typeof v === "object" && typeof v.propMesh === "function") || null;
+      if (!FORGE) console.warn("[zombies] fabrique d'objets introuvable : largages et projecteurs désactivés");
+    } catch (err) { console.warn("[zombies] fabrique d'objets", err); }
+  })();
+  const objet3d = (nom) => { try { return FORGE ? FORGE.propMesh("mickael.zombies:" + nom) : null; } catch (err) { console.warn("[zombies] objet " + nom, err); return null; } };
+  // le jeu recentre chaque objet ; POSITIONS.off donne le décalage : on place l'origine du modèle d'origine en (x, y, z)
+  const placer = (m, nom, x, y, z, parent = null) => { const o = POSITIONS.off[nom] || [0, 0, 0], q = parent ? POSITIONS.off[parent] || [0, 0, 0] : [0, 0, 0]; m.position.set(x + o[0] - q[0], y + o[1] - q[1], z + o[2] - q[2]); };
+  const refUnite = (g) => g.units.find(u => u.body && u.mesh)?.mesh || null;
+  const versMonde = (st, lx, lz) => { const y = st.yaw || 0; return { x: st.x + lx * Math.cos(y) + lz * Math.sin(y), z: st.z - lx * Math.sin(y) + lz * Math.cos(y) }; };
+  const sol = (g, x, z) => { try { const h = g.fx?.gAt?.(x, z); return Number.isFinite(h) ? h : 0; } catch (_) { return 0; } };
+  const enService = (st) => st.built && st.alive && !st.wrecked && !st.removed;
+
+  // ============ CADAVRES QUI SE RELÈVENT + INCINÉRATEUR ============
+  // Chaque infecté tué laisse un corps. Sans incinérateur à 30 m, il a 30 % de chances de se relever
+  // (en marcheur) 20 à 45 s plus tard. Les corps tués par un lance-flammes sont déjà brûlés.
+  const cadavres = [];
+  const RAYON_INCINERATEUR = 30;
+  const noterCadavre = (g, e) => {
+    if (BOSS.has(e._zombie) || e._zombie === "explosif" || e._silence || !e.pos) return;
+    if (e._zBrule != null && g.time - e._zBrule < 2.5) {           // carbonisé : ne se relèvera jamais
+      try { g.fx?.addFire?.(e.pos.x, 0.1, e.pos.z, 0.5, { life: 5 }); } catch (_) {}
+      try { teinter(e, 0x151310); } catch (_) {}
+      S.brules++;
+      return;
+    }
+    cadavres.push({ e, x: e.pos.x, z: e.pos.z, reveil: g.time + 20 + Math.random() * 25, fini: false, feu: 0 });
+    if (cadavres.length > 300) cadavres.splice(0, cadavres.length - 300);
+  };
+  const gererCadavres = (g) => {
+    const incs = (g.fob?.structures || []).filter(st => st.kind === KI && enService(st));
+    // fumée de la cheminée (émetteur du jeu), retirée si l'incinérateur disparaît
+    for (const st of g.fob?.structures || []) {
+      if (st.kind !== KI) continue;
+      const ok = enService(st) && st.g;
+      if (ok && !st._zFumee) { const c = versMonde(st, POSITIONS.cheminee[0], POSITIONS.cheminee[1]); try { st._zFumee = g.fx?.addSmokeStack?.(c.x, 11, c.z, 1.1, 0x4a4743) || null; } catch (_) {} }
+      if (!ok && st._zFumee) { try { g.fx?.removeEmitter?.(st._zFumee); } catch (_) {} st._zFumee = null; }
+    }
+    let n = 0;
+    for (const c of cadavres) {
+      if (c.fini) continue;
+      if (!c.e || c.e.alive) { c.fini = true; continue; }
+      if (c.feu) {                                                    // en train de brûler
+        if (g.time >= c.feu) { c.fini = true; cacher(c.e, true); S.brules++; }
+        continue;
+      }
+      if (incs.some(st => Math.hypot(st.x - c.x, st.z - c.z) < RAYON_INCINERATEUR)) {
+        c.feu = g.time + 4;
+        try { g.fx?.addFire?.(c.x, 0.1, c.z, 0.55, { life: 4.5 }); } catch (_) {}
+        continue;
+      }
+      if (g.time < c.reveil) continue;
+      c.fini = true;
+      if (S.reveil !== "oui" || c.e._zReleve || Math.random() > 0.3 || vivants.size >= MAX_VIVANTS || n >= 3) continue;
+      const r = creer(g, c.x, c.z, "marcheur", null);
+      if (!r) continue;
+      n++; S.releves++;
+      r._zReleve = true; cacher(c.e, true);
+      try { g.fx?.glow?.spawn({ x: c.x, y: 0.6, z: c.z, vx: 0, vy: 0.8, vz: 0, life: 1.4, s0: 1.4, s1: 0.4, a: 0.8, c0: [0.45, 1, 0.3] }); } catch (_) {}
+    }
+    if (n) {
+      S.msg = n > 1 ? n + " infectés morts se relèvent ! Brûlez les corps (incinérateur, lance-flammes)." : "Un infecté mort se relève ! Brûlez les corps (incinérateur, lance-flammes).";
+      if (g.time - (S._alerteReveil || -99) > 20) { S._alerteReveil = g.time; try { g.alert?.(S.msg, "warn", 4); } catch (_) {} }
+      try { g.invalidateTargets?.(); } catch (_) {}
+    }
+    if (cadavres.length > 40 && cadavres[0].fini) { const restants = cadavres.filter(c => !c.fini); cadavres.length = 0; cadavres.push(...restants); }
+  };
+
+
+  // ============ GRILLAGE ÉLECTRIFIÉ + GROUPE ÉLECTROGÈNE ============
+  // Sous tension si un groupe électrogène en état est à moins de 40 m. Un infecté qui le touche ou le frappe
+  // prend un arc électrique : 8 dégâts et 2 s d'étourdissement (0,5 s pour les boss), au plus une fois toutes les 3 s.
+  const PORTEE_GEN = 40;
+  const sousTension = (g, st) => {
+    if (st._zTensionT === g.time) return st._zTension;
+    st._zTensionT = g.time;
+    st._zTension = (g.fob?.structures || []).some(x => x.kind === KGEN && enService(x) && Math.hypot(x.x - st.x, x.z - st.z) < PORTEE_GEN);
+    return st._zTension;
+  };
+  const etourdis = new Set();
+  const electrocuter = (g, e, st) => {
+    if (!e.alive || !sousTension(g, st) || g.time < (e._zChocAt || 0)) return;
+    e._zChocAt = g.time + 3;
+    const duree = BOSS.has(e._zombie) ? 0.5 : 2;
+    e._zEtourdi = g.time + duree; e.speed = 0; etourdis.add(e);
+    try { e.damage(8, null, g, { zone: "torso" }); } catch (_) {}
+    for (let i = 0; i < 4; i++) try { g.fx?.glow?.spawn({ x: e.pos.x + (Math.random() - 0.5) * 0.8, y: 0.6 + Math.random() * 1.4, z: e.pos.z + (Math.random() - 0.5) * 0.8, vx: 0, vy: 0, vz: 0, life: 0.35 + Math.random() * 0.3, s0: 0.7, s1: 0.2, a: 1, c0: [0.45, 0.75, 1] }); } catch (_) {}
+  };
+  const gererClotures = (g) => {
+    // fumée d'échappement des groupes électrogènes
+    for (const st of g.fob?.structures || []) {
+      if (st.kind !== KGEN) continue;
+      const ok = enService(st) && st.g;
+      if (ok && !st._zFumee) { const c = versMonde(st, POSITIONS.echappement[0], POSITIONS.echappement[1]); try { st._zFumee = g.fx?.addSmokeStack?.(c.x, 3.2, c.z, 0.45, 0x3a3a38) || null; } catch (_) {} }
+      if (!ok && st._zFumee) { try { g.fx?.removeEmitter?.(st._zFumee); } catch (_) {} st._zFumee = null; }
+    }
+    // contact : un infecté collé au grillage électrifié (sans même frapper)
+    const elec = (g.fob?.structures || []).filter(st => st.kind === KE && enService(st) && sousTension(g, st));
+    if (elec.length) for (const e of vivants) {
+      if (!e.alive || g.time < (e._zChocAt || 0)) continue;
+      for (const st of elec) {
+        const y = st.yaw || 0, dx = e.pos.x - st.x, dz = e.pos.z - st.z;
+        const lx = dx * Math.cos(y) - dz * Math.sin(y), lz = dx * Math.sin(y) + dz * Math.cos(y);
+        if (Math.abs(lx) < 2.2 && Math.abs(lz) < 1.0) { electrocuter(g, e, st); break; }
+      }
+    }
+    // fin de l'étourdissement
+    for (const e of [...etourdis]) {
+      if (e.alive && g.time < e._zEtourdi) { e.speed = 0; continue; }
+      etourdis.delete(e);
+      if (e.alive && typeof e._zVitBase === "number") e.speed = e._zBarb ? e._zVitBase * (BOSS.has(e._zombie) ? 0.7 : 0.4) : e._zLumiere ? e._zVitBase * 0.6 : e._zVitBase;
+    }
+  };
+
+  // ============ TOUR DE GUET : PROJECTEUR ============
+  // La nuit, la tête du projecteur suit l'infecté le plus proche (35 m) ou balaie la zone ;
+  // les infectés dans le faisceau sont révélés (comme un mât de drone du jeu) et ralentis de 40 %.
+  const PORTEE_PROJ = 35;
+  const projecteurAllume = (g) => S.projecteurs === "toujours" || nuit() || !!vagueEnCours?._sanglante;
+  const retirerProjecteur = (st) => {
+    const P = st._zProj; if (!P) return;
+    try { P.pivot.parent?.remove(P.pivot); P.fx?.tache.parent?.remove(P.fx.tache); } catch (_) {}
+    st._zProj = null;
+  };
+  let projT = performance.now();
+  const animerTours = (g) => {
+    const now = performance.now(), dt = Math.min(0.1, (now - projT) / 1000); projT = now;
+    if (!FORGE) return;
+    const allume = projecteurAllume(g);
+    for (const st of g.fob?.structures || []) {
+      if (st.kind !== KT) continue;
+      if (!(enService(st) && st.g)) { retirerProjecteur(st); continue; }
+      if (!st._zProj || st._zProj.pivot.parent !== st.g) {
+        retirerProjecteur(st);
+        const tete = objet3d("projecteur"); if (!tete) continue;
+        const Objet3D = Object.getPrototypeOf(tete.constructor), pivot = new Objet3D();   // pivot = axe de rotation de la tête
+        pivot.rotation.order = "YXZ";
+        pivot.position.set(POSITIONS.socle[0], POSITIONS.socle[1], POSITIONS.socle[2]);
+        placer(tete, "projecteur", 0, 0, 0); pivot.add(tete);
+        st.g.add(pivot);
+        const ref = refUnite(g), fx = ref && MODELE?.creerFaisceau ? MODELE.creerFaisceau(ref) : null;
+        if (fx) { fx.cone.position.set(0, 0.41, 0.42); pivot.add(fx.cone); g.scene.add(fx.tache); }
+        st._zProj = { tete, pivot, fx, ang: Math.random() * 6.28, pitch: 0.3, cible: null };
+      }
+      const P = st._zProj, y = st.yaw || 0;
+      const piv = versMonde(st, POSITIONS.socle[0], POSITIONS.socle[2]);
+      const H = POSITIONS.socle[1] + 0.41;
+      // cible : infecté vivant le plus proche dans la portée
+      let cible = null, dmin = PORTEE_PROJ;
+      if (allume) for (const e of vivants) { if (!e.alive) continue; const d = Math.hypot(e.pos.x - piv.x, e.pos.z - piv.z); if (d < dmin) { dmin = d; cible = e; } }
+      P.cible = cible;
+      let vise, dist;
+      if (cible) { vise = Math.atan2(cible.pos.x - piv.x, cible.pos.z - piv.z) - y; dist = Math.max(4, dmin); }
+      else { vise = P.ang + dt * 0.45; dist = 22; }
+      let da = vise - P.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      P.ang += Math.max(-1.6 * dt, Math.min(1.6 * dt, da));
+      P.pitch += (Math.atan2(H, dist) - P.pitch) * Math.min(1, dt * 3);
+      P.pivot.rotation.y = P.ang; P.pivot.rotation.x = allume ? P.pitch : 0.05;
+      const L = Math.hypot(H, dist), r = 0.11 * L;
+      const wa = P.ang + y, tx = piv.x + Math.sin(wa) * dist, tz = piv.z + Math.cos(wa) * dist;
+      P.sol = allume ? { x: tx, z: tz, r: r * 1.3, ang: wa, dist } : null;
+      if (P.fx) {
+        P.fx.cone.visible = P.fx.tache.visible = allume;
+        if (allume) {
+          P.fx.cone.scale.set(r, r, L);
+          P.fx.tache.position.set(tx, sol(g, tx, tz) + 0.06, tz); P.fx.tache.scale.set(r * 1.15, 1, r * 1.15);
+        }
+      }
+    }
+  };
+  const eclaires = new Set();
+  const effetsTours = (g) => {
+    const allume = projecteurAllume(g);
+    const tours = allume ? (g.fob?.structures || []).filter(st => st.kind === KT && enService(st) && st._zProj?.sol) : [];
+    const maintenant = new Set();
+    for (const st of tours) {
+      const P = st._zProj, piv = versMonde(st, POSITIONS.socle[0], POSITIONS.socle[2]);
+      for (const e of vivants) {
+        if (!e.alive) continue;
+        const dx = e.pos.x - piv.x, dz = e.pos.z - piv.z, d = Math.hypot(dx, dz);
+        if (d > PORTEE_PROJ + 3) continue;
+        let da = Math.atan2(dx, dz) - P.sol.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+        const dansCone = Math.abs(da) < 0.14 + 3 / Math.max(6, d) && d <= P.sol.dist + 4;
+        if (dansCone || Math.hypot(e.pos.x - P.sol.x, e.pos.z - P.sol.z) < P.sol.r) maintenant.add(e);
+      }
+    }
+    for (const e of maintenant) {
+      e.revealedUntil = Math.max(e.revealedUntil || 0, g.time + 1.6);  // révélé, comme par le mât de drone du jeu
+      if (typeof e._zVitBase === "number" && !e._zCharge) e.speed = Math.min(e.speed, e._zVitBase * 0.6);
+      e._zLumiere = true;
+      try { g.fx?.glow?.spawn({ x: e.pos.x, y: 2.3 * (TYPES[e._zombie]?.taille || 1), z: e.pos.z, vx: 0, vy: 0, vz: 0, life: 1, s0: 0.5, s1: 0.3, a: 0.9, c0: [1, 0.25, 0.15] }); } catch (_) {}
+      eclaires.add(e);
+    }
+    for (const e of [...eclaires]) {
+      if (maintenant.has(e)) continue;
+      eclaires.delete(e); e._zLumiere = false;
+      if (e.alive && !e._zBarb && !e._zCharge && typeof e._zVitBase === "number") e.speed = e._zVitBase;
+    }
+  };
+
+  // ============ LARGAGE DE RAVITAILLEMENT ============
+  // Un hélicoptère MED-EVAC traverse la carte, largue une caisse sous parachute près de la base ;
+  // au sol, un fumigène vert la signale. Le premier allié qui la touche la récupère
+  // (ravitaillement ou renfort gratuit) ; si des infectés l'atteignent d'abord, ils la détruisent.
+  let LARG = null;
+  const ALT_HELICO = 26, CABLE = 6;
+  const directionTexte = (dx, dz) => {
+    const a = Math.atan2(-dz, dx) * 180 / Math.PI; // nord = -z
+    const noms = ["à l'est", "au nord-est", "au nord", "au nord-ouest", "à l'ouest", "au sud-ouest", "au sud", "au sud-est"];
+    return noms[((Math.round(a / 45) % 8) + 8) % 8];
+  };
+  const centreBase = (g) => {
+    const st = (g.fob?.structures || []).filter(s => enService(s) && !s.def?.laid);
+    if (st.length) return { x: st.reduce((a, s) => a + s.x, 0) / st.length, z: st.reduce((a, s) => a + s.z, 0) / st.length };
+    const u = ancre(g); return u ? { x: u.pos.x, z: u.pos.z } : null;
+  };
+  const nettoyerLargage = () => {
+    if (!LARG) return;
+    const L = LARG, g = L.g;
+    for (const m of [L.corps, L.caisse, L.para, L.cable]) try { m?.parent?.remove(m); } catch (_) {}
+    if (L.fumee) try { g.fx?.removeEmitter?.(L.fumee); } catch (_) {}
+    LARG = null;
+  };
+  const lancerLargage = (g, force = false) => {
+    if (LARG && LARG.g === g) { S.msg = "Un largage est déjà en cours."; return false; }
+    if (LARG) nettoyerLargage();
+    if (!FORGE) { S.msg = "Largage indisponible (modèles 3D non chargés)."; return false; }
+    const c = centreBase(g); if (!c) { S.msg = "Aucune base ni unité alliée : largage impossible."; return false; }
+    const p = point(g, { pos: c }, Math.random() * Math.PI * 2, 18, 45); if (!p) { S.msg = "Pas de zone de largage libre."; return false; }
+    const corps = objet3d("helico"), rotor = objet3d("rotor"), queue = objet3d("rotor_queue"), caisse = objet3d("caisse");
+    if (!corps || !rotor || !caisse) { S.msg = "Largage indisponible (modèles 3D non chargés)."; return false; }
+    placer(rotor, "rotor", ...POSITIONS.rotor, "helico"); corps.add(rotor);
+    if (queue) { placer(queue, "rotor_queue", ...POSITIONS.queue, "helico"); corps.add(queue); }
+    const a = Math.random() * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+    const x0 = p.x - dx * 170, z0 = p.z - dz * 170;
+    corps.rotation.order = "YXZ"; corps.position.set(x0, sol(g, p.x, p.z) + ALT_HELICO, z0); corps.rotation.y = a;
+    g.scene.add(corps); g.scene.add(caisse);
+    const ref = refUnite(g), cable = ref && MODELE?.creerCable ? MODELE.creerCable(ref) : null;
+    if (cable) g.scene.add(cable);
+    LARG = { g, phase: "approche", t: g.time, x: p.x, z: p.z, dx, dz, a, corps, rotor, queue, caisse, cable, para: null, cy: 0, vy: 0, fumee: null, sol: sol(g, p.x, p.z), degats: 0, prev: g.time };
+    S.largageAt = g.time + 180 + Math.random() * 120;
+    const txt = "Largage de ravitaillement en approche " + directionTexte(p.x - c.x, p.z - c.z) + " de la base : récupérez la caisse (fumée verte) avant les infectés !";
+    S.msg = txt; try { g.alert?.(txt, "warn", 6); } catch (_) {}
+    return true;
+  };
+  const treuilMonde = (L) => {
+    const o = POSITIONS.off.helico, tx = POSITIONS.treuil[0] - o[0], ty = POSITIONS.treuil[1] - o[1], tz = POSITIONS.treuil[2] - o[2];
+    const c = Math.cos(L.a), s = Math.sin(L.a), P = L.corps.position;
+    return { x: P.x + tx * c + tz * s, y: P.y + ty, z: P.z - tx * s + tz * c };
+  };
+  const animerLargage = (g) => {
+    const L = LARG; if (!L) return;
+    if (L.g !== g) { nettoyerLargage(); return; }
+    const dt = Math.max(0, Math.min(0.1, g.time - L.prev)); L.prev = g.time;
+    if (L.corps.parent) {
+      L.rotor.rotation.y += dt * 28; if (L.queue) L.queue.rotation.x += dt * 45;
+      const P = L.corps.position, dist = Math.hypot(L.x - P.x, L.z - P.z);
+      if (L.phase === "approche") {
+        const v = Math.max(2, Math.min(24, dist * 0.7));
+        const k = Math.min(dist, v * dt); P.x += L.dx * k; P.z += L.dz * k;
+        L.corps.rotation.x = Math.min(0.12, v / 200);           // nez légèrement baissé en vol
+        if (dist < 0.8) { L.phase = "stationnaire"; L.t = g.time; }
+      } else if (L.phase === "stationnaire") {
+        L.corps.rotation.x *= 0.95;
+        if (g.time - L.t > 1.2 && !L.para) {                     // la caisse est larguée, le parachute s'ouvre
+          const para = objet3d("parachute");
+          if (para) { para.scale.setScalar(0.15); g.scene.add(para); L.para = para; }
+          L.chute = true; L.vy = 0; L.tPara = g.time;
+          if (L.cable) { L.cable.parent?.remove(L.cable); L.cable = null; }
+        }
+        if (g.time - L.t > 3) { L.phase = "depart"; L.t = g.time; L.v = 2; }
+      } else if (L.phase === "depart") {
+        L.v = Math.min(30, L.v + dt * 8);
+        P.x += L.dx * L.v * dt; P.z += L.dz * L.v * dt; P.y += dt * 1.5;
+        L.corps.rotation.x = Math.min(0.15, L.v / 200);
+        if (Math.hypot(L.x - P.x, L.z - P.z) > 220) L.corps.parent?.remove(L.corps);
+      }
+    }
+    // caisse : suspendue au treuil, puis chute sous parachute, puis au sol
+    if (!L.chute && !L.pose) {
+      const t = treuilMonde(L);
+      placer(L.caisse, "caisse", t.x, t.y - CABLE - 1.17, t.z); L.caisse.rotation.y = L.a;
+      if (L.cable) { L.cable.position.set(t.x, t.y - CABLE, t.z); L.cable.scale.set(1, CABLE, 1); }
+    } else if (L.chute) {
+      L.vy = Math.min(4.5, L.vy + dt * 9.8 * (L.para && L.para.scale.x > 0.7 ? 0.2 : 1));
+      L.caisse.position.y -= L.vy * dt;
+      if (L.para) {
+        const s = Math.min(1, 0.15 + (g.time - L.tPara) * 1.1); L.para.scale.setScalar(s);
+        placer(L.para, "parachute", L.caisse.position.x, L.caisse.position.y - POSITIONS.off.caisse[1] + 1.17, L.caisse.position.z);
+        L.para.rotation.y += dt * 0.3;
+      }
+      if (L.caisse.position.y - POSITIONS.off.caisse[1] <= L.sol) {
+        L.caisse.position.y = L.sol + POSITIONS.off.caisse[1]; L.chute = false; L.pose = g.time;
+        try { L.fumee = g.fx?.addSmokeStack?.(L.x + 0.9, 0.5, L.z + 0.7, 0.75, 0x45d866) || null; } catch (_) {}
+        noter(L.x, L.z, 60);                                     // le bruit attire les infectés proches : course à la caisse
+        try { g.fx?.dust?.(L.x, L.z, 1.2); } catch (_) {}
+      }
+    } else if (L.para?.parent) {                               // le parachute retombe et s'efface
+      const k = Math.max(0, 1 - (g.time - L.pose) / 2.5);
+      L.para.scale.set(1 + (1 - k) * 0.3, Math.max(0.03, k), 1 + (1 - k) * 0.3);
+      L.para.position.x = L.caisse.position.x + (1 - k) * 2.5;
+      if (k <= 0) L.para.parent.remove(L.para);
+    }
+  };
+  const recompenserLargage = (g, u) => {
+    const L = LARG;
+    const libres = Object.keys(RECRUES).filter(t => g.units.filter(v => v.alive && typeRecrue(v) === t).length < MAX_RECRUES);
+    let txt;
+    if (g.fob && (Math.random() < 0.6 || !libres.length || !classeSoldat(g))) {
+      const n = Math.round(30 + 8 * Math.min(10, S.vague) + Math.random() * 20);
+      g.fob.supply = (g.fob.supply || 0) + n;
+      txt = nomUnite(u) + " récupère la caisse : +" + n + " ravitaillements !";
+    } else {
+      const type = libres[Math.floor(Math.random() * libres.length)];
+      try { const r = creerRecrue(g, type, L.x + 1.5, L.z); txt = nomUnite(u) + " récupère la caisse : renfort gratuit, " + r.name + " rejoint vos troupes !"; }
+      catch (_) { const n = 50; if (g.fob) g.fob.supply = (g.fob.supply || 0) + n; txt = nomUnite(u) + " récupère la caisse : +" + n + " ravitaillements !"; }
+    }
+    try { g.fx?.glow?.spawn({ x: L.x, y: 1.2, z: L.z, vx: 0, vy: 1, vz: 0, life: 1.2, s0: 1.6, s1: 0.4, a: 0.8, c0: [0.4, 1, 0.5] }); } catch (_) {}
+    S.msg = txt; try { g.alert?.(txt, "warn", 5); } catch (_) {}
+  };
+  const gererLargage = (g) => {
+    if (LARG && LARG.g !== g) nettoyerLargage();
+    if (!LARG) {
+      if (S.largage !== "oui" || !FORGE) return;
+      if (!S.largageAt || S.largageAt > g.time + 400) { S.largageAt = g.time + 120; return; }   // premier largage 2 min après le chargement
+      if (g.time >= S.largageAt && ciblesAmies(g).some(u => !u.civilian)) lancerLargage(g);
+      return;
+    }
+    const L = LARG;
+    if (!L.pose) return;
+    // récupération : premier allié (pas un civil) à 2,5 m
+    const u = ciblesAmies(g).find(v => !v.civilian && !v.isVehicle && Math.hypot(v.pos.x - L.x, v.pos.z - L.z) < 2.5);
+    if (u) { recompenserLargage(g, u); nettoyerLargage(); return; }
+    // les infectés la défoncent (4 secondes-infecté au contact)
+    for (const e of vivants) if (e.alive && Math.hypot(e.pos.x - L.x, e.pos.z - L.z) < 2.2) L.degats++;
+    if (L.degats >= 4) {
+      try { g.fx?.impact?.(L.x, 0.6, L.z, "wood"); } catch (_) {}
+      S.msg = "Les infectés ont détruit la caisse de ravitaillement !"; try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
+      nettoyerLargage(); return;
+    }
+    if (g.time - L.pose > 240) { S.msg = "La caisse de ravitaillement n'a pas été récupérée à temps."; nettoyerLargage(); }
   };
 
   // --- effets des bâtiments « Zombie » (appelé toutes les secondes) ---
@@ -1282,6 +1656,10 @@ export default function setup(api) {
     gererBarbeles(g);
     try { gererBatiments(g); } catch (err) { console.warn("[zombies] bâtiments", err); }
     try { gererHopital(g); } catch (err) { console.warn("[zombies] hôpital", err); }
+    try { gererCadavres(g); } catch (err) { console.warn("[zombies] cadavres", err); }
+    try { gererClotures(g); } catch (err) { console.warn("[zombies] clôtures", err); }
+    try { effetsTours(g); } catch (err) { console.warn("[zombies] tours", err); }
+    try { gererLargage(g); } catch (err) { console.warn("[zombies] largage", err); }
     try { habiller(g); bonusTenues(g); } catch (err) { console.warn("[zombies] tenues", err); }
     S.bruits = S.bruits.filter(b => b.until > g.time);
     gererZonesAcide(g);
@@ -1319,6 +1697,7 @@ export default function setup(api) {
         }
         detonnerExplosif(g, e);
       }
+      try { noterCadavre(g, e); } catch (err) { console.warn("[zombies] cadavre", err); }
       vivants.delete(e);
       if (S.bilan) S.bilan.types[e._zombie] = (S.bilan.types[e._zombie] || 0) + 1;
       if (e._zombieExplose && !e.alive) { S.tues++; S.tuesTotal++; S._sale = true; butin(g, e); continue; }
@@ -1393,9 +1772,15 @@ export default function setup(api) {
     liste("Butin de ravitaillement :", { oui: "Activé (kills et fin de vague)", non: "Coupé" }, "butin"),
     liste("Modèle 3D de zombie :", { oui: "Activé (nouvelles vagues)", non: "Coupé (soldat teinté)" }, "modele"),
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
+    liste("Les morts se relèvent :", { oui: "Oui (30 % des corps non brûlés, après 20 à 45 s)", non: "Non" }, "reveil"),
+    liste("Largages de ravitaillement :", { oui: "Oui (toutes les 3 à 5 min)", non: "Non" }, "largage", () => { const g = g0(); if (g) S.largageAt = g.time + 60; }),
+    liste("Projecteurs des tours de guet :", { nuit: "La nuit (et pendant une nuit sanglante)", toujours: "Toujours allumés" }, "projecteurs"),
     btn("Recruter un infirmier NBC (25 ravit. · Centre de recrutement)", () => recruter("infirmier")),
     btn("Recruter un anti-émeute (30 ravit. · Centre de recrutement)", () => recruter("emeute")),
     btn("Recruter un brancardier (20 ravit. · Centre de recrutement)", () => recruter("brancardier")),
+    btn("Recruter un lance-flammes (35 ravit. · Centre de recrutement)", () => recruter("lanceflammes")),
+    btn("Recruter un tireur d'élite (40 ravit. · Centre de recrutement)", () => recruter("tireur")),
+    btn("Appeler un largage de ravitaillement maintenant", () => { const g = g0(); if (g) S.msg = lancerLargage(g, true) ? "Hélicoptère en route : suivez la fumée verte." : (S.msg || "Largage impossible pour l'instant."); }),
     btn("Lancer une vague maintenant", () => vague(true)),
     btn("Arrêter les vagues", arreterVagues),
     btn("Poser un leurre sonore (4 ravitaillements)", placerLeurre),
@@ -1501,7 +1886,7 @@ export default function setup(api) {
 
   // --- plafond d'infectés adaptatif selon les images par seconde ---
   // --- raccord portail / grillage ---
-  const segmentsGrillage = (g) => (g.fob?.structures || []).filter(s => s.kind === KG && !s.removed && !s.wrecked);
+  const segmentsGrillage = (g) => (g.fob?.structures || []).filter(s => estGrillage(s) && !s.removed && !s.wrecked);
   // Le portail posé près d'une ligne de grillage se recale dans l'axe de cette ligne.
   const alignerPortail = (g, st) => {
     let best = null, dmin = 7;
@@ -1629,6 +2014,8 @@ export default function setup(api) {
     const gj = g0();
     if (gj) for (const u of gj.units) if (u._zSoins && u.mesh?.visible) cacher(u, true);
     if (gj) try { gererPortails(gj); } catch (err) { console.warn("[zombies] portail", err); }
+    if (gj) try { animerTours(gj); } catch (err) { console.warn("[zombies] projecteur", err); }
+    if (gj) try { animerLargage(gj); } catch (err) { console.warn("[zombies] hélicoptère", err); }
     if (gj && MODELE?.poseSoldat && fpsN % 6 === 0) for (const u of gj.units) if (u._zTenueMesh) {
       const tir = !!(u.target && u.target.alive !== false) || (gj.time - (u.lastShot ?? -99) < 2.5);
       MODELE.poseSoldat(u, tir);
@@ -1654,5 +2041,5 @@ export default function setup(api) {
   };
   requestAnimationFrame(boucleFps);
 
-  return () => { panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
+  return () => { try { nettoyerLargage(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
 }

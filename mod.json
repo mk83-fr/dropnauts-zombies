@@ -1,7 +1,7 @@
 {
   "id": "mickael.zombies",
   "name": "Zombies",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "description": "Hordes hostiles, attaques de structures, rôles spécialisés, infection, leurres et pièges. F7 ouvre le menu. Nécessite « Autoriser le code ».",
   "author": "Mickael",
   "files": {
