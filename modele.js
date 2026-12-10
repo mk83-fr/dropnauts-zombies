@@ -1,4 +1,4 @@
-// Modèle 3D de zombie : remplace le corps du soldat par des formes simples
+// Modèle 3D de zombie (et des boss géants) : remplace le corps du soldat par des formes simples
 // (torse déchiré, tête penchée, deux bras tendus, jambes abîmées).
 // Aucune dépendance : les classes Three.js sont récupérées sur les objets du jeu.
 
@@ -53,8 +53,99 @@ function geometrie(G, A, parts) {
 }
 const nouveau = () => ({ pos: [], nor: [], col: [], idx: [] });
 
+// ---- boss géants : armure, chair à vif, os, pustules lumineuses ----
+// o.boss : "reine" (couronne d'os, bras à pustules), "titan" (pointes dorsales, mâchoire massive),
+// "mastodonte" (cornes de bélier, épaulières énormes, poings-masses).
+function piecesBoss(o) {
+  const v = o.boss, A = o.armure, A2 = o.armure2, chair = o.chair, os = o.os, peau = o.peau, pus = o.pustule;
+  const L = o.large || 1, E = v === "mastodonte" ? 1.55 : v === "titan" ? 1.3 : 1.15;
+  const corps = nouveau(), lueur = nouveau();
+  // bassin et cuisses de l'armure
+  boite(corps, [0, -0.02, 0], [0.5 * L, 0.24, 0.32], null, A2);
+  boite(corps, [0, -0.12, 0.17], [0.3 * L, 0.16, 0.04], [-0.1, 0, 0], A);
+  // torse : chair dessous, plastron fissuré dessus
+  boite(corps, [0, 0.3, 0], [0.56 * L, 0.6, 0.32], null, chair);
+  boite(corps, [0, 0.38, 0.13], [0.5 * L, 0.4, 0.12], [0.06, 0, 0], A);
+  boite(corps, [0.1 * L, 0.46, 0.195], [0.12, 0.025, 0.02], [0, 0, 0.5], 0x23281c); // fissure
+  boite(corps, [-0.08 * L, 0.38, 0.195], [0.1, 0.02, 0.02], [0, 0, -0.4], 0x23281c);
+  for (let i = 0; i < 2; i++) boite(corps, [0, 0.14 - i * 0.09, 0.15], [0.36 * L, 0.08, 0.06], null, A2); // plaques du ventre
+  // côtes à vif sur les flancs
+  for (const side of [-1, 1]) for (let i = 0; i < 4; i++) boite(corps, [side * 0.23 * L, 0.36 - i * 0.07, 0.12], [0.1, 0.025, 0.06], [0, side * 0.3, 0], os);
+  for (const side of [-1, 1]) boite(corps, [side * 0.2 * L, 0.24, 0.1], [0.12, 0.3, 0.1], null, 0x4a1a22); // chair sombre entre les côtes
+  // col et dos
+  boite(corps, [0, 0.62, -0.01], [0.62 * L, 0.1, 0.36], null, A);
+  boite(corps, [0, 0.46, -0.21], [0.44 * L, 0.34, 0.12], null, A2);
+  // épaulières + pointes d'os
+  const ep = v === "mastodonte" ? 1.22 : 1;
+  for (const side of [-1, 1]) {
+    boite(corps, [side * 0.36 * L, 0.6, 0], [0.26 * L * ep, 0.17 * ep, 0.32 * ep], [0, 0, side * -0.28], A);
+    boite(corps, [side * 0.37 * L, 0.55, 0.12], [0.2 * L * ep, 0.08, 0.06], [0, 0, side * -0.28], A2);
+    const np = v === "mastodonte" ? 1 : 2;
+    for (let k = 0; k < np; k++) boite(corps, [side * (0.36 + k * 0.08) * L, 0.76 + (v === "mastodonte" ? 0.05 : 0), -0.03 - k * 0.07], [0.055, 0.26 - k * 0.06, 0.055], [-0.2, 0, side * -0.55], os);
+  }
+  if (v === "titan") for (let i = 0; i < 4; i++) boite(corps, [0, 0.6 - i * 0.1, -0.29], [0.05, 0.2, 0.05], [-0.9, 0, 0], os); // crête dorsale
+  // cou et crâne
+  boite(corps, [0, 0.69, 0.05], [0.17, 0.1, 0.17], null, chair);
+  const tH = v === "mastodonte" ? 1.15 : 1;
+  boite(corps, [0, 0.83, 0.1], [0.27 * tH, 0.25 * tH, 0.26 * tH], [0.12, 0, 0], peau);
+  boite(corps, [0, 0.9, 0.11], [0.28 * tH, 0.07, 0.26 * tH], [0.12, 0, 0], os); // front osseux
+  boite(corps, [0, 0.82, 0.235], [0.07, 0.05, 0.03], null, 0x1a1214); // cavité nasale
+  boite(corps, [0, 0.72, 0.19], [0.22 * tH, v === "titan" ? 0.13 : 0.1, 0.15], [0.3, 0, 0], 0x1a0d10); // gueule ouverte
+  for (let i = 0; i < 5; i++) {
+    boite(corps, [-0.08 + i * 0.04, 0.765, 0.265], [0.025, 0.05, 0.02], null, os);
+    boite(corps, [-0.08 + i * 0.04, 0.68, 0.25], [0.025, 0.045, 0.02], null, os);
+  }
+  for (const side of [-1, 1]) boite(lueur, [side * 0.065, 0.855, 0.235], [0.065, 0.045, 0.02], null, o.yeux); // yeux brillants
+  if (v === "reine") { // couronne de pointes d'os
+    for (let i = -3; i <= 3; i++) {
+      const h = 0.16 + (3 - Math.abs(i)) * 0.05;
+      boite(corps, [i * 0.042, 0.97 + h / 2 - 0.04, 0.05 - Math.abs(i) * 0.015], [0.035, h, 0.04], [-0.12, 0, -i * 0.14], os);
+    }
+    for (const side of [-1, 1]) boite(corps, [side * 0.17, 0.88, 0.06], [0.05, 0.18, 0.05], [0, 0, side * -0.7], os);
+  } else if (v === "mastodonte") { // cornes de bélier
+    for (const side of [-1, 1]) {
+      boite(corps, [side * 0.17, 0.95, 0.06], [0.1, 0.1, 0.18], [0, 0, side * -0.3], os);
+      boite(corps, [side * 0.27, 0.9, 0.12], [0.09, 0.16, 0.09], [0.4, 0, side * -0.4], os);
+      boite(corps, [side * 0.3, 0.8, 0.2], [0.07, 0.1, 0.08], [0.9, 0, 0], os);
+    }
+  } else { // titan : deux grandes cornes vers l'arrière
+    for (const side of [-1, 1]) boite(corps, [side * 0.1, 1.0, -0.04], [0.06, 0.28, 0.06], [-0.6, 0, side * -0.25], os);
+  }
+  // pustules lumineuses du corps
+  if (v === "reine") for (let i = 0; i < 4; i++) boite(lueur, [-0.33 * L + (i % 2) * 0.06, 0.66 - i * 0.04, 0.1 + (i % 2) * 0.05], [0.07, 0.07, 0.06], null, pus);
+  else for (let i = 0; i < 3; i++) boite(lueur, [-0.12 + i * 0.12, 0.45, -0.28], [0.08, 0.08, 0.05], null, pus); // dos
+  // bras : pivot à l'épaule
+  const bras = (cote) => {
+    const b = nouveau(), l = nouveau();
+    const pustuleux = v === "reine" ? cote < 0 : v === "titan" ? cote > 0 : false;
+    boite(b, [cote * 0.02, -0.14, 0], [0.17 * E, 0.32, 0.17 * E], null, pustuleux ? chair : A); // haut du bras
+    boite(b, [cote * 0.03, -0.3, 0], [0.18 * E, 0.07, 0.18 * E], null, A2); // coudière
+    boite(b, [cote * 0.04, -0.44, 0.01], [0.16 * E, 0.26, 0.16 * E], null, pustuleux ? chair : A); // avant-bras
+    for (let i = 0; i < 3; i++) boite(b, [cote * 0.09 * E, -0.34 - i * 0.08, -0.05], [0.035, 0.13, 0.035], [0.3, 0, cote * -0.9], os); // pointes d'os
+    if (v === "mastodonte") boite(b, [cote * 0.05, -0.64, 0.03], [0.26 * E * 0.8, 0.2, 0.22], null, A2); // poing-masse
+    else {
+      boite(b, [cote * 0.05, -0.62, 0.03], [0.17 * E, 0.12, 0.12], null, peau); // main
+      const lg = v === "reine" ? 0.26 : 0.18;
+      for (let i = -1; i <= 2; i++) boite(b, [cote * 0.05 + i * 0.045, -0.7 - lg / 2 + 0.04, 0.05], [0.03, lg, 0.03], [0.35, 0, i * 0.08], os); // griffes
+    }
+    if (pustuleux) for (let i = 0; i < 6; i++) boite(l, [cote * (0.06 + (i % 2) * 0.04) * E, -0.1 - i * 0.08, 0.05 + (i % 3) * 0.03], [0.07, 0.07, 0.06], null, pus);
+    return { b, l };
+  };
+  const jambe = () => {
+    const j = nouveau();
+    boite(j, [0, -0.22, 0.02], [0.2 * E * 0.85, 0.4, 0.21 * E * 0.85], null, A); // cuissard
+    boite(j, [0, -0.43, 0.12], [0.18, 0.14, 0.06], null, A2); // genouillère
+    boite(j, [0, -0.6, 0.02], [0.17 * E * 0.85, 0.26, 0.18 * E * 0.85], null, A); // jambière
+    boite(j, [0, -0.77, 0.08], [0.22 * E * 0.85, 0.12, 0.34], null, A2); // pied blindé
+    return j;
+  };
+  const bg = bras(-1), bd = bras(1);
+  return { corps, lueur, brasG: bg.b, brasD: bd.b, brasGL: bg.l.pos.length ? bg.l : null, brasDL: bd.l.pos.length ? bd.l : null, jambeG: jambe(), jambeD: jambe() };
+}
+
 // ---- construction des pièces (repère du soldat : origine = hanche, +z = devant, +y = haut) ----
 function pieces(o) {
+  if (o.boss) return piecesBoss(o);
   const { peau, tissu, pantalon, sang, large, grosseTete, machoire, bosses, pointes,
     massif, sacsAcide, boucheBeante, gorge, ventreExplosif, couronne,
     maigre, cotes, brasLongs, jambesLongues, haillons,
@@ -266,15 +357,16 @@ export function installerModele(e, opts) {
   let geo = cache.get(cle);
   if (!geo) {
     const p = pieces(opts);
-    geo = { corps: geometrie(G, A, p.corps), lueur: p.lueur.pos.length ? geometrie(G, A, p.lueur) : null, brasG: geometrie(G, A, p.brasG), brasD: geometrie(G, A, p.brasD), jambeG: geometrie(G, A, p.jambeG), jambeD: geometrie(G, A, p.jambeD) };
+    geo = { corps: geometrie(G, A, p.corps), lueur: p.lueur.pos.length ? geometrie(G, A, p.lueur) : null,
+      brasGL: p.brasGL ? geometrie(G, A, p.brasGL) : null, brasDL: p.brasDL ? geometrie(G, A, p.brasDL) : null, brasG: geometrie(G, A, p.brasG), brasD: geometrie(G, A, p.brasD), jambeG: geometrie(G, A, p.jambeG), jambeD: geometrie(G, A, p.jambeD) };
     cache.set(cle, geo);
   }
   // Pas d'ombres par zombie; le frustum culling évite aussi de dessiner les morceaux hors écran.
   const mk = (g, materiau = mat) => { const m = new Mesh(g, materiau); m.castShadow = false; m.receiveShadow = false; m.frustumCulled = true; return m; };
   let matLueur = mat;
-  if (geo.lueur) {
+  if (geo.lueur || geo.brasGL || geo.brasDL) {
     try {
-      const allumer = (m) => { const c = m.clone(); if (c.emissive) { c.emissive.setHex(0xff4b00); c.emissiveIntensity = 1.35; } return c; };
+      const allumer = (m) => { const c = m.clone(); if (c.emissive) { c.emissive.setHex(opts.lueurEmissive || 0xff4b00); c.emissiveIntensity = 1.35; } return c; };
       matLueur = Array.isArray(mat) ? mat.map(allumer) : allumer(mat);
     } catch (_) {}
   }
@@ -294,6 +386,9 @@ export function installerModele(e, opts) {
   z.brasG.position.set(-0.3 * (opts.large || 1) * (opts.maigre ? 0.78 : 1), 0.54, 0.02);
   z.brasD.position.set(0.3 * (opts.large || 1) * (opts.maigre ? 0.78 : 1), 0.54, 0.02);
   b.upper.add(z.brasG); b.upper.add(z.brasD);
+  // pustules lumineuses qui suivent le bras
+  if (geo.brasGL) { const m = mk(geo.brasGL, matLueur); z.brasG.add(m); nouveaux.add(m); }
+  if (geo.brasDL) { const m = mk(geo.brasDL, matLueur); z.brasD.add(m); nouveaux.add(m); }
   b.legL.add(z.jambeG); b.legR.add(z.jambeD);
   e._zm = z;
   return true;

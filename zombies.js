@@ -1,4 +1,4 @@
-// Mod Zombies v0.15.0 : Reine et Mastodonte, événements aléatoires, nuit sanglante, civils qui se transforment
+// Mod Zombies v0.16.0 : modèles 3D géants pour la Reine, le Titan et le Mastodonte
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -13,10 +13,10 @@ const TYPES = {
   combinaison: { nom: "Briseur pressurisé", role: "zealot", hp: 180, v: 1.8, taille: 1.12, teinte: 0x76828a, degats: 13, portee: 2.6, delai: 1.7, batiment: 1.8 },
   derive:    { nom: "Dérivant", role: "zealot", hp: 42, v: 6.2, taille: 0.9, teinte: 0x91a7a5, degats: 6, portee: 2.1, delai: 0.75 },
   saboteur:  { nom: "Saboteur", role: "zealot", hp: 95, v: 3.1, taille: 1.0, teinte: 0xc07d48, degats: 8, portee: 2.4, delai: 1.1, batiment: 2.6 },
-  reine:     { nom: "Reine",      role: "zealot", hp: 700,  v: 2.1, taille: 1.5, teinte: 0x8a4fa0, degats: 18, portee: 2.8, delai: 1.8 },
-  mastodonte: { nom: "Mastodonte", role: "zealot", hp: 1100, v: 2.2, taille: 1.8, teinte: 0x5a4a3a, degats: 30, portee: 3.2, delai: 2.4, batiment: 3 },
+  reine:     { nom: "Reine",      role: "zealot", hp: 700,  v: 2.1, taille: 3.0, teinte: 0x8a4fa0, degats: 18, portee: 4.2, delai: 1.8 },
+  mastodonte: { nom: "Mastodonte", role: "zealot", hp: 1100, v: 2.2, taille: 3.6, teinte: 0x5a4a3a, degats: 30, portee: 5.0, delai: 2.4, batiment: 3 },
   porteur:   { nom: "Porteur",    role: "zealot", hp: 120,  v: 3.2, taille: 1.05, teinte: 0xd8b040, degats: 6, portee: 2.2, delai: 1.4 },
-  boss:      { nom: "Titan",     role: "zealot",  hp: 900, v: 2.4, taille: 1.7,  teinte: 0x2f4f2f, degats: 28, portee: 3.0, delai: 2.2 },
+  boss:      { nom: "Titan",     role: "zealot",  hp: 900, v: 2.4, taille: 3.3,  teinte: 0x2f4f2f, degats: 28, portee: 4.6, delai: 2.2 },
 };
 
 const DIFFS = {
@@ -186,14 +186,17 @@ export default function setup(api) {
     combinaison: { peau: 0x8a9295, tissu: 0x59636a, pantalon: 0x303940, sang: 0x5c3030, large: 1.08, casque: 0x45535b, visiere: 0x55b9c9, combinaison: 0x58656c, bouteilles: true },
     derive: { peau: 0x9ca9a2, tissu: 0x4c5a58, pantalon: 0x282e31, sang: 0x613638, maigre: true, haillons: true, brasLongs: true, jambesLongues: true, derives: true },
     saboteur: { peau: 0x8f8b79, tissu: 0x55503e, pantalon: 0x34362e, sang: 0x693b2c, gilet: 0x55503e, outils: true, sacDos: true },
-    boss:     { peau: 0x3f5f3a, tissu: 0x2a3a28, pantalon: 0x1e2024, sang: 0x4a1010, pointes: true, couronne: true, large: 1.2, massif: true, machoire: true },
+    // boss géants (modèle dédié, voir piecesBoss dans modele.js)
+    reine:    { boss: "reine", large: 1.15, armure: 0x5b6b45, armure2: 0x48543a, chair: 0x6a2d38, os: 0xd9cfb4, peau: 0x7d9468, pustule: 0xf2c21a, lueurEmissive: 0xffc400, yeux: 0xffe040 },
+    boss:     { boss: "titan", large: 1.3, armure: 0x34412f, armure2: 0x262e22, chair: 0x5a2228, os: 0xcfc6ac, peau: 0x5f7356, pustule: 0x8ef03a, lueurEmissive: 0x7cff20, yeux: 0xb6ff4a },
+    mastodonte: { boss: "mastodonte", large: 1.4, armure: 0x6b5a40, armure2: 0x4d4130, chair: 0x6a2d2d, os: 0xcfc4a6, peau: 0x7a7a5e, pustule: 0xff8a1a, lueurEmissive: 0xff5a00, yeux: 0xffa040 },
   };
 
   // Variantes de tenue pour le marcheur et le coureur (évite l'effet clones)
   const PALETTES = [{ tissu: 0x5a3a3a, pantalon: 0x2c3038 }, { tissu: 0x3f4f63, pantalon: 0x23262b }, { tissu: 0x6b6248, pantalon: 0x3a3328 }, { tissu: 0x4a5a48, pantalon: 0x2e3440 }, { tissu: 0x7a7a74, pantalon: 0x303236 }];
   const PEAUX = [0x7fa070, 0x8aa07a, 0x9a9a80, 0x7a8f78];
   const varier = (cle) => {
-    const base = MODELES[cle] || MODELES[{ reine: "hurleur", mastodonte: "colosse", porteur: "marcheur" }[cle]] || MODELES.marcheur;
+    const base = MODELES[cle] || MODELES[{ porteur: "marcheur" }[cle]] || MODELES.marcheur;
     if (cle === "porteur") return { ...base, tissu: 0xc9a227, pantalon: 0x4a3a20 }; // sacoche dorée : bien visible
     if (cle !== "marcheur" && cle !== "coureur") return base;
     const pal = PALETTES[Math.floor(Math.random() * PALETTES.length)];
@@ -697,12 +700,19 @@ export default function setup(api) {
       if (cible && cible.distance <= 8) avertirExplosif(g, e, cible.pos);
       return;
     }
+    if (BOSS.has(e._zombie)) {
+      const c = { reine: [0.75, 1, 0.2], boss: [0.45, 1, 0.15], mastodonte: [1, 0.55, 0.1] }[e._zombie];
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * 1.6;
+        try { g.fx?.glow?.spawn({ x: e.pos.x + Math.cos(a) * r, y: 1 + Math.random() * 3, z: e.pos.z + Math.sin(a) * r, vx: 0, vy: 0.6, vz: 0, life: 1.1, s0: 0.35, s1: 0.1, a: 0.8, c0: c }); } catch (_) {}
+      }
+    }
     if (e._zombie === "porteur") {
       try { g.fx?.glow?.spawn({ x: e.pos.x, y: 1.6, z: e.pos.z, vx: 0, vy: 0.3, vz: 0, life: 0.9, s0: 0.9, s1: 0.4, a: 0.85, c0: [1, 0.8, 0.2] }); } catch (_) {}
     }
     // charge du Mastodonte en cours : gros dégâts au premier bâtiment touché
     if (e._zCharge) {
-      const st = cibleProche(g, e, 3.5, true)?.structure;
+      const st = cibleProche(g, e, 5.5, true)?.structure;
       if (st || g.time > e._zCharge) {
         e._zCharge = 0; e.speed = e._zVitBase;
         if (st) {
