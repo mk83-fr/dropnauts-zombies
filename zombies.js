@@ -1,4 +1,4 @@
-// Mod Zombies v0.19.0 : nouvelles unités recrutables (infirmier NBC, anti-émeute, brancardier)
+// Mod Zombies v0.20.0 : textures réalistes (bâtiments Zombie, panneaux, tenues des recrues)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -29,7 +29,7 @@ const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (épa
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.17.1";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.20.0";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];

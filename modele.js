@@ -44,6 +44,15 @@ function boite(parts, c, s, r, hex) {
 
 function geometrie(G, A, parts) {
   const g = new G();
+  const uv = new Float32Array(parts.pos.length / 3 * 2), K = 3; // projection plane selon la normale, 3 répétitions par mètre
+  for (let i = 0, n = parts.pos.length / 3; i < n; i++) {
+    const x = parts.pos[i * 3], y = parts.pos[i * 3 + 1], z = parts.pos[i * 3 + 2];
+    const nx = Math.abs(parts.nor[i * 3]), ny = Math.abs(parts.nor[i * 3 + 1]), nz = Math.abs(parts.nor[i * 3 + 2]);
+    if (ny >= nx && ny >= nz) { uv[i * 2] = x * K; uv[i * 2 + 1] = z * K; }
+    else if (nx >= nz) { uv[i * 2] = z * K; uv[i * 2 + 1] = y * K; }
+    else { uv[i * 2] = x * K; uv[i * 2 + 1] = y * K; }
+  }
+  g.setAttribute("uv", new A(uv, 2));
   g.setAttribute("position", new A(new Float32Array(parts.pos), 3));
   g.setAttribute("normal", new A(new Float32Array(parts.nor), 3));
   g.setAttribute("color", new A(new Float32Array(parts.col), 3));
@@ -396,14 +405,20 @@ function sphere(parts, c, r, hex, demi = false, seg = 10, anneaux = 6) {
 // o.tenue : "infirmier", "emeute", "brancardier". Repère : hanche à l'origine, +y haut, +z devant.
 // Le haut du corps du soldat pivote d'un bloc pour viser : bras et arme sont figés en position de tir.
 function piecesSoldat(o) {
-  const t = o.tenue, corps = nouveau(), lueur = nouveau();
+  const t = o.tenue, tissu = nouveau(), lueur = nouveau(), dur = nouveau();
+  // pièces rigides (casque, masque, armes, bouclier, gants, bottes) -> texture « dur », le reste -> tissu
+  const DUR = new Set([0x232425, 0x3b3d3f, 0x2e2f30, 0x2f3031, 0x66686a, 0x67696a, 0x6e7173, 0x9fb0b8, 0x878d91, 0xaab6bc, 0x2c2925, 0x161514, 0x8e908e, 0x2f3133, 0x55585a]);
+  const choisir = (hex) => (DUR.has(hex) || hex === C.casque) ? dur : tissu;
+  const bx = (c, sz, r, hex) => boite(choisir(hex), c, sz, r, hex);
+  const cy = (a, b, r, hex, seg, rb) => cylindre(choisir(hex), a, b, r, hex, seg, rb);
+  const sp = (c, r, hex, demi, seg, an) => sphere(choisir(hex), c, r, hex, demi, seg, an);
   const C = {
     infirmier:   { suit: 0xc9c2ae, suit2: 0xb2ab98, gilet: 0x535e38, poche: 0x4a5532, casque: 0xcfc8b6, bande: 0xd8731c, genou: 0x535e38, manche: 0xc9c2ae },
     emeute:      { suit: 0x4c5634, suit2: 0x3b412f, gilet: 0x56613c, poche: 0x4a5532, casque: 0x525d37, bande: 0xd8731c, genou: 0x67696a, manche: 0x4c5634 },
     brancardier: { suit: 0xdedbd2, suit2: 0xcac6bc, gilet: 0x34372f, poche: 0x3c3f36, casque: 0xe2ded6, bande: 0xd8731c, genou: 0xd8731c, manche: 0xd8731c },
   }[t];
   const G = t === "emeute" ? 1.1 : 1, noir = 0x232425, gris = 0x3b3d3f, gant = 0x2e2f30, sangle = 0x2b2c27;
-  const B = (c, sz, hex, r) => boite(corps, c, sz, r || null, hex);
+  const B = (c, sz, hex, r) => bx(c, sz, r || null, hex);
   // --- bassin et ceinture
   B([0, 0.0, 0], [0.34 * G, 0.2, 0.22], C.suit2);
   B([0, 0.09, 0.005], [0.37 * G, 0.06, 0.25], sangle);
@@ -419,41 +434,41 @@ function piecesSoldat(o) {
   for (let i = -1; i <= 1; i++) B([i * 0.105 * G, 0.225, 0.172], [0.08, 0.025, 0.01], sangle); // rabats
   for (let k = 0; k < 4; k++) B([0, 0.27 + k * 0.045, 0.142], [0.3 * G, 0.008, 0.012], 0x3a4029); // sangles MOLLE
   if (t === "infirmier") for (let i = 0; i < 4; i++) {                                 // seringues
-    cylindre(corps, [-0.075 + i * 0.05, 0.36, 0.165], [-0.075 + i * 0.05, 0.5, 0.165], 0.013, 0xdedcd4, 6);
-    cylindre(corps, [-0.075 + i * 0.05, 0.38, 0.166], [-0.075 + i * 0.05, 0.44, 0.166], 0.016, C.bande, 6);
-    cylindre(corps, [-0.075 + i * 0.05, 0.5, 0.165], [-0.075 + i * 0.05, 0.53, 0.165], 0.005, 0x9a9a9a, 4);
+    cy([-0.075 + i * 0.05, 0.36, 0.165], [-0.075 + i * 0.05, 0.5, 0.165], 0.013, 0xdedcd4, 6);
+    cy([-0.075 + i * 0.05, 0.38, 0.166], [-0.075 + i * 0.05, 0.44, 0.166], 0.016, C.bande, 6);
+    cy([-0.075 + i * 0.05, 0.5, 0.165], [-0.075 + i * 0.05, 0.53, 0.165], 0.005, 0x9a9a9a, 4);
   }
   if (t === "emeute") for (let i = 0; i < 3; i++) B([0.07 + i * 0.03, 0.47, 0.157], [0.018, 0.07, 0.006], C.bande, [0, 0, 0.6]); // chevrons
   if (t === "brancardier") { B([-0.12, 0.42, 0.16], [0.13, 0.13, 0.07], C.bande); B([-0.12, 0.42, 0.197], [0.07, 0.022, 0.006], 0xf0ede6); B([-0.12, 0.42, 0.197], [0.022, 0.07, 0.006], 0xf0ede6);
-    cylindre(corps, [0.12, 0.4, 0.15], [0.12, 0.52, 0.15], 0.025, gris, 6); cylindre(corps, [0.12, 0.52, 0.15], [0.12, 0.62, 0.15], 0.005, noir, 4); } // radio
+    cy([0.12, 0.4, 0.15], [0.12, 0.52, 0.15], 0.025, gris, 6); cy([0.12, 0.52, 0.15], [0.12, 0.62, 0.15], 0.005, noir, 4); } // radio
   // --- épaules arrondies, épaulières
   for (const s of [-1, 1]) {
-    sphere(corps, [s * 0.235 * G, 0.53, 0], [0.085 * G, 0.075, 0.09], t === "emeute" ? C.gilet : C.suit);
-    if (t === "emeute") { sphere(corps, [s * 0.25 * G, 0.555, 0], [0.11, 0.06, 0.11], 0x5d6741, true); B([s * 0.27 * G, 0.6, 0.06], [0.08, 0.018, 0.05], C.bande, [0, 0, s * -0.5]); }
+    sp([s * 0.235 * G, 0.53, 0], [0.085 * G, 0.075, 0.09], t === "emeute" ? C.gilet : C.suit);
+    if (t === "emeute") { sp([s * 0.25 * G, 0.555, 0], [0.11, 0.06, 0.11], 0x5d6741, true); B([s * 0.27 * G, 0.6, 0.06], [0.08, 0.018, 0.05], C.bande, [0, 0, s * -0.5]); }
   }
-  if (t === "infirmier") { cylindre(corps, [-0.29, 0.42, 0], [-0.25, 0.48, 0], 0.07, 0xe6e1d4, 8); B([-0.33, 0.45, 0], [0.012, 0.05, 0.016], C.bande); B([-0.33, 0.45, 0], [0.012, 0.016, 0.05], C.bande); } // brassard
+  if (t === "infirmier") { cy([-0.29, 0.42, 0], [-0.25, 0.48, 0], 0.07, 0xe6e1d4, 8); B([-0.33, 0.45, 0], [0.012, 0.05, 0.016], C.bande); B([-0.33, 0.45, 0], [0.012, 0.016, 0.05], C.bande); } // brassard
   // --- cou, tête : cagoule, masque à gaz, filtres ronds, casque en dôme, visière
-  cylindre(corps, [0, 0.58, 0.01], [0, 0.66, 0.02], 0.06, gris, 8);
-  sphere(corps, [0, 0.74, 0.02], [0.105, 0.115, 0.11], gris);                         // cagoule
-  sphere(corps, [0, 0.71, 0.09], [0.075, 0.06, 0.06], 0x2f3133);                       // masque
-  cylindre(corps, [0, 0.69, 0.13], [0, 0.685, 0.19], 0.038, noir, 10);                 // filtre central
-  cylindre(corps, [0, 0.685, 0.19], [0, 0.684, 0.196], 0.03, t === "emeute" ? C.bande : 0x55585a, 10);
-  for (const s of [-1, 1]) cylindre(corps, [s * 0.05, 0.69, 0.1], [s * 0.1, 0.67, 0.13], 0.026, t === "emeute" ? C.bande : noir, 8); // cartouches latérales
-  sphere(corps, [0, 0.79, 0.015], [0.145, 0.13, 0.15], C.casque, true);                // casque (dôme)
-  cylindre(corps, [0, 0.785, 0.015], [0, 0.805, 0.015], 0.15, C.casque, 12, 0.152);   // bord du casque
+  cy([0, 0.58, 0.01], [0, 0.66, 0.02], 0.06, gris, 8);
+  sp([0, 0.74, 0.02], [0.105, 0.115, 0.11], gris);                         // cagoule
+  sp([0, 0.71, 0.09], [0.075, 0.06, 0.06], 0x2f3133);                       // masque
+  cy([0, 0.69, 0.13], [0, 0.685, 0.19], 0.038, noir, 10);                 // filtre central
+  cy([0, 0.685, 0.19], [0, 0.684, 0.196], 0.03, t === "emeute" ? C.bande : 0x55585a, 10);
+  for (const s of [-1, 1]) cy([s * 0.05, 0.69, 0.1], [s * 0.1, 0.67, 0.13], 0.026, t === "emeute" ? C.bande : noir, 8); // cartouches latérales
+  sp([0, 0.79, 0.015], [0.145, 0.13, 0.15], C.casque, true);                // casque (dôme)
+  cy([0, 0.785, 0.015], [0, 0.805, 0.015], 0.15, C.casque, 12, 0.152);   // bord du casque
   B([0, 0.915, 0.02], [0.045, 0.03, 0.22], C.bande);                                   // bande orange
   for (const s of [-1, 1]) { B([s * 0.15, 0.79, 0.01], [0.03, 0.07, 0.08], noir); B([s * 0.13, 0.73, 0.04], [0.02, 0.08, 0.015], sangle, [0, 0, s * 0.2]); } // fixations + jugulaire
   B([0, 0.875, 0.13], [0.14, 0.03, 0.03], gris);                                       // support de visière
   for (const [x, ry] of [[-0.085, -0.5], [0, 0], [0.085, 0.5]]) boite(lueur, [x, 0.79, 0.135 - Math.abs(x) * 0.4], [0.1, 0.1, 0.016], [0, ry, 0], 0xf0a020); // visière courbe (lunettes)
-  for (const [x, ry] of [[-0.085, -0.5], [0, 0], [0.085, 0.5]]) boite(corps, [x, 0.79, 0.128 - Math.abs(x) * 0.4], [0.115, 0.118, 0.012], [0, ry, 0], 0x2a2b2c); // monture
+  for (const [x, ry] of [[-0.085, -0.5], [0, 0], [0.085, 0.5]]) bx([x, 0.79, 0.128 - Math.abs(x) * 0.4], [0.115, 0.118, 0.012], [0, ry, 0], 0x2a2b2c); // monture
   // --- dos
   if (t === "infirmier") {
     B([0, 0.37, -0.2], [0.34, 0.4, 0.16], C.gilet); B([0, 0.37, -0.285], [0.26, 0.3, 0.02], 0x4a5532);
     B([0, 0.41, -0.297], [0.09, 0.025, 0.006], 0xf0ede6); B([0, 0.41, -0.297], [0.025, 0.09, 0.006], 0xf0ede6);
     B([0, 0.59, -0.2], [0.18, 0.03, 0.04], noir);
   } else if (t === "brancardier") {
-    for (const s of [-1, 1]) cylindre(corps, [s * 0.17, -0.12, -0.25], [s * 0.17, 1.02, -0.25], 0.022, C.bande, 6); // montants du brancard
-    for (const yy of [-0.08, 0.98]) cylindre(corps, [-0.21, yy, -0.25], [0.21, yy, -0.25], 0.018, 0x8e908e, 6);
+    for (const s of [-1, 1]) cy([s * 0.17, -0.12, -0.25], [s * 0.17, 1.02, -0.25], 0.022, C.bande, 6); // montants du brancard
+    for (const yy of [-0.08, 0.98]) cy([-0.21, yy, -0.25], [0.21, yy, -0.25], 0.018, 0x8e908e, 6);
     B([0, 0.45, -0.26], [0.3, 0.92, 0.03], 0xc46418);                                  // toile pliée
     for (const yy of [0.2, 0.7]) B([0, yy, -0.24], [0.36, 0.035, 0.05], sangle);
     B([0, 0.32, -0.17], [0.28, 0.3, 0.1], C.gilet);
@@ -461,10 +476,10 @@ function piecesSoldat(o) {
   // --- bras (épaule -> coude -> main), coudières, gants
   const bras = (s, coude, main) => {
     const ep = [s * 0.24 * G, 0.52, 0.01];
-    cylindre(corps, ep, coude, 0.058 * G, C.manche, 8, 0.052 * G);
-    sphere(corps, coude, [0.055 * G, 0.055, 0.055 * G], t === "brancardier" ? C.suit : C.genou);
-    cylindre(corps, coude, main, 0.05 * G, C.manche, 8, 0.042);
-    if (t === "brancardier") cylindre(corps, [(coude[0] + main[0]) / 2, (coude[1] + main[1]) / 2, (coude[2] + main[2]) / 2], [(coude[0] * 0.35 + main[0] * 0.65), (coude[1] * 0.35 + main[1] * 0.65), (coude[2] * 0.35 + main[2] * 0.65)], 0.052, 0xf0ede6, 8); // bande réfléchissante
+    cy(ep, coude, 0.058 * G, C.manche, 8, 0.052 * G);
+    sp(coude, [0.055 * G, 0.055, 0.055 * G], t === "brancardier" ? C.suit : C.genou);
+    cy(coude, main, 0.05 * G, C.manche, 8, 0.042);
+    if (t === "brancardier") cy([(coude[0] + main[0]) / 2, (coude[1] + main[1]) / 2, (coude[2] + main[2]) / 2], [(coude[0] * 0.35 + main[0] * 0.65), (coude[1] * 0.35 + main[1] * 0.65), (coude[2] * 0.35 + main[2] * 0.65)], 0.052, 0xf0ede6, 8); // bande réfléchissante
     B(main, [0.07, 0.075, 0.08], gant);
     for (let i = -1; i <= 1; i++) B([main[0] + i * 0.02, main[1] - 0.04, main[2] + 0.02], [0.016, 0.03, 0.04], gant);
   };
@@ -476,18 +491,18 @@ function piecesSoldat(o) {
   if (t === "emeute") {
     B([0.06, 0.4, 0.42], [0.035, 0.06, 0.17], noir); B([0.06, 0.34, 0.37], [0.03, 0.08, 0.04], noir, [0.25, 0, 0]); // pistolet
     const S0 = [-0.13, 0.27, 0.46];                                                   // bouclier polycarbonate
-    boite(corps, S0, [0.44, 0.86, 0.022], [0, 0.18, 0], 0x9fb0b8);
-    for (const dy of [-0.43, 0.43]) boite(corps, [S0[0], S0[1] + dy, S0[2]], [0.46, 0.035, 0.035], [0, 0.18, 0], 0x6e7173);
-    for (const s of [-1, 1]) boite(corps, [S0[0] + s * 0.22 * Math.cos(0.18), S0[1], S0[2] - s * 0.22 * Math.sin(0.18)], [0.035, 0.89, 0.035], [0, 0.18, 0], 0x6e7173);
-    for (let i = 0; i < 4; i++) boite(corps, [S0[0] - 0.12 + i * 0.075, S0[1] - 0.22, S0[2] + 0.02 - i * 0.013], [0.05, 0.07, 0.006], [0, 0.18, 0.65], C.bande); // chevrons
-    for (const s of [-1, 1]) { cylindre(corps, [s * 0.12, 0.05, 0.12], [s * 0.15, -0.12, 0.12], 0.012, 0xd8d2c0, 5); cylindre(corps, [s * 0.15, -0.12, 0.12], [s * 0.1, -0.13, 0.12], 0.012, 0xd8d2c0, 5); } // menottes souples
+    bx(S0, [0.44, 0.86, 0.022], [0, 0.18, 0], 0x9fb0b8);
+    for (const dy of [-0.43, 0.43]) bx([S0[0], S0[1] + dy, S0[2]], [0.46, 0.035, 0.035], [0, 0.18, 0], 0x6e7173);
+    for (const s of [-1, 1]) bx([S0[0] + s * 0.22 * Math.cos(0.18), S0[1], S0[2] - s * 0.22 * Math.sin(0.18)], [0.035, 0.89, 0.035], [0, 0.18, 0], 0x6e7173);
+    for (let i = 0; i < 4; i++) bx([S0[0] - 0.12 + i * 0.075, S0[1] - 0.22, S0[2] + 0.02 - i * 0.013], [0.05, 0.07, 0.006], [0, 0.18, 0.65], C.bande); // chevrons
+    for (const s of [-1, 1]) { cy([s * 0.12, 0.05, 0.12], [s * 0.15, -0.12, 0.12], 0.012, 0xd8d2c0, 5); cy([s * 0.15, -0.12, 0.12], [s * 0.1, -0.13, 0.12], 0.012, 0xd8d2c0, 5); } // menottes souples
   } else {
     const z0 = 0.2, lg = t === "infirmier" ? 0.34 : 0.4;
     B([0.0, 0.37, z0 - 0.04], [0.045, 0.09, 0.12], gris);                               // crosse
     B([0.0, 0.39, z0 + 0.12], [0.06, 0.09, 0.2], noir);                                 // carcasse
     B([0.0, 0.395, z0 + 0.12 + lg / 2], [0.055, 0.075, lg * 0.5], 0x2f3031);           // garde-main
-    cylindre(corps, [0, 0.4, z0 + 0.12 + lg * 0.6], [0, 0.4, z0 + 0.2 + lg], 0.014, noir, 6); // canon
-    cylindre(corps, [0, 0.4, z0 + 0.18 + lg], [0, 0.4, z0 + 0.24 + lg], 0.022, noir, 6);      // cache-flamme
+    cy([0, 0.4, z0 + 0.12 + lg * 0.6], [0, 0.4, z0 + 0.2 + lg], 0.014, noir, 6); // canon
+    cy([0, 0.4, z0 + 0.18 + lg], [0, 0.4, z0 + 0.24 + lg], 0.022, noir, 6);      // cache-flamme
     B([0.0, 0.3, z0 + 0.14], [0.04, 0.12, 0.05], noir, [-0.25, 0, 0]);                 // chargeur
     B([0.0, 0.3, z0 + 0.05], [0.035, 0.07, 0.035], noir, [0.3, 0, 0]);                 // poignée
     B([0.0, 0.445, z0 + 0.14], [0.03, 0.03, 0.12], gris);                              // viseur
@@ -495,7 +510,7 @@ function piecesSoldat(o) {
   if (t === "infirmier") {                                                              // mallette d'échantillons
     B([-0.25, -0.02, 0.05], [0.06, 0.2, 0.28], 0x878d91);
     B([-0.282, -0.02, 0.05], [0.006, 0.15, 0.24], 0xaab6bc);
-    for (let i = 0; i < 3; i++) cylindre(corps, [-0.285, -0.08, -0.03 + i * 0.08], [-0.285, 0.04, -0.03 + i * 0.08], 0.014, C.bande, 6);
+    for (let i = 0; i < 3; i++) cy([-0.285, -0.08, -0.03 + i * 0.08], [-0.285, 0.04, -0.03 + i * 0.08], 0.014, C.bande, 6);
     B([-0.25, 0.1, 0.05], [0.025, 0.035, 0.12], noir);
   }
   // --- jambes : cuisse, genouillère, tibia, botte
@@ -514,7 +529,60 @@ function piecesSoldat(o) {
     for (let i = 0; i < 3; i++) boite(j, [0, -0.7 + i * 0.03, 0.078], [0.08, 0.008, 0.01], null, 0x8a8478); // lacets
     return j;
   };
-  return { corps, lueur, brasG: null, brasD: null, jambeG: jambe(-1), jambeD: jambe(1) };
+  return { corps: tissu, lueur, dur, brasG: null, brasD: null, jambeG: jambe(-1), jambeD: jambe(1) };
+}
+
+
+// ---- textures peintes des tenues (motifs en niveaux de gris, multipliés par les couleurs du modèle) ----
+const TEX = { classe: null, cache: new Map() };
+function trouverClasseTexture(obj) {
+  if (TEX.classe) return TEX.classe;
+  let racine = obj; while (racine.parent) racine = racine.parent;
+  let C = null;
+  try { racine.traverse(o => { if (C || !o.material) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m?.map?.isTexture) { C = m.map.constructor; break; } }); } catch (_) {}
+  return TEX.classe = C;
+}
+function alea(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+function peindre(type) {
+  const N = 256, cv = document.createElement("canvas"); cv.width = cv.height = N;
+  const c = cv.getContext("2d"), r = alea(type.length * 7919 + 13);
+  c.fillStyle = "rgb(238,238,238)"; c.fillRect(0, 0, N, N);
+  const tache = (x, y, rx, ry, a, col) => { for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { c.fillStyle = `rgba(${col},${a})`; c.beginPath(); c.ellipse(x + dx, y + dy, rx, ry, r() * 3, 0, 6.3); c.fill(); } };
+  if (type === "camo") { // camouflage : taches sombres et moyennes, bords irréguliers
+    for (const [n, a, t] of [[10, 0.2, 40], [12, 0.3, 26], [8, 0.14, 18]]) for (let i = 0; i < n; i++) {
+      const x = r() * N, y = r() * N; for (let k = 0; k < 4; k++) tache(x + (r() - 0.5) * t, y + (r() - 0.5) * t, t * (0.4 + r() * 0.6), t * (0.25 + r() * 0.4), a, "40,40,30");
+    }
+  }
+  if (type === "tissu" || type === "camo") { // trame croisée, plis, coutures piquées
+    c.fillStyle = "rgba(0,0,0,0.1)"; for (let i = 0; i < N; i += 3) { c.fillRect(0, i, N, 1); c.fillRect(i, 0, 1, N); }
+    for (let i = 0; i < 14; i++) {
+      const x = r() * N, y = r() * N, a = 0.6 + r() * 0.5, l = 40 + r() * 80;
+      for (const [dx, col] of [[0, "rgba(0,0,0,0.13)"], [3, "rgba(255,255,255,0.1)"]]) { c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.moveTo(x + dx, y); c.quadraticCurveTo(x + dx + Math.cos(a) * l * 0.5 + 10, y + Math.sin(a) * l * 0.5, x + dx + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
+    }
+    for (let i = 0; i < 3; i++) { const y = Math.floor(r() * N); c.fillStyle = "rgba(0,0,0,0.16)"; c.fillRect(0, y, N, 1); c.fillStyle = "rgba(0,0,0,0.08)"; for (let x = 0; x < N; x += 5) c.fillRect(x, y + 2, 3, 1); }
+  }
+  if (type === "dur") { // matériel : éraflures, rayures, petites écailles
+    for (let i = 0; i < 70; i++) { c.strokeStyle = `rgba(255,255,255,${0.08 + r() * 0.15})`; c.lineWidth = 1; c.beginPath(); const x = r() * N, y = r() * N, a = r() * 6.3, l = 4 + r() * 22; c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
+    for (let i = 0; i < 18; i++) tache(r() * N, r() * N, 1.5 + r() * 3, 1.5 + r() * 3, 0.07, "0,0,0");
+  }
+  for (let i = 0; i < 6; i++) tache(r() * N, r() * N, 14 + r() * 30, 10 + r() * 22, 0.035, "60,45,30"); // salissures légères
+  const img = c.getImageData(0, 0, N, N), d = img.data;                                                    // grain
+  for (let i = 0; i < d.length; i += 4) { const k = (r() - 0.5) * 22; d[i] += k; d[i + 1] += k; d[i + 2] += k; }
+  c.putImageData(img, 0, 0);
+  return cv;
+}
+function materiauTexture(base, type, refObj) {
+  if (TEX.cache.has(type)) return TEX.cache.get(type);
+  let m = base;
+  try {
+    const C = trouverClasseTexture(refObj);
+    if (C && typeof document !== "undefined") {
+      const t = new C(peindre(type)); t.wrapS = t.wrapT = 1000; t.needsUpdate = true; // 1000 = RepeatWrapping
+      if ("colorSpace" in t) t.colorSpace = "srgb";
+      m = (Array.isArray(base) ? base[0] : base).clone(); m.map = t; if (m.color) m.color.setHex(0xffffff); m.needsUpdate = true;
+    }
+  } catch (_) { m = base; }
+  TEX.cache.set(type, m); return m;
 }
 
 // Habille un soldat : masque ses pièces d'origine et ajoute la tenue. Renvoie false si le corps n'est pas compatible.
@@ -528,16 +596,18 @@ export function installerSoldat(u, opts) {
   let geo = cache.get(cle);
   if (!geo) {
     const p = piecesSoldat(opts);
-    geo = { corps: geometrie(G, A, p.corps), lueur: geometrie(G, A, p.lueur), jambeG: geometrie(G, A, p.jambeG), jambeD: geometrie(G, A, p.jambeD) };
+    geo = { corps: geometrie(G, A, p.corps), lueur: geometrie(G, A, p.lueur), jambeG: geometrie(G, A, p.jambeG), jambeD: geometrie(G, A, p.jambeD), dur: p.dur && p.dur.pos.length ? geometrie(G, A, p.dur) : null };
     cache.set(cle, geo);
   }
   const mk = (g, m = mat) => { const x = new Mesh(g, m); x.castShadow = false; x.receiveShadow = false; return x; };
   let matLueur = mat;
   try { const c = (Array.isArray(mat) ? mat[0] : mat).clone(); if (c.emissive) { c.emissive.setHex(0xff8a00); c.emissiveIntensity = 1.2; } matLueur = c; } catch (_) {}
-  const z = { corps: mk(geo.corps), lueur: mk(geo.lueur, matLueur), jambeG: mk(geo.jambeG), jambeD: mk(geo.jambeD) };
+  const matTissu = materiauTexture(mat, opts.tenue === "emeute" ? "camo" : "tissu", u.mesh || b.upper);
+  const z = { corps: mk(geo.corps, matTissu), lueur: mk(geo.lueur, matLueur), jambeG: mk(geo.jambeG, matTissu), jambeD: mk(geo.jambeD, matTissu) };
+  if (geo.dur) z.dur = mk(geo.dur, materiauTexture(mat, "dur", u.mesh || b.upper));
   const caches = [];
   for (const grp of [b.upper, b.legL, b.legR]) for (const c of grp.children) if (c.isMesh && c.visible) { c.visible = false; caches.push(c); }
-  b.upper.add(z.corps); b.upper.add(z.lueur); b.legL.add(z.jambeG); b.legR.add(z.jambeD);
+  b.upper.add(z.corps); b.upper.add(z.lueur); b.legL.add(z.jambeG); b.legR.add(z.jambeD); if (z.dur) b.upper.add(z.dur);
   u._zTenueMesh = { z, caches, body: b, cle };
   return true;
 }
