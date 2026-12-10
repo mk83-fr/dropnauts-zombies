@@ -830,11 +830,11 @@ export default function setup(api) {
 
   // --- nouvelles unités : recrutées par le mod près d'un bâtiment Zombie (les soldats existants ne changent pas) ---
   const RECRUES = {
-    infirmier:   { nom: "Infirmier NBC", role: "medic", arme: "smg", pv: 120, cout: 25, bat: [KR], batNom: "Centre de recrutement biohazard" },
-    emeute:      { nom: "Anti-émeute", role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KR], batNom: "Centre de recrutement biohazard" },
-    brancardier: { nom: "Brancardier", role: "engineer", arme: "smg", pv: 110, cout: 20, bat: [KR], batNom: "Centre de recrutement biohazard" },
-    lanceflammes: { nom: "Lance-flammes", role: "rifleman", arme: "flamer", pv: 150, cout: 35, bat: [KR], batNom: "Centre de recrutement biohazard" },
-    tireur:      { nom: "Tireur d'élite", role: "recon", arme: "antiMateriel", pv: 100, cout: 40, bat: [KR], batNom: "Centre de recrutement biohazard" },
+    infirmier:   { nom: "Infirmier NBC", role: "medic", arme: "smg", pv: 120, cout: 25, bat: [KR], batNom: "Caserne biohazard" },
+    emeute:      { nom: "Anti-émeute", role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KR], batNom: "Caserne biohazard" },
+    brancardier: { nom: "Brancardier", role: "engineer", arme: "smg", pv: 110, cout: 20, bat: [KR], batNom: "Caserne biohazard" },
+    lanceflammes: { nom: "Lance-flammes", role: "rifleman", arme: "flamer", pv: 150, cout: 35, bat: [KR], batNom: "Caserne biohazard" },
+    tireur:      { nom: "Tireur d'élite", role: "recon", arme: "antiMateriel", pv: 100, cout: 40, bat: [KR], batNom: "Caserne biohazard" },
   };
   const MAX_RECRUES = 4;
   const PRENOMS = ["Moreau", "Lefèvre", "Garnier", "Faure", "Rousseau", "Blanc", "Guerin", "Muller", "Henry", "Roussel", "Nicolas", "Perrin", "Morin", "Mathieu", "Clement", "Gauthier"];
@@ -858,7 +858,7 @@ export default function setup(api) {
     try {
       const u = creerRecrue(g, type, p.x, p.z);
       g.fob.supply -= R.cout;
-      S.msg = u.name + " sort du " + (st.def?.name || "centre de recrutement") + " (−" + R.cout + " ravitaillement).";
+      S.msg = u.name + " sort de la caserne biohazard (−" + R.cout + " ravitaillement).";
       try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
     } catch (err) { console.warn("[zombies] recrutement", err); S.msg = "Recrutement impossible : " + (err?.message || err); }
   };
@@ -1034,7 +1034,7 @@ export default function setup(api) {
   // ============ TOUR DE GUET : PROJECTEUR ============
   // La nuit, la tête du projecteur suit l'infecté le plus proche (35 m) ou balaie la zone ;
   // les infectés dans le faisceau sont révélés (comme un mât de drone du jeu) et ralentis de 40 %.
-  const PORTEE_PROJ = 35;
+  const PORTEE_PROJ = 35, ARC_PROJ = 1.13;   // le projecteur ne couvre que l'avant de la tour : ±65° autour de la façade (panneau)
   const projecteurAllume = (g) => S.projecteurs === "toujours" || nuit() || !!vagueEnCours?._sanglante;
   const retirerProjecteur = (st) => {
     const P = st._zProj; if (!P) return;
@@ -1059,19 +1059,26 @@ export default function setup(api) {
         st.g.add(pivot);
         const ref = refUnite(g), fx = ref && MODELE?.creerFaisceau ? MODELE.creerFaisceau(ref) : null;
         if (fx) { fx.cone.position.set(0, 0.41, 0.42); pivot.add(fx.cone); g.scene.add(fx.tache); }
-        st._zProj = { tete, pivot, fx, ang: Math.random() * 6.28, pitch: 0.3, cible: null };
+        st._zProj = { tete, pivot, fx, ang: 0, phase: Math.random() * 6.28, pitch: 0.3, cible: null };
       }
       const P = st._zProj, y = st.yaw || 0;
       const piv = versMonde(st, POSITIONS.socle[0], POSITIONS.socle[2]);
       const H = POSITIONS.socle[1] + 0.41;
       // cible : infecté vivant le plus proche dans la portée
+      // angle local (0 = droit devant la façade), ramené dans ]-π, π]
+      const local = (x, z) => { let a = Math.atan2(x - piv.x, z - piv.z) - y; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
       let cible = null, dmin = PORTEE_PROJ;
-      if (allume) for (const e of vivants) { if (!e.alive) continue; const d = Math.hypot(e.pos.x - piv.x, e.pos.z - piv.z); if (d < dmin) { dmin = d; cible = e; } }
+      if (allume) for (const e of vivants) {
+        if (!e.alive) continue;
+        const d = Math.hypot(e.pos.x - piv.x, e.pos.z - piv.z);
+        if (d < dmin && Math.abs(local(e.pos.x, e.pos.z)) <= ARC_PROJ) { dmin = d; cible = e; }
+      }
       P.cible = cible;
       let vise, dist;
-      if (cible) { vise = Math.atan2(cible.pos.x - piv.x, cible.pos.z - piv.z) - y; dist = Math.max(4, dmin); }
-      else { vise = P.ang + dt * 0.45; dist = 22; }
-      let da = vise - P.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      if (cible) { vise = local(cible.pos.x, cible.pos.z); dist = Math.max(4, dmin); }
+      else { P.phase += dt * 0.55; vise = Math.sin(P.phase) * ARC_PROJ * 0.92; dist = 22; }   // balayage de droite à gauche, devant
+      vise = Math.max(-ARC_PROJ, Math.min(ARC_PROJ, vise));
+      const da = vise - P.ang;
       P.ang += Math.max(-1.6 * dt, Math.min(1.6 * dt, da));
       P.pitch += (Math.atan2(H, dist) - P.pitch) * Math.min(1, dt * 3);
       P.pivot.rotation.y = P.ang; P.pivot.rotation.x = allume ? P.pitch : 0.05;
@@ -1733,70 +1740,224 @@ export default function setup(api) {
     if (p.style.display !== "none") maj();
   };
 
-  // --- panneau (F7) ---
+  // --- panneau (F7) : en-tête d'état, onglets Vagues / Défense / Recrues / Réglages ---
   const p = document.createElement("div"); p.id = "zombies-menu";
-  p.style.cssText = "position:fixed;top:60px;right:16px;z-index:99999;width:290px;max-height:calc(100vh - 80px);overflow:auto;background:rgba(15,25,15,.93);color:#cfe8c4;border:1px solid #5a8a4a;border-radius:8px;padding:10px;font:13px system-ui,sans-serif;display:none";
-  const btn = (txt, fn) => { const b = document.createElement("button"); b.textContent = txt; b.style.cssText = "display:block;width:100%;margin:4px 0;padding:6px;background:#2d4a26;color:#e6f5de;border:1px solid #5a8a4a;border-radius:5px;cursor:pointer"; b.onclick = (ev) => { ev.stopPropagation(); fn(b); maj(); }; return b; };
-  const liste = (label, opts, cle, fn) => {
-    const w = document.createElement("label"); w.style.cssText = "display:block;margin:4px 0;font-size:12px";
-    w.append(label + " ");
-    const s = document.createElement("select"); s.style.cssText = "width:100%;padding:3px;margin-top:2px";
-    for (const [k, v] of Object.entries(opts)) { const o = document.createElement("option"); o.value = k; o.textContent = v; if (String(S[cle]) === k) o.selected = true; s.appendChild(o); }
-    s.onchange = () => { S[cle] = s.value; fn && fn(); sauver(); maj(); };
-    w.appendChild(s); return w;
+  p.style.display = "none";
+  const style = document.createElement("style");
+  style.textContent = `
+#zombies-menu{position:fixed;top:56px;right:14px;z-index:99999;width:372px;max-height:calc(100vh - 76px);display:flex;flex-direction:column;
+  background:linear-gradient(180deg,rgba(26,32,36,.97),rgba(17,21,24,.97));color:#c9cfcc;border:1px solid rgba(142,184,200,.28);
+  box-shadow:0 10px 30px rgba(0,0,0,.55);font:13px/1.35 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;user-select:none}
+#zombies-menu *{box-sizing:border-box}
+#zombies-menu .zm-tete{display:flex;align-items:center;gap:10px;padding:10px 12px 8px;border-bottom:1px solid rgba(228,178,30,.35);
+  background:repeating-linear-gradient(135deg,rgba(228,178,30,.10) 0 10px,rgba(0,0,0,0) 10px 20px)}
+#zombies-menu .zm-logo{width:30px;height:30px;flex:none;display:grid;place-items:center;border:1.5px solid #e4b21e;color:#e4b21e;font-size:20px;line-height:1}
+#zombies-menu .zm-titre{font-weight:700;font-size:20px;letter-spacing:2px;color:#eef2ee}
+#zombies-menu .zm-sous{font-size:11px;letter-spacing:1px;color:#8fa3a8;text-transform:uppercase}
+#zombies-menu .zm-fermer{margin-left:auto;background:none;border:1px solid rgba(142,184,200,.3);color:#9fb3b8;width:26px;height:26px;cursor:pointer;font-size:15px}
+#zombies-menu .zm-fermer:hover{color:#fff;border-color:#e4b21e}
+#zombies-menu .zm-etat{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px 12px 6px}
+#zombies-menu .zm-case{background:rgba(48,58,66,.6);border:1px solid rgba(142,184,200,.16);padding:5px 6px 4px;text-align:center}
+#zombies-menu .zm-case b{display:block;font-size:19px;color:#eef2ee;font-weight:700;line-height:1.1}
+#zombies-menu .zm-case span{font-size:10.5px;letter-spacing:.6px;text-transform:uppercase;color:#8fa3a8}
+#zombies-menu .zm-case.alerte b{color:#ff7a5a}
+#zombies-menu .zm-ligne{display:flex;justify-content:space-between;gap:8px;padding:0 12px 6px;font-size:12px;color:#9fb3b8}
+#zombies-menu .zm-pastille{padding:1px 7px;border:1px solid currentColor;font-size:11px;letter-spacing:.8px;text-transform:uppercase}
+#zombies-menu .zm-msg{margin:0 12px 8px;padding:6px 8px;min-height:32px;border-left:3px solid #e4b21e;background:rgba(228,178,30,.08);font-size:12.5px;color:#e6e2cf}
+#zombies-menu .zm-onglets{display:flex;border-top:1px solid rgba(142,184,200,.16);border-bottom:1px solid rgba(142,184,200,.16)}
+#zombies-menu .zm-onglet{flex:1;padding:8px 4px 7px;background:none;border:0;border-bottom:2px solid transparent;color:#8fa3a8;cursor:pointer;
+  font:600 13px "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:1px;text-transform:uppercase}
+#zombies-menu .zm-onglet:hover{color:#dfe6e3}
+#zombies-menu .zm-onglet.actif{color:#e4b21e;border-bottom-color:#e4b21e;background:rgba(228,178,30,.06)}
+#zombies-menu .zm-corps{overflow:auto;padding:10px 12px 12px;flex:1}
+#zombies-menu .zm-section{font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#8fa3a8;margin:10px 0 6px;display:flex;align-items:center;gap:8px}
+#zombies-menu .zm-section:first-child{margin-top:0}
+#zombies-menu .zm-section::after{content:"";flex:1;height:1px;background:rgba(142,184,200,.16)}
+#zombies-menu .zm-rang{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed rgba(142,184,200,.08)}
+#zombies-menu .zm-rang label{font-size:13px;color:#c9cfcc}
+#zombies-menu .zm-rang small{display:block;font-size:11px;color:#7f9297}
+#zombies-menu select{background:#232c31;color:#dfe6e3;border:1px solid rgba(142,184,200,.3);padding:3px 4px;font:12.5px "Barlow Condensed","Arial Narrow",sans-serif;max-width:170px}
+#zombies-menu .zm-inter{position:relative;width:38px;height:20px;flex:none;border:1px solid rgba(142,184,200,.35);background:#232c31;cursor:pointer;padding:0}
+#zombies-menu .zm-inter::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;background:#6b7b80;transition:left .12s,background .12s}
+#zombies-menu .zm-inter.on{border-color:#7fd08a;background:rgba(127,208,138,.15)}
+#zombies-menu .zm-inter.on::after{left:20px;background:#7fd08a}
+#zombies-menu .zm-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 8px;background:rgba(48,58,66,.7);color:#e6ece9;border:1px solid rgba(142,184,200,.3);
+  cursor:pointer;font:600 13px "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap}
+#zombies-menu .zm-btn:hover{border-color:#e4b21e;color:#fff}
+#zombies-menu .zm-btn.prim{background:rgba(228,178,30,.16);border-color:#e4b21e;color:#ffe39a}
+#zombies-menu .zm-btn.danger{border-color:rgba(255,110,90,.5);color:#ffb3a3}
+#zombies-menu .zm-btn.danger:hover{background:rgba(255,110,90,.12)}
+#zombies-menu .zm-btn:disabled{opacity:.4;cursor:default;border-color:rgba(142,184,200,.2)}
+#zombies-menu .zm-duo{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0}
+#zombies-menu .zm-cartes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#zombies-menu .zm-carte{display:flex;flex-direction:column;gap:3px;padding:7px 8px;background:rgba(48,58,66,.5);border:1px solid rgba(142,184,200,.18);cursor:pointer;text-align:left;color:#c9cfcc;font:inherit}
+#zombies-menu .zm-carte:hover:not(:disabled){border-color:#e4b21e;background:rgba(228,178,30,.07)}
+#zombies-menu .zm-carte:disabled{opacity:.45;cursor:default}
+#zombies-menu .zm-carte .h{display:flex;align-items:center;gap:6px;font-weight:700;font-size:14px;color:#eef2ee}
+#zombies-menu .zm-carte svg{width:20px;height:20px;flex:none;fill:none;stroke:#e4b21e;stroke-width:1.5;stroke-linecap:square}
+#zombies-menu .zm-carte .d{font-size:11.5px;color:#8fa3a8;line-height:1.25}
+#zombies-menu .zm-carte .c{display:flex;justify-content:space-between;font-size:12px;color:#ffe39a}
+#zombies-menu .zm-carte .c i{font-style:normal;color:#8fa3a8}
+#zombies-menu .zm-pied{padding:6px 12px 8px;border-top:1px solid rgba(142,184,200,.12);font-size:11px;color:#6f8287;display:flex;justify-content:space-between}
+`;
+  p.appendChild(style);
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const ICO = {
+    vague: "M3 17c2-3 4-3 6 0s4 3 6 0 4-3 6 0M3 11c2-3 4-3 6 0s4 3 6 0 4-3 6 0",
+    leurre: "M5 9v6h3l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11",
+    mine: "M5 16h14l-2-5H7zM12 11V7M9 5l3 2 3-2M4 19h16",
+    barbeles: "M3 12h18M6 9l3 6M9 9l-3 6M15 9l3 6M18 9l-3 6",
+    spray: "M8 9h6v12H8zM10 9V6h2v3M12 6h3M17 4l2-1M17 7h3M17 10l2 1",
+    largage: "M5 9a7 7 0 0 1 14 0zM5 9l7 7 7-7M12 9v7M9 16h6v5H9z",
+    infirmier: "M9 4h6v5h5v6h-5v5H9v-5H4V9h5z",
+    emeute: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z",
+    brancardier: "M3 15h18M5 15v4M19 15v4M7 11h10v4H7zM9 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+    lanceflammes: "M12 3c1 3.5 5 5.8 5 10.5A5 5 0 0 1 7 13.5c0-2.1 1-3.6 2.2-4.8.2 1.8 1 2.8 2 3.3C11.2 9 11 6 12 3",
+    tireur: "M12 3v4M12 17v4M3 12h4M17 12h4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11v2M11 12h2",
   };
-  const titre = document.createElement("b"); titre.textContent = "Zombies (F7)";
-  const info = document.createElement("div"); info.style.cssText = "margin-top:6px;font-size:12px;opacity:.9;min-height:3.4em;line-height:1.4";
-  const stats = document.createElement("div"); stats.style.cssText = "margin-top:4px;font-size:12px;opacity:.85;border-top:1px solid #3a5a30;padding-top:4px";
-  const tailles = { 0: "Automatique : +50 par vague", 5: "5 infectés", 15: "15 infectés", 30: "30 infectés", 60: "60 infectés" };
-  const intervalles = { 45: "Toutes les 45 s", 90: "Toutes les 90 s", 180: "Toutes les 3 min" };
-  p.append(
-    titre,
-    liste("Difficulté :", Object.fromEntries(Object.entries(DIFFS).map(([k, v]) => [k, v.nom])), "diff"),
-    liste("Direction des vagues :", DIRS, "dir"),
-    liste("Taille de la vague :", tailles, "taille", () => { S.taille = +S.taille; }),
-    liste("Vagues automatiques :", { non: "Désactivées", intervalle: "Régulières (jour et nuit)", nuit: "La nuit seulement" }, "auto", () => {
-      const g = g0(); if (g) S.derniere = g.time;
-      if (S.auto === "non") { S.arretVagues = true; file.length = 0; vagueEnCours = null; S.evenementAt = 0; S._evenementLot = null; S.msg = "Vagues automatiques arrêtées ; la file et les renforts différés sont annulés."; }
-      else { S.arretVagues = false; S.msg = "Vagues automatiques activées."; }
-    }),
-    liste("Délai entre vagues :", intervalles, "intervalle", () => { S.intervalle = +S.intervalle; }),
-    liste("Sons des infectés :", { oui: "Activés", non: "Coupés" }, "sons", () => {
-      if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; }
-    }),
-    liste("Vagues thématiques :", { oui: "Activées (meute, nuée, blindée, silencieuse)", non: "Coupées" }, "themes"),
-    liste("Infectés vers l'hôpital :", { oui: "Automatique (ils vont se faire soigner)", non: "Non (seulement spray et décontamination)" }, "hopital"),
-    liste("Volume des sons :", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; }),
-    liste("Réaction aux bruits :", { oui: "Activée (tirs et explosions attirent les infectés)", non: "Coupée" }, "bruit", () => { S.bruits = []; }),
-    liste("Plafond d'infectés :", { oui: "Adaptatif (selon les images/s)", non: "Fixe (80)" }, "adaptatif", () => { if (S.adaptatif !== "oui") MAX_VIVANTS = 80; }),
-    liste("Butin de ravitaillement :", { oui: "Activé (kills et fin de vague)", non: "Coupé" }, "butin"),
-    liste("Modèle 3D de zombie :", { oui: "Activé (nouvelles vagues)", non: "Coupé (soldat teinté)" }, "modele"),
-    liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
-    liste("Les morts se relèvent :", { oui: "Oui (30 % des corps non brûlés, après 20 à 45 s)", non: "Non" }, "reveil"),
-    liste("Largages de ravitaillement :", { oui: "Oui (toutes les 3 à 5 min)", non: "Non" }, "largage", () => { const g = g0(); if (g) S.largageAt = g.time + 60; }),
-    liste("Projecteurs des tours de guet :", { nuit: "La nuit (et pendant une nuit sanglante)", toujours: "Toujours allumés" }, "projecteurs"),
-    btn("Recruter un infirmier NBC (25 ravit. · Centre de recrutement)", () => recruter("infirmier")),
-    btn("Recruter un anti-émeute (30 ravit. · Centre de recrutement)", () => recruter("emeute")),
-    btn("Recruter un brancardier (20 ravit. · Centre de recrutement)", () => recruter("brancardier")),
-    btn("Recruter un lance-flammes (35 ravit. · Centre de recrutement)", () => recruter("lanceflammes")),
-    btn("Recruter un tireur d'élite (40 ravit. · Centre de recrutement)", () => recruter("tireur")),
-    btn("Appeler un largage de ravitaillement maintenant", () => { const g = g0(); if (g) S.msg = lancerLargage(g, true) ? "Hélicoptère en route : suivez la fumée verte." : (S.msg || "Largage impossible pour l'instant."); }),
-    btn("Lancer une vague maintenant", () => vague(true)),
-    btn("Arrêter les vagues", arreterVagues),
-    btn("Poser un leurre sonore (4 ravitaillements)", placerLeurre),
-    btn("Poser une mine improvisée (8 ravitaillements)", poserPiege),
-    btn("Poser des barbelés (6 ravitaillements)", poserBarbeles),
-    btn("Spray anti-infection (5 ravitaillements)", sprayAntiInfection),
-    btn("Arrêter et supprimer les infectés", supprimer),
-    btn("Remettre les compteurs à zéro", raz),
-    info, stats
-  );
+  const svg = (k) => '<svg viewBox="0 0 24 24"><path d="' + (ICO[k] || "") + '"/></svg>';
+  // en-tête
+  const tete = el("div", "zm-tete");
+  const logo = el("div", "zm-logo", "☣");
+  const tt = el("div"); tt.append(el("div", "zm-titre", "ZOMBIES"), el("div", "zm-sous", "Mod d'invasion · touche F7"));
+  const fermer = el("button", "zm-fermer", "✕"); fermer.title = "Fermer (F7)";
+  fermer.onclick = (ev) => { ev.stopPropagation(); p.style.display = "none"; };
+  tete.append(logo, tt, fermer);
+  // état de la partie
+  const etat = el("div", "zm-etat");
+  const caseEtat = (lib) => { const c = el("div", "zm-case"); const b = el("b", null, "0"); c.append(b, el("span", null, lib)); etat.append(c); return { c, b }; };
+  const cVague = caseEtat("Vague"), cVivants = caseEtat("En vie"), cTues = caseEtat("Tués"), cRavit = caseEtat("Ravit.");
+  const ligne = el("div", "zm-ligne"); const ligneG = el("span"), ligneD = el("span"); ligne.append(ligneG, ligneD);
+  const info = el("div", "zm-msg");
+  // onglets
+  const onglets = el("div", "zm-onglets"), corps = el("div", "zm-corps");
+  const pages = {}; let ongletActif = "vagues";
+  const montrer = (k) => { ongletActif = k; for (const [n, pg] of Object.entries(pages)) { pg.page.style.display = n === k ? "block" : "none"; pg.bouton.classList.toggle("actif", n === k); } };
+  const page = (k, lib) => { const pg = el("div"); const b = el("button", "zm-onglet", lib); b.onclick = (ev) => { ev.stopPropagation(); montrer(k); maj(); }; onglets.append(b); corps.append(pg); pages[k] = { page: pg, bouton: b }; return pg; };
+  const section = (pg, lib) => pg.append(el("div", "zm-section", lib));
+  const sync = [];   // fonctions qui recopient l'état dans les contrôles
+  const liste = (pg, label, opts, cle, fn, aide) => {
+    const r = el("div", "zm-rang"); const l = el("label", null, label); if (aide) l.append(el("small", null, aide));
+    const s = el("select");
+    for (const [k, v] of Object.entries(opts)) { const o = el("option", null, v); o.value = k; s.append(o); }
+    s.onchange = () => { S[cle] = s.value; fn && fn(); sauver(); maj(); };
+    s.onpointerdown = (ev) => ev.stopPropagation();
+    sync.push(() => { if (document.activeElement !== s) s.value = String(S[cle]); });
+    r.append(l, s); pg.append(r); return r;
+  };
+  const inter = (pg, label, cle, fn, aide, vals = ["oui", "non"]) => {
+    const r = el("div", "zm-rang"); const l = el("label", null, label); if (aide) l.append(el("small", null, aide));
+    const b = el("button", "zm-inter"); b.setAttribute("aria-label", label);
+    b.onclick = (ev) => { ev.stopPropagation(); S[cle] = S[cle] === vals[0] ? vals[1] : vals[0]; fn && fn(); sauver(); maj(); };
+    sync.push(() => b.classList.toggle("on", S[cle] === vals[0]));
+    r.append(l, b); pg.append(r); return r;
+  };
+  const bouton = (txt, fn, cls = "") => { const b = el("button", "zm-btn " + cls, txt); b.onclick = (ev) => { ev.stopPropagation(); fn(b); maj(); }; return b; };
+  const duo = (pg, ...bs) => { const d = el("div", "zm-duo"); d.append(...bs); pg.append(d); return d; };
+  const carte = (grille, ic, nom, desc, fn) => {
+    const c = el("button", "zm-carte"); c.innerHTML = '<div class="h">' + svg(ic) + '<span></span></div><div class="d"></div><div class="c"><span></span><i></i></div>';
+    c.querySelector(".h span").textContent = nom; c.querySelector(".d").textContent = desc;
+    c.onclick = (ev) => { ev.stopPropagation(); fn(); maj(); };
+    grille.append(c);
+    return { c, cout: c.querySelector(".c span"), note: c.querySelector(".c i") };
+  };
+  const tailles = { 0: "Auto (+50 par vague)", 5: "5 infectés", 15: "15 infectés", 30: "30 infectés", 60: "60 infectés" };
+  const intervalles = { 45: "45 s", 90: "90 s", 180: "3 min" };
+
+  // — Vagues
+  const pV = page("vagues", "Vagues");
+  section(pV, "Commandes");
+  duo(pV, bouton("▶ Lancer une vague", () => vague(true), "prim"), bouton("■ Arrêter", arreterVagues));
+  section(pV, "Hordes");
+  liste(pV, "Difficulté", Object.fromEntries(Object.entries(DIFFS).map(([k, v]) => [k, v.nom])), "diff");
+  liste(pV, "Direction", DIRS, "dir");
+  liste(pV, "Taille de la vague", tailles, "taille", () => { S.taille = +S.taille; });
+  liste(pV, "Vagues automatiques", { non: "Désactivées", intervalle: "Jour et nuit", nuit: "La nuit seulement" }, "auto", () => {
+    const g = g0(); if (g) S.derniere = g.time;
+    if (S.auto === "non") { S.arretVagues = true; file.length = 0; vagueEnCours = null; S.evenementAt = 0; S._evenementLot = null; S.msg = "Vagues automatiques arrêtées ; la file et les renforts différés sont annulés."; }
+    else { S.arretVagues = false; S.msg = "Vagues automatiques activées."; }
+  });
+  liste(pV, "Délai entre vagues", intervalles, "intervalle", () => { S.intervalle = +S.intervalle; });
+  inter(pV, "Vagues thématiques", "themes", null, "meute, nuée, blindée, silencieuse");
+  inter(pV, "Les morts se relèvent", "reveil", null, "30 % des corps non brûlés, après 20 à 45 s");
+  inter(pV, "Butin de ravitaillement", "butin", null, "kills et fin de vague");
+  section(pV, "Zone dangereuse");
+  duo(pV, bouton("Effacer les infectés", supprimer, "danger"), bouton("Compteurs à zéro", raz, "danger"));
+
+  // — Défense
+  const pD = page("defense", "Défense");
+  section(pD, "Actions sur le terrain");
+  const gD = el("div", "zm-cartes"); pD.append(gD);
+  const actions = [
+    carte(gD, "leurre", "Leurre sonore", "Attire les infectés proches 16 s.", placerLeurre),
+    carte(gD, "mine", "Mine improvisée", "Explose au passage d'un infecté.", poserPiege),
+    carte(gD, "barbeles", "Barbelés", "Ralentissent et blessent 2 min.", poserBarbeles),
+    carte(gD, "spray", "Spray anti-infection", "Soigne l'allié infecté le plus proche.", sprayAntiInfection),
+  ];
+  [4, 8, 6, 5].forEach((c, i) => { actions[i].cout.textContent = c + " ravit."; actions[i]._cout = c; });
+  section(pD, "Ravitaillement");
+  const gL = el("div", "zm-cartes"); pD.append(gL);
+  const cLarg = carte(gL, "largage", "Appeler un largage", "Hélicoptère MED-EVAC : caisse sous parachute, fumée verte.", () => { const g = g0(); if (g) S.msg = lancerLargage(g, true) ? "Hélicoptère en route : suivez la fumée verte." : (S.msg || "Largage impossible pour l'instant."); });
+  cLarg.cout.textContent = "gratuit";
+  inter(pD, "Largages automatiques", "largage", () => { const g = g0(); if (g) S.largageAt = g.time + 60; }, "toutes les 3 à 5 min");
+  section(pD, "Bâtiments");
+  inter(pD, "Projecteurs des miradors", "projecteurs", null, "allumés en permanence (sinon : la nuit)", ["toujours", "nuit"]);
+  inter(pD, "Infectés vers l'hôpital", "hopital", null, "ils vont seuls se faire soigner");
+
+  // — Recrues
+  const pR = page("recrues", "Recrues");
+  section(pR, "Caserne biohazard · 4 max par type");
+  const gR = el("div", "zm-cartes"); pR.append(gR);
+  const DESC = { infirmier: "Immunisé. Soigne l'infection à 5 m.", emeute: "Bouclier : −40 % de dégâts.", brancardier: "Immunisé. +2 PV/s aux alliés à 4 m.",
+                 lanceflammes: "Brûle les corps. Lent et fragile.", tireur: "Portée 54 m. ×2 sur les boss." };
+  const cartesRec = {};
+  for (const [type, R] of Object.entries(RECRUES)) { const c = carte(gR, type, R.nom, DESC[type] || "", () => recruter(type)); c.cout.textContent = R.cout + " ravit."; cartesRec[type] = c; }
+
+  // — Réglages
+  const pG = page("reglages", "Réglages");
+  section(pG, "Son");
+  inter(pG, "Sons des infectés", "sons", () => { if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } });
+  liste(pG, "Volume", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; });
+  inter(pG, "Réaction aux bruits", "bruit", () => { S.bruits = []; }, "tirs et explosions attirent les infectés");
+  section(pG, "Apparence");
+  inter(pG, "Modèle 3D de zombie", "modele", null, "nouvelles vagues (sinon soldat teinté)");
+  inter(pG, "Démarche de zombie", "anim");
+  section(pG, "Performances");
+  inter(pG, "Plafond adaptatif", "adaptatif", () => { if (S.adaptatif !== "oui") MAX_VIVANTS = 80; }, "selon les images/s (sinon 80 fixe)");
+
+  const pied = el("div", "zm-pied"); const piedG = el("span"), piedD = el("span"); pied.append(piedG, piedD);
+  p.append(tete, etat, ligne, info, onglets, corps, pied);
+  for (const ev of ["pointerdown", "wheel"]) p.addEventListener(ev, (e) => e.stopPropagation());
+  montrer("vagues");
+  const stats = piedG;   // compatibilité
   const maj = () => {
     const g = g0(); const n = g ? g.enemies.filter(e => e._zombie && e.alive).length : 0;
-    info.textContent = S.msg;
+    const ravit = g?.fob?.supply || 0;
+    cVague.b.textContent = S.vague; cVivants.b.textContent = n; cTues.b.textContent = S.tues; cRavit.b.textContent = Math.floor(ravit);
+    cVivants.c.classList.toggle("alerte", n > 0);
+    info.textContent = S.msg || "Prêt. Construisez vos défenses avant la prochaine horde.";
+    let suite = "";
+    if (S.auto !== "non" && !S.arretVagues && g) suite = S.auto === "nuit" && !nuit() ? "Prochaine vague à la nuit" : "Prochaine vague dans " + Math.max(0, Math.round(S.intervalle - (g.time - S.derniere))) + " s";
+    else suite = "Vagues automatiques coupées";
+    ligneG.textContent = suite;
+    ligneD.innerHTML = ""; ligneD.append(el("span", "zm-pastille", nuit() ? "☾ Nuit" : "☀ Jour"));
+    if (vagueEnCours?._sanglante) { const s = el("span", "zm-pastille", "Nuit sanglante"); s.style.color = "#ff7a5a"; s.style.marginLeft = "6px"; ligneD.append(s); }
+    for (const a of actions) a.c.disabled = ravit < a._cout;
+    const caserne = !!(g?.fob?.structures || []).some(st => st.kind === KR && st.built && st.alive && !st.wrecked);
+    for (const [type, c] of Object.entries(cartesRec)) {
+      const nb = g ? g.units.filter(u => u.alive && typeRecrue(u) === type).length : 0;
+      c.note.textContent = nb + "/" + MAX_RECRUES;
+      c.c.disabled = !caserne || nb >= MAX_RECRUES || ravit < RECRUES[type].cout;
+      c.c.title = !caserne ? "Construisez d'abord la Caserne biohazard (Défense › Zombie)" : "";
+    }
+    cLarg.note.textContent = LARG ? "en cours" : "";
+    cLarg.c.disabled = !!LARG;
     const nRec = g ? g.units.filter(u => u.alive && typeRecrue(u)).length : 0;
-    stats.textContent = "Recrues : " + nRec + " · Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + " · ravitaillement : " + (g?.fob?.supply || 0) + " · record : " + S.record + " · total tués : " + S.tuesTotal + " · plafond : " + MAX_VIVANTS + " (" + S.fps + " i/s)" + (nuit() ? " · NUIT" : "");
+    piedG.textContent = "Survécues " + S.survecues + " · record " + S.record + " · total tués " + S.tuesTotal + " · recrues " + nRec;
+    piedD.textContent = "plafond " + MAX_VIVANTS + " · " + S.fps + " i/s";
+    for (const f of sync) f();
   };
+  void stats;
   document.body.appendChild(p);
 
   // Compteur de vague toujours visible (en haut au centre)
@@ -1820,7 +1981,7 @@ export default function setup(api) {
     badge.textContent = txt;
   };
   const touche = (ev) => {
-    if (ev.key === "F7") { ev.preventDefault(); p.style.display = p.style.display === "none" ? "block" : "none"; maj(); }
+    if (ev.key === "F7") { ev.preventDefault(); p.style.display = p.style.display === "none" ? "flex" : "none"; maj(); }
   };
   window.addEventListener("keydown", touche, true);
   const boucle = setInterval(tick, 1000);
@@ -1871,6 +2032,8 @@ export default function setup(api) {
     });
   };
 
+  // outil de test : window.__zombiesLargage() appelle un largage tout de suite
+  window.__zombiesLargage = () => { const g = g0(); return g ? lancerLargage(g, true) : false; };
   // outil de test : window.__zombiesSpawn(x, z, "marcheur", 3) fait apparaître des infectés à un endroit précis
   window.__zombiesSpawn = (x, z, cle = "marcheur", n = 1) => {
     const g = g0(); if (!g) return 0; let k = 0;
@@ -1974,7 +2137,7 @@ export default function setup(api) {
   panneauRec.id = "zombies-recrutement";
   panneauRec.style.cssText = "position:fixed;right:16px;top:38%;z-index:99998;display:none;width:250px;padding:10px;background:rgba(18,20,16,.92);border:2px solid #e4b21e;border-radius:6px;font:13px/1.35 system-ui,sans-serif;color:#eee;box-shadow:0 4px 18px rgba(0,0,0,.5)";
   const titreRec = document.createElement("div");
-  titreRec.textContent = "☣ CENTRE DE RECRUTEMENT"; titreRec.style.cssText = "font-weight:700;color:#e4b21e;margin-bottom:6px;letter-spacing:.5px";
+  titreRec.textContent = "☣ CASERNE BIOHAZARD"; titreRec.style.cssText = "font-weight:700;color:#e4b21e;margin-bottom:6px;letter-spacing:.5px";
   const infoRec = document.createElement("div"); infoRec.style.cssText = "font-size:12px;color:#bbb;margin:6px 0 2px";
   panneauRec.append(titreRec);
   const boutonsRec = {};
@@ -2007,6 +2170,30 @@ export default function setup(api) {
     if (ok) majPanneauRec();
   };
 
+
+  // --- menu de construction : une icône et une étiquette par bâtiment du mod ---
+  // Le jeu n'a pas d'icône pour les bâtiments des mods (petite maison) et coupe le nom au premier mot :
+  // on remplace l'icône et l'étiquette des tuiles « mickael.zombies:* » quand le menu s'affiche.
+  const TUILES = {
+    decontamination: ["Décontam.", "M4 21h16M5 21V5h7M12 5v2M9 7h6l1 2H8zM10 12v2M12.5 12v3M15 12v2M10 17v2M15 17v2M12.5 18v2"],
+    hopital: ["Hôpital", "M2.5 20L12 5l9.5 15zM12 10.5v6M9 13.5h6M2.5 20h19"],
+    grillage: ["Clôture", "M4 21V8M12 21V8M20 21V8M4 10l8 8M12 10l-8 8M12 10l8 8M20 10l-8 8M3 5.5l1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5"],
+    grillage_elec: ["Clôture élec.", "M4 21V5M20 21V5M4 9h4M4 13h3M4 17h4M16 9h4M17 13h3M16 17h4M13 4l-3.5 7.5h4L10 20"],
+    portail: ["Portail", "M3 21V4M21 21V4M3 6l7 2.5v10L3 21M21 6l-7 2.5v10L21 21M6 12l2 1M18 12l-2 1"],
+    recrutement: ["Caserne", "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 20c0-3.3 2.5-6 5.5-6s5.5 2.7 5.5 6M18.5 6v7M15 9.5h7"],
+    tour: ["Mirador", "M8 21l1.5-10h5L16 21M7 11h10M8.5 7.5h7V11h-7zM8.5 7.5L12 4l3.5 3.5M9.3 16h5.4M17 8.5l4.5-3M17 9.5l4.5 1.5"],
+    generateur: ["Générateur", "M2.5 9h15v11h-15zM5 9V7.5M14 9V5h2.5M11 11l-2.5 4h3.5L9.5 19M17.5 12.5h3v5h-3M2.5 20h18"],
+    incinerateur: ["Incinérat.", "M3 21V11h11v10zM10 11V3h3.5v8M6 18.5c0-2 2-2.6 2-4.6 1.2 1 2.5 2.1 2.5 4.6a2.25 2.25 0 0 1-4.5 0zM16 21h5M18.5 21V16"],
+  };
+  const habillerTuiles = () => {
+    for (const b of document.querySelectorAll('button.hud-tile[data-k^="mickael.zombies:"]')) {
+      const T = TUILES[b.dataset.k.slice(16)]; if (!T) continue;
+      const ic = b.querySelector(".hud-tile__ic"), wd = b.querySelector(".hud-tile__wd");
+      // le jeu peut redessiner la tuile : on vérifie à chaque passage
+      if (ic && !ic.querySelector("svg[data-z]")) ic.innerHTML = '<svg data-z="1" class="ui-icon ui-icon--26" viewBox="0 0 24 24" aria-hidden="true"><path d="' + T[1] + '"></path></svg>';
+      if (wd && wd.textContent !== T[0]) { wd.textContent = T[0]; if (T[0].length > 10) { wd.style.fontSize = "10.5px"; wd.style.letterSpacing = "-0.2px"; } }
+    }
+  };
   let arretFps = false, fpsN = 0, fpsT = performance.now();
   const boucleFps = () => {
     if (arretFps) return;
@@ -2021,6 +2208,7 @@ export default function setup(api) {
       MODELE.poseSoldat(u, tir);
     }
     if (gj && fpsN % 10 === 0) try { gererPanneauRec(gj); } catch (err) { console.warn("[zombies] panneau", err); }
+    if (fpsN % 20 === 0) try { habillerTuiles(); } catch (err) { console.warn("[zombies] tuiles", err); }
     if (gj && assiegees.size) for (const st of assiegees) {
       if (st.wrecked || !st.alive || st.removed || gj.time - (st._zHit ?? -99) > 4) { assiegees.delete(st); st._zHpMin = undefined; continue; }
       if (st.hp > st._zHpMin) st.hp = st._zHpMin;
@@ -2041,5 +2229,5 @@ export default function setup(api) {
   };
   requestAnimationFrame(boucleFps);
 
-  return () => { try { nettoyerLargage(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
+  return () => { try { nettoyerLargage(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; delete window.__zombiesLargage; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
 }
