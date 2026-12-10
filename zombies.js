@@ -1,4 +1,4 @@
-// Mod Zombies v0.12.0 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
+// Mod Zombies v0.13.0 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -31,17 +31,18 @@ export default function setup(api) {
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
-              butin: "oui", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
+              butin: "oui", volume: "100", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "record", "tuesTotal"];
+  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "record", "tuesTotal"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
     for (const k of ["sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
+    if (["40", "70", "100", "140"].includes(String(r.volume))) S.volume = String(r.volume);
     if ([45, 90, 180].includes(+r.intervalle)) S.intervalle = +r.intervalle;
     if ([0, 5, 15, 30, 60].includes(+r.taille)) S.taille = +r.taille;
     if (Number.isFinite(+r.record) && +r.record > 0) S.record = Math.floor(+r.record);
@@ -222,7 +223,7 @@ export default function setup(api) {
     if (ctx) return ctx;
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-      ctx = new AC(); maitre = ctx.createGain(); maitre.gain.value = 0.55; maitre.connect(ctx.destination);
+      ctx = new AC(); maitre = ctx.createGain(); maitre.gain.value = 0.55 * (+S.volume || 100) / 100; maitre.connect(ctx.destination);
     } catch (_) { ctx = null; }
     return ctx;
   };
@@ -706,7 +707,11 @@ export default function setup(api) {
     for (let i = 0; i < nb; i++) {
       if (Math.random() > 0.55) continue;
       const e = v[Math.floor(Math.random() * v.length)];
-      emettre(g, e, e._zombie);
+      // les gros infectés ne rugissent pas en continu : délai entre deux cris
+      if (g.time < (e._zVoixAt || 0)) continue;
+      const pause = { cracheur: 7, colosse: 6, boss: 5, hurleur: 8 }[e._zombie];
+      if (pause) e._zVoixAt = g.time + pause * (0.8 + Math.random() * 0.6);
+      emettre(g, e, e._zombie === "coureur" && Math.random() < 0.3 ? "marcheur" : e._zombie);
     }
   };
 
@@ -1053,6 +1058,7 @@ export default function setup(api) {
       if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; }
     }),
     liste("Vagues thématiques :", { oui: "Activées (meute, nuée, blindée, silencieuse)", non: "Coupées" }, "themes"),
+    liste("Volume des sons :", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; }),
     liste("Réaction aux bruits :", { oui: "Activée (tirs et explosions attirent les infectés)", non: "Coupée" }, "bruit", () => { S.bruits = []; }),
     liste("Plafond d'infectés :", { oui: "Adaptatif (selon les images/s)", non: "Fixe (80)" }, "adaptatif", () => { if (S.adaptatif !== "oui") MAX_VIVANTS = 80; }),
     liste("Butin de ravitaillement :", { oui: "Activé (kills et fin de vague)", non: "Coupé" }, "butin"),
