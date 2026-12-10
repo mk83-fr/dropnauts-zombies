@@ -1,4 +1,4 @@
-// Mod Zombies v0.13.1 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
+// Mod Zombies v0.14.0 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -113,14 +113,29 @@ export default function setup(api) {
     } catch (err) { console.warn("[zombies] teinte", err); }
   };
 
+  // Le cerveau « swarm » du jeu renvoie l'infecté vers son propre objectif (mis en cache) une fois par seconde,
+  // ce qui annulait les ordres du mod : l'infecté restait près de son ancienne cible détruite.
+  // Un mode d'IA inconnu du jeu le désactive ; le jeu continue seulement à suivre les chemins demandés par le mod.
+  const prendreLeControle = (e) => {
+    if (!e.ai) return;
+    if (e.ai.mode !== "zombie") { e.ai.mode = "zombie"; e.ai.fixed = true; }
+    e.ai.raid = false; e.ai.obj = null; e._ag = null;
+  };
+  // Une structure frappée par des infectés ne se répare pas (réparation auto du jeu ou réparation payée) :
+  // ses PV ne remontent pas tant qu'elle a été touchée dans les 4 dernières secondes.
+  const assiegees = new Set();
+
   const creer = (g, x, z, cle, lot) => {
     const t = TYPES[cle], d = D();
-    const e = g.spawnEnemy(x, z, { mode: t.mode || "swarm" }, t.role);
+    // roster « bloomborn » : voix de créature du jeu (gémissements, râles) au lieu de paroles de bandits ;
+    // keepName : le jeu ne génère pas de nom de personne
+    const e = g.spawnEnemy(x, z, { mode: t.mode || "swarm", roster: "bloomborn", keepName: true }, t.role);
     if (!e) return null;
     e.calm = false; e.neutral = false;
     if (e.ai) e.ai.calm = false;
     e._zombie = cle;
-    e.name = t.nom + " " + Math.floor(Math.random() * 900 + 100);
+    e.name = "Infecté " + t.nom.toLowerCase(); e.ident = null; e._keepName = true;
+    prendreLeControle(e);
     const pv = Math.round(t.hp * d.pv * (1 + Math.min(1.5, 0.06 * Math.max(0, S.vague - 1))));
     e.maxHp = pv; e.hp = pv; e.speed = t.v * d.vit; e._zVitBase = e.speed; e.fearless = true;
     if (typeof e.damage === "function" && (cle === "hurleur" || cle === "colosse")) {
@@ -464,7 +479,7 @@ export default function setup(api) {
         // attaquant null : dégâts de mêlée exacts, sans le calcul d'armure lié à l'arme masquée du soldat de base
         const st = cible.structure, hp0 = st.hp;
         g.fob.damageStructure(st, t.degats * (t.batiment || 1), null);
-        st._zHit = g.time;
+        st._zHit = g.time; st._zHpMin = Math.min(st._zHpMin ?? st.hp, st.hp); assiegees.add(st);
         touche = true;
         if (!st.wrecked && st.hp >= hp0) {
           // la structure ne perd rien (indestructible ?) : on l'ignore après 3 coups inutiles
@@ -572,6 +587,7 @@ export default function setup(api) {
   };
   const capaciteSpeciale = (g, e) => {
     if (!e.alive) return;
+    prendreLeControle(e);
     if (e._zApresRuine && g.time >= e._zApresRuine) { e._zApresRuine = 0; if (debloquer(g, e)) e._zDebloque = (e._zDebloque || 0) + 1; }
     // cible détruite ou disparue : on en cherche tout de suite une autre
     if (e._zCible && cibleInvalide(e._zCible)) { e._zCible = null; e._zNextTag = 0; e._zLast = null; }
@@ -600,7 +616,8 @@ export default function setup(api) {
           const dx = c.pos.x - e.pos.x, dz = c.pos.z - e.pos.z, dd = Math.hypot(dx, dz) || 1, pas = Math.min(14, Math.max(0, dd - 4));
           try {
             const f = g.nav.nearestFree(e.pos.x + dx / dd * pas, e.pos.z + dz / dd * pas, 6);
-            if (f) { e.pos.x = f.x; e.pos.z = f.z; e.path = null; e._pq = null; e._stk = null; e._zDetour = null; e._zSaut = (e._zSaut || 0) + 1; }
+            const q = f && (Array.isArray(f) ? { x: g.nav.minX + f[0] + 0.5, z: g.nav.minZ + f[1] + 0.5 } : f);
+            if (q && Number.isFinite(q.x) && Number.isFinite(q.z)) { e.pos.x = q.x; e.pos.z = q.z; e.path = null; e._pq = null; e._stk = null; e._zDetour = null; e._zSaut = (e._zSaut || 0) + 1; }
           } catch (_) {}
         }
       }
@@ -995,7 +1012,7 @@ export default function setup(api) {
       if (S.bilan) S.bilan.types[e._zombie] = (S.bilan.types[e._zombie] || 0) + 1;
       if (e._zombieExplose && !e.alive) { S.tues++; S.tuesTotal++; S._sale = true; butin(g, e); continue; }
       S.tues++; S.tuesTotal++; S._sale = true; butin(g, e);
-      if (Math.random() < 0.5) emettre(g, e, "mort");
+      if (Math.random() < 0.3) emettre(g, e, "mort");
     }
     // une vague est survécue quand tous ses infectés sont morts
     if (vagueEnCours && vagueEnCours.size > 0 && !(vagueEnCours._attente > 0)) {
@@ -1171,6 +1188,11 @@ export default function setup(api) {
   const boucleFps = () => {
     if (arretFps) return;
     fpsN++;
+    const gj = g0();
+    if (gj && assiegees.size) for (const st of assiegees) {
+      if (st.wrecked || !st.alive || st.removed || gj.time - (st._zHit ?? -99) > 4) { assiegees.delete(st); st._zHpMin = undefined; continue; }
+      if (st.hp > st._zHpMin) st.hp = st._zHpMin;
+    }
     const t = performance.now();
     if (t - fpsT >= 3000) {
       const dt = t - fpsT, fps = fpsN * 1000 / dt;
