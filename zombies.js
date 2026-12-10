@@ -1,4 +1,4 @@
-// Mod Zombies v0.10.3 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
+// Mod Zombies v0.11.0 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -573,15 +573,39 @@ export default function setup(api) {
     if (e._zApresRuine && g.time >= e._zApresRuine) { e._zApresRuine = 0; if (debloquer(g, e)) e._zDebloque = (e._zDebloque || 0) + 1; }
     // cible détruite ou disparue : on en cherche tout de suite une autre
     if (e._zCible && cibleInvalide(e._zCible)) { e._zCible = null; e._zNextTag = 0; e._zLast = null; }
-    // anti-blocage : immobile depuis 6 s sans frapper, sans incantation ni détonation => on ignore la cible actuelle
+    // --- IA anti-blocage à paliers : un infecté qui ne progresse plus et ne frappe rien est débloqué par étapes ---
     const L = e._zLast;
-    if (!L || Math.hypot(e.pos.x - L.x, e.pos.z - L.z) > 1.2) e._zLast = { x: e.pos.x, z: e.pos.z, t: g.time };
-    else if (g.time - L.t >= 6 && g.time - (e._zTouche ?? -99) > 6 && !e._zDetonneAt && g.time >= (e._zHowlUntil || 0)) {
-      ignorer(g, e, e._zCible);
-      if (!e._zCible) e._zBruitIgn = g.time + 30; // il était parti vers un bruit sans arriver : on l'oublie
-      const replace = debloquer(g, e);
-      e._zCible = null; e._zNextTag = 0; e._zLast = { x: e.pos.x, z: e.pos.z, t: g.time };
-      e._zDebloque = (e._zDebloque || 0) + (replace ? 1 : 0);
+    if (!L || Math.hypot(e.pos.x - L.x, e.pos.z - L.z) > 1.2) { e._zLast = { x: e.pos.x, z: e.pos.z, t: g.time }; if (L) e._zBloc = 0; }
+    else if (g.time - L.t >= 5 && g.time - (e._zTouche ?? -99) > 5 && !e._zDetonneAt && g.time >= (e._zHowlUntil || 0)) {
+      e._zBloc = (e._zBloc || 0) + 1;
+      e._zLast = { x: e.pos.x, z: e.pos.z, t: g.time };
+      const niv = e._zBloc;
+      ignorer(g, e, e._zCible, 25 + 10 * niv);
+      e._zBruitIgn = g.time + 30;
+      e._zCible = null; e._zNextTag = 0; e._zPoint = null;
+      if (debloquer(g, e)) e._zDebloque = (e._zDebloque || 0) + 1;
+      if (niv >= 2) { // palier 2+ : contournement, on part sur un point libre à 8-16 m, dans une direction différente à chaque fois
+        for (let i = 0; i < 8; i++) {
+          const ang = Math.random() * Math.PI * 2, d = 8 + Math.random() * 8 + 3 * niv;
+          const x = e.pos.x + Math.cos(ang) * d, z = e.pos.z + Math.sin(ang) * d;
+          let libre = false; try { libre = g.nav.at(x, z) === 0; } catch (_) {}
+          if (libre) { e._zDetour = { x, z, until: g.time + 5 }; break; }
+        }
+      }
+      if (niv >= 3) { // palier 3+ : saut vers l'avant, jusqu'à 14 m en direction de la meilleure cible libre
+        const c = cibleProche(g, e, Infinity, true);
+        if (c) {
+          const dx = c.pos.x - e.pos.x, dz = c.pos.z - e.pos.z, dd = Math.hypot(dx, dz) || 1, pas = Math.min(14, Math.max(0, dd - 4));
+          try {
+            const f = g.nav.nearestFree(e.pos.x + dx / dd * pas, e.pos.z + dz / dd * pas, 6);
+            if (f) { e.pos.x = f.x; e.pos.z = f.z; e.path = null; e._pq = null; e._stk = null; e._zDetour = null; e._zSaut = (e._zSaut || 0) + 1; }
+          } catch (_) {}
+        }
+      }
+    }
+    if (e._zDetour) {
+      if (g.time >= e._zDetour.until || Math.hypot(e.pos.x - e._zDetour.x, e.pos.z - e._zDetour.z) < 2) e._zDetour = null;
+      else { poursuivre(g, e, { pos: e._zDetour }); attaquerAuContact(g, e); return; }
     }
     if (S.leurre && g.time < S.leurre.until && Math.hypot(e.pos.x - S.leurre.x, e.pos.z - S.leurre.z) < 55) {
       poursuivre(g, e, { pos: S.leurre });
@@ -607,7 +631,7 @@ export default function setup(api) {
     if (e._zombie === "cracheur") {
       const cible = cibleProche(g, e, 34);
       if (!cible) return;
-      e._zActionAt = g.time + 6.5;
+      e._zActionAt = g.time + 6.5; e._zTouche = g.time;
       const { unite } = cible;
       S.zonesAcide.push({ x: unite.pos.x, z: unite.pos.z, warningUntil: g.time + 1.2, nextDamage: g.time + 1.2, until: g.time + 4.2, source: e });
       try { g.fx?.glow?.spawn({ x: unite.pos.x, y: 0.18, z: unite.pos.z, vx: 0, vy: 0, vz: 0, life: 1.1, s0: 2.2, s1: 1.5, a: 0.75, c0: [0.25, 0.95, 0.35] }); } catch (_) {}
@@ -1104,7 +1128,7 @@ export default function setup(api) {
         procheStructure: proche ? { kind: proche.s.kind, edge: +proche.edge.toFixed(1), alive: proche.s.alive, built: proche.s.built, wrecked: !!proche.s.wrecked, ignoree: !!(e._zIgn && e._zIgn.has(proche.s)) } : null,
         immobileDepuis: e._zLast ? +(g.time - e._zLast.t).toFixed(1) : null,
         dernierCoup: e._zTouche !== undefined ? +(g.time - e._zTouche).toFixed(1) : null,
-        ignores: e._zIgn ? e._zIgn.size : 0, debloque: e._zDebloque || 0,
+        ignores: e._zIgn ? e._zIgn.size : 0, debloque: e._zDebloque || 0, palier: e._zBloc || 0, sauts: e._zSaut || 0, detour: !!e._zDetour,
         decalageCelluleLibre: libre !== null ? +libre.toFixed(2) : null, chemin: e.path ? e.path.length : null,
       };
     });
