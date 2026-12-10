@@ -1,4 +1,4 @@
-// Mod Zombies v0.22.0 : degrés d'infection selon la blessure, soins à l'hôpital de campagne
+// Mod Zombies v0.23.0 : grillage barbelé (mur), Conteneur de quarantaine retiré
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -29,7 +29,7 @@ const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (épa
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.22.0";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.23.0";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -44,7 +44,7 @@ export default function setup(api) {
   try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: BATIMENTS }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
   try { api.define({ "ui.buildsub.other": "Zombie" }); } catch (_) {}
   if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
-  const KQ = "mickael.zombies:quarantaine", KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital";
+  const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage";
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
@@ -409,7 +409,7 @@ export default function setup(api) {
   };
 
   const ciblesAmies = (g) => (g.units || []).filter(u => u.alive && u.side === "friendly" && !u.extracted && !u.mounted && !u.boarded && !u.interior && !u._zSoins);
-  const estMur = (s) => s.kind === "barrier" || /wall|barrier|hesco/i.test(String(s.kind || "")) || !!(s.def?.wall || s.def?.barrier);
+  const estMur = (s) => s.kind === "mickael.zombies:grillage" || s.kind === "barrier" || /wall|barrier|hesco/i.test(String(s.kind || "")) || !!(s.def?.wall || s.def?.barrier);
   // Dans le jeu, def.size est un tableau [largeur, profondeur] : on prend le plus grand côté.
   const rayonStructure = (s) => {
     const t = s.def?.size;
@@ -417,7 +417,7 @@ export default function setup(api) {
     return Math.max(0, c * 0.5);
   };
   const DECOR = new Set(["lampPost", "graveyard"]);
-  const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => s.alive && s.built && !s.wrecked && !s.removed && !(s.hp <= 0) && !s.def?.laid && !DECOR.has(s.kind) && (!s.def?.drag || (e?._zombie === "colosse" && estMur(s))));
+  const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => s.alive && s.built && !s.wrecked && !s.removed && !(s.hp <= 0) && !s.def?.laid && !DECOR.has(s.kind) && (!s.def?.drag || s.kind === "mickael.zombies:grillage" || (e?._zombie === "colosse" && estMur(s))));
   const positionStructure = (s) => s.pos || (Number.isFinite(s.x) && Number.isFinite(s.z) ? { x: s.x, z: s.z } : null);
   // Cibles à ignorer un temps (détruites, inaccessibles ou impossibles à endommager)
   const ignorer = (g, e, c, secondes = 25) => { if (c) (e._zIgn ||= new Map()).set(c, g.time + secondes); };
@@ -523,6 +523,7 @@ export default function setup(api) {
         const st = cible.structure, hp0 = st.hp;
         g.fob.damageStructure(st, t.degats * (t.batiment || 1), null);
         st._zHit = g.time; st._zHpMin = Math.min(st._zHpMin ?? st.hp, st.hp); assiegees.add(st);
+        if (st.kind === KG && e.alive) try { e.damage(3, null, g, { zone: "torso" }); } catch (_) {} // barbelés
         touche = true;
         if (!st.wrecked && st.hp >= hp0) {
           // la structure ne perd rien (indestructible ?) : on l'ignore après 3 coups inutiles
@@ -821,8 +822,8 @@ export default function setup(api) {
   // --- nouvelles unités : recrutées par le mod près d'un bâtiment Zombie (les soldats existants ne changent pas) ---
   const RECRUES = {
     infirmier:   { nom: "Infirmier NBC", role: "medic", arme: "smg", pv: 120, cout: 25, bat: [KH], batNom: "Hôpital de campagne" },
-    emeute:      { nom: "Anti-émeute", role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KQ, KD, KH], batNom: "un bâtiment Zombie (quarantaine, décontamination ou hôpital)" },
-    brancardier: { nom: "Brancardier", role: "engineer", arme: "smg", pv: 110, cout: 20, bat: [KD, KQ], batNom: "Station de décontamination ou Conteneur de quarantaine" },
+    emeute:      { nom: "Anti-émeute", role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KD, KH], batNom: "un bâtiment Zombie (décontamination ou hôpital)" },
+    brancardier: { nom: "Brancardier", role: "engineer", arme: "smg", pv: 110, cout: 20, bat: [KD], batNom: "Station de décontamination" },
   };
   const MAX_RECRUES = 4;
   const PRENOMS = ["Moreau", "Lefèvre", "Garnier", "Faure", "Rousseau", "Blanc", "Guerin", "Muller", "Henry", "Roussel", "Nicolas", "Perrin", "Morin", "Mathieu", "Clement", "Gauthier"];
@@ -879,7 +880,7 @@ export default function setup(api) {
 
   // --- effets des bâtiments « Zombie » (appelé toutes les secondes) ---
   const gererBatiments = (g) => {
-    const liste = (g.fob?.structures || []).filter(st => st.built && st.alive && !st.wrecked && (st.kind === KQ || st.kind === KD || st.kind === KH));
+    const liste = (g.fob?.structures || []).filter(st => st.built && st.alive && !st.wrecked && (st.kind === KD || st.kind === KH));
     if (!liste.length) { for (const e of vivants) if (e._zCtrl) { e._zCtrl = false; if (!e._zBarb && !e._zCharge) e.speed = e._zVitBase; } return; }
     const amis = ciblesAmies(g);
     const guerir = (u, msg) => {
@@ -891,11 +892,7 @@ export default function setup(api) {
       const r0 = rayonStructure(st);
       for (const u of amis) {
         const d = Math.hypot(u.pos.x - st.x, u.pos.z - st.z) - r0;
-        if (st.kind === KQ && d < 6 && u._zInf) {
-          u._zInf.prochain = g.time + 2; // pas de fièvre en quarantaine
-          u._zQuar = (u._zQuar || 0) + 1;
-          if (u._zQuar >= 8) { u._zQuar = 0; guerir(u, "Quarantaine : un allié est guéri de l'infection."); }
-        } else if (st.kind === KD && d < 5) {
+        if (st.kind === KD && d < 5) {
           if (u._zInf) guerir(u, "Décontamination : infection éliminée.");
           u._zImmun = g.time + 30;
         } else if (st.kind === KH && d < 12) {
@@ -1381,7 +1378,7 @@ export default function setup(api) {
       if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; }
     }),
     liste("Vagues thématiques :", { oui: "Activées (meute, nuée, blindée, silencieuse)", non: "Coupées" }, "themes"),
-    liste("Infectés vers l'hôpital :", { oui: "Automatique (ils vont se faire soigner)", non: "Non (seulement spray, quarantaine, décontamination)" }, "hopital"),
+    liste("Infectés vers l'hôpital :", { oui: "Automatique (ils vont se faire soigner)", non: "Non (seulement spray et décontamination)" }, "hopital"),
     liste("Volume des sons :", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; }),
     liste("Réaction aux bruits :", { oui: "Activée (tirs et explosions attirent les infectés)", non: "Coupée" }, "bruit", () => { S.bruits = []; }),
     liste("Plafond d'infectés :", { oui: "Adaptatif (selon les images/s)", non: "Fixe (80)" }, "adaptatif", () => { if (S.adaptatif !== "oui") MAX_VIVANTS = 80; }),
@@ -1390,7 +1387,7 @@ export default function setup(api) {
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
     btn("Recruter un infirmier NBC (25 ravit. · Hôpital de campagne)", () => recruter("infirmier")),
     btn("Recruter un anti-émeute (30 ravit. · tout bâtiment Zombie)", () => recruter("emeute")),
-    btn("Recruter un brancardier (20 ravit. · Décontamination/Quarantaine)", () => recruter("brancardier")),
+    btn("Recruter un brancardier (20 ravit. · Station de décontamination)", () => recruter("brancardier")),
     btn("Lancer une vague maintenant", () => vague(true)),
     btn("Arrêter les vagues", arreterVagues),
     btn("Poser un leurre sonore (4 ravitaillements)", placerLeurre),
