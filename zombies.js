@@ -1,4 +1,4 @@
-// Mod Zombies v0.23.0 : grillage barbelé (mur), Conteneur de quarantaine retiré
+// Mod Zombies v0.24.0 : portail grillagé automatique
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -29,7 +29,7 @@ const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (épa
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.23.0";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.24.0";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -44,7 +44,7 @@ export default function setup(api) {
   try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: BATIMENTS }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
   try { api.define({ "ui.buildsub.other": "Zombie" }); } catch (_) {}
   if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
-  const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage";
+  const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage", KP = "mickael.zombies:portail";
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
@@ -1492,12 +1492,51 @@ export default function setup(api) {
   };
 
   // --- plafond d'infectés adaptatif selon les images par seconde ---
+  // --- portail grillagé : battants animés, ouverts pour les alliés, fermés aux infectés ---
+  let portT = performance.now();
+  const gererPortails = (g) => {
+    const now = performance.now(), dt = Math.min(0.1, (now - portT) / 1000); portT = now;
+    if (!MODELE?.creerVantaux) return;
+    for (const st of g.fob?.structures || []) {
+      if (st.kind !== KP) continue;
+      const ok = st.built && st.alive && !st.wrecked && st.g;
+      if (!ok) { if (st._zV) { st._zV.gauche.parent?.remove(st._zV.gauche); st._zV.droite.parent?.remove(st._zV.droite); st._zV = null; } continue; }
+      if (!st._zV || st._zV.gauche.parent !== st.g) {
+        const ref = g.units.find(u => u.body && u.mesh)?.mesh; if (!ref) continue;
+        const v = MODELE.creerVantaux(ref, 5.2); if (!v) continue;
+        st.g.add(v.gauche); st.g.add(v.droite); st._zV = v; st._zOuv = st._zOuv || 0;
+      }
+      const y = st.yaw || 0, c = Math.cos(y), s = Math.sin(y);
+      const local = (x, z) => { const dx = x - st.x, dz = z - st.z; return [dx * c - dz * s, dx * s + dz * c]; };
+      let allie = false;
+      for (const u of g.units) {
+        if (!u.alive || u.side !== "friendly" || u._zSoins || !u.pos) continue;
+        const [lx, lz] = local(u.pos.x, u.pos.z);
+        if (Math.abs(lx) < 3.4 && Math.abs(lz) < 5) { allie = true; break; }
+      }
+      st._zOuv = Math.max(0, Math.min(1, st._zOuv + (allie ? 1 : -1) * dt * 1.1));
+      const a = st._zOuv * 1.5 * (1 - Math.pow(1 - st._zOuv, 2) * 0.0);
+      st._zV.gauche.rotation.y = a; st._zV.droite.rotation.y = -a;
+      // portail (presque) fermé : un infecté ne passe pas, il est repoussé et doit le défoncer
+      if (st._zOuv < 0.6) for (const e of vivants) {
+        if (!e.alive) continue;
+        const [lx, lz] = local(e.pos.x, e.pos.z);
+        if (Math.abs(lx) < 2.75 && Math.abs(lz) < 0.7) {
+          const nz = (lz >= 0 ? 1 : -1) * 0.75;
+          e.pos.x = st.x + lx * c + nz * s; e.pos.z = st.z - lx * s + nz * c;
+          e._zCible = st; e._zNextTag = 0;
+        }
+      }
+    }
+  };
+
   let arretFps = false, fpsN = 0, fpsT = performance.now();
   const boucleFps = () => {
     if (arretFps) return;
     fpsN++;
     const gj = g0();
     if (gj) for (const u of gj.units) if (u._zSoins && u.mesh?.visible) cacher(u, true);
+    if (gj) try { gererPortails(gj); } catch (err) { console.warn("[zombies] portail", err); }
     if (gj && assiegees.size) for (const st of assiegees) {
       if (st.wrecked || !st.alive || st.removed || gj.time - (st._zHit ?? -99) > 4) { assiegees.delete(st); st._zHpMin = undefined; continue; }
       if (st.hp > st._zHpMin) st.hp = st._zHpMin;

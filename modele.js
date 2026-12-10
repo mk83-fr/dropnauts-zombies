@@ -585,6 +585,47 @@ function materiauTexture(base, type, refObj) {
   TEX.cache.set(type, m); return m;
 }
 
+
+// ---- battants du portail grillagé (pièces mobiles ajoutées par le mod au bâtiment) ----
+// Battant gauche : gond à l'origine, le battant s'étend vers +x (le droit est son reflet).
+function piecesVantail(longueur, sens) {
+  const v = nouveau(), tube = 0x8d9190, fil = 0xa9aeae, L = longueur, s = sens;
+  const B = (c, sz, r, hex) => boite(v, [c[0] * s, c[1], c[2]], sz, r ? [r[0], r[1], r[2] * s] : null, hex);
+  B([0.05, 1.27, 0], [0.07, 2.05, 0.07], null, tube);                    // montant côté gond
+  B([L - 0.05, 1.27, 0], [0.07, 2.05, 0.07], null, tube);                // montant côté serrure
+  for (const y of [0.28, 1.3, 2.27]) B([L / 2, y, 0], [L, 0.065, 0.065], null, tube); // traverses
+  const d = Math.hypot(L - 0.1, 0.95), a = Math.atan2(0.95, L - 0.1);
+  B([L / 2, 0.79, 0], [d, 0.05, 0.05], [0, 0, a], tube);                  // écharpe de renfort
+  // grillage en losanges : fils fins découpés au cadre
+  const x0 = 0.09, x1 = L - 0.09, y0 = 0.31, y1 = 2.24, pas = 0.15;
+  for (const sg of [1, -1]) for (let c = -(y1 - y0); c < x1 - x0; c += pas) {
+    const sx = x0 + c, sy = sg > 0 ? y0 : y1, dx = 1, dy = sg;
+    let tmin = -1e9, tmax = 1e9;
+    for (const [p0, dd, lo, hi] of [[sx, dx, x0, x1], [sy, dy, y0, y1]]) { const t1 = (lo - p0) / dd, t2 = (hi - p0) / dd; tmin = Math.max(tmin, Math.min(t1, t2)); tmax = Math.min(tmax, Math.max(t1, t2)); }
+    if (tmax - tmin < 0.05) continue;
+    const ax = sx + dx * tmin, ay = sy + dy * tmin, bx = sx + dx * tmax, by = sy + dy * tmax;
+    B([(ax + bx) / 2, (ay + by) / 2, 0], [Math.hypot(bx - ax, by - ay), 0.012, 0.012], [0, 0, Math.atan2(by - ay, bx - ax)], fil);
+  }
+  B([L - 0.12, 1.3, 0.06], [0.12, 0.16, 0.05], null, 0x2a2b2c);          // serrure
+  B([L - 0.04, 0.15, 0], [0.04, 0.3, 0.04], null, tube);                  // verrou au sol
+  return v;
+}
+export function creerVantaux(refObj, largeur = 5.2) {
+  let ref = null;
+  try { refObj.traverse(o => { if (!ref && o.isMesh && o.geometry?.attributes?.position && o.material && !Array.isArray(o.material) && o.material.vertexColors) ref = o; }); } catch (_) {}
+  if (!ref) return null;
+  const Mesh = ref.constructor, G = ref.geometry.constructor, A = ref.geometry.attributes.position.constructor;
+  const L = largeur / 2 - 0.12;
+  const cle = "vantaux:" + largeur;
+  let geo = cache.get(cle);
+  if (!geo) { geo = { g: geometrie(G, A, piecesVantail(L, 1)), d: geometrie(G, A, piecesVantail(L, -1)) }; cache.set(cle, geo); }
+  const mat = (() => { const m = ref.material.clone(); if (m.map) m.map = null; if (m.color) m.color.setHex(0xffffff); m.needsUpdate = true; return m; })();
+  const gauche = new Mesh(geo.g, mat), droite = new Mesh(geo.d, mat);
+  for (const m of [gauche, droite]) { m.castShadow = false; m.receiveShadow = false; }
+  gauche.position.set(-largeur / 2 + 0.08, 0, 0); droite.position.set(largeur / 2 - 0.08, 0, 0);
+  return { gauche, droite };
+}
+
 // Habille un soldat : masque ses pièces d'origine et ajoute la tenue. Renvoie false si le corps n'est pas compatible.
 export function installerSoldat(u, opts) {
   const b = u.body;
