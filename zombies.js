@@ -1,4 +1,4 @@
-// Mod Zombies v0.14.0 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
+// Mod Zombies v0.14.1 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -420,19 +420,36 @@ export default function setup(api) {
     });
     return choix[0];
   };
-  const defenseRegroupee = (g, e) => {
-    const points = [
-      ...ciblesAmies(g).map(unite => ({ pos: unite.pos, poids: 1 })),
-      ...structuresAmies(g, e).map(structure => ({ pos: positionStructure(structure), poids: 1.8 })),
-    ].filter(x => x.pos && Number.isFinite(x.pos.x) && Number.isFinite(x.pos.z));
-    let meilleur = null;
-    for (const graine of points) {
-      const groupe = points.filter(x => Math.hypot(x.pos.x - graine.pos.x, x.pos.z - graine.pos.z) <= 10);
-      const score = groupe.reduce((n, x) => n + x.poids, 0) - Math.hypot(e.pos.x - graine.pos.x, e.pos.z - graine.pos.z) * 0.015;
-      if (!meilleur || score > meilleur.score) {
-        const total = groupe.reduce((n, x) => n + x.poids, 0);
-        meilleur = { score, pos: { x: groupe.reduce((n, x) => n + x.pos.x * x.poids, 0) / total, z: groupe.reduce((n, x) => n + x.pos.z * x.poids, 0) / total }, distance: Math.hypot(e.pos.x - graine.pos.x, e.pos.z - graine.pos.z), count: groupe.length };
+  // Groupes de défenses : grille de cases de 10 m recalculée au plus toutes les 3 s pour tous les explosifs
+  // (l'ancien calcul comparait chaque point à tous les autres, des centaines de milliers d'opérations par explosif).
+  let groupes = null, groupesT = -99;
+  const calculerGroupes = (g) => {
+    const cases = new Map(), C = 10;
+    const ajouter = (pos, poids) => {
+      if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+      const k = Math.floor(pos.x / C) + "," + Math.floor(pos.z / C);
+      let c = cases.get(k); if (!c) cases.set(k, c = { cx: Math.floor(pos.x / C), cz: Math.floor(pos.z / C), p: 0, sx: 0, sz: 0, n: 0 });
+      c.p += poids; c.sx += pos.x * poids; c.sz += pos.z * poids; c.n++;
+    };
+    for (const u of ciblesAmies(g)) ajouter(u.pos, 1);
+    for (const st of structuresAmies(g)) ajouter(positionStructure(st), 1.8);
+    const res = [];
+    for (const c of cases.values()) {
+      let p = 0, sx = 0, sz = 0, n = 0;
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        const v = cases.get((c.cx + dx) + "," + (c.cz + dz)); if (v) { p += v.p; sx += v.sx; sz += v.sz; n += v.n; }
       }
+      res.push({ score: p, pos: { x: sx / p, z: sz / p }, count: n });
+    }
+    res.sort((x, y) => y.score - x.score);
+    return res.slice(0, 40);
+  };
+  const defenseRegroupee = (g, e) => {
+    if (!groupes || g.time - groupesT > 3 || g.time < groupesT) { groupes = calculerGroupes(g); groupesT = g.time; }
+    let meilleur = null, best = -Infinity;
+    for (const c of groupes) {
+      const d = Math.hypot(e.pos.x - c.pos.x, e.pos.z - c.pos.z), sc = c.score - d * 0.015;
+      if (sc > best) { best = sc; meilleur = { score: sc, pos: c.pos, distance: d, count: c.count }; }
     }
     return meilleur;
   };
