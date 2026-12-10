@@ -1,4 +1,4 @@
-// Mod Zombies v0.25.0 : le portail se raccorde au grillage
+// Mod Zombies v0.26.0 : centre de recrutement biohazard
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -29,7 +29,7 @@ const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (épa
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.25.0";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.26.0";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -44,7 +44,7 @@ export default function setup(api) {
   try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: BATIMENTS }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
   try { api.define({ "ui.buildsub.other": "Zombie" }); } catch (_) {}
   if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
-  const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage", KP = "mickael.zombies:portail";
+  const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage", KP = "mickael.zombies:portail", KR = "mickael.zombies:recrutement";
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
@@ -821,15 +821,15 @@ export default function setup(api) {
 
   // --- nouvelles unités : recrutées par le mod près d'un bâtiment Zombie (les soldats existants ne changent pas) ---
   const RECRUES = {
-    infirmier:   { nom: "Infirmier NBC", role: "medic", arme: "smg", pv: 120, cout: 25, bat: [KH], batNom: "Hôpital de campagne" },
-    emeute:      { nom: "Anti-émeute", role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KD, KH], batNom: "un bâtiment Zombie (décontamination ou hôpital)" },
-    brancardier: { nom: "Brancardier", role: "engineer", arme: "smg", pv: 110, cout: 20, bat: [KD], batNom: "Station de décontamination" },
+    infirmier:   { nom: "Infirmier NBC", role: "medic", arme: "smg", pv: 120, cout: 25, bat: [KR], batNom: "Centre de recrutement biohazard" },
+    emeute:      { nom: "Anti-émeute", role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KR], batNom: "Centre de recrutement biohazard" },
+    brancardier: { nom: "Brancardier", role: "engineer", arme: "smg", pv: 110, cout: 20, bat: [KR], batNom: "Centre de recrutement biohazard" },
   };
   const MAX_RECRUES = 4;
   const PRENOMS = ["Moreau", "Lefèvre", "Garnier", "Faure", "Rousseau", "Blanc", "Guerin", "Muller", "Henry", "Roussel", "Nicolas", "Perrin", "Morin", "Mathieu", "Clement", "Gauthier"];
   // reconnaît une recrue après un rechargement de partie grâce à son nom
   const typeRecrue = (u) => u._zRecrue || (u.side === "friendly" && typeof u.name === "string" ? Object.keys(RECRUES).find(k => u.name.startsWith(RECRUES[k].nom + " ")) : null) || null;
-  const recruter = (type) => {
+  const recruter = (type, bat = null) => {
     const g = g0(); if (!g) return;
     const R = RECRUES[type];
     const bats = (g.fob?.structures || []).filter(st => R.bat.includes(st.kind) && st.built && st.alive && !st.wrecked);
@@ -840,9 +840,12 @@ export default function setup(api) {
     const ref = g.units.find(u => u.side === "friendly" && u.body && !u.civilian);
     const U = ref && Object.getPrototypeOf(ref).constructor;
     if (!U) { S.msg = "Aucune unité alliée de référence : recrutement impossible pour l'instant."; return; }
-    const st = bats[Math.floor(Math.random() * bats.length)], r = rayonStructure(st) + 2.5, a = Math.random() * Math.PI * 2;
-    let q = null; try { q = g.nav.nearestFree(st.x + Math.cos(a) * r, st.z + Math.sin(a) * r, 8); } catch (_) {}
-    const p = q ? (Array.isArray(q) ? { x: g.nav.minX + q[0] + 0.5, z: g.nav.minZ + q[1] + 0.5 } : q) : { x: st.x + r, z: st.z };
+    const st = bat && bats.includes(bat) ? bat : bats[Math.floor(Math.random() * bats.length)];
+    // sortie par le sas d'entrée (devant l'arche de décontamination)
+    const y = st.yaw || 0, lx = -2.4 + (Math.random() - 0.5) * 1.2, lz = 6.3;
+    const ex = st.x + lx * Math.cos(y) + lz * Math.sin(y), ez = st.z - lx * Math.sin(y) + lz * Math.cos(y);
+    let q = null; try { q = g.nav.nearestFree(ex, ez, 8); } catch (_) {}
+    const p = q ? (Array.isArray(q) ? { x: g.nav.minX + q[0] + 0.5, z: g.nav.minZ + q[1] + 0.5 } : q) : { x: ex, z: ez };
     try {
       const u = new U(g.scene, { name: R.nom + " " + PRENOMS[Math.floor(Math.random() * PRENOMS.length)], role: R.role, weapon: R.arme, x: p.x, z: p.z, maxHp: R.pv, mode: "auto" }, "friendly");
       u._zRecrue = type;
@@ -850,7 +853,7 @@ export default function setup(api) {
       g.fob.supply -= R.cout;
       try { g.invalidateTargets?.(); } catch (_) {}
       habiller(g);
-      S.msg = u.name + " a rejoint la base près du bâtiment " + (st.def?.name || "") + " (−" + R.cout + " ravitaillement).";
+      S.msg = u.name + " sort du " + (st.def?.name || "centre de recrutement") + " (−" + R.cout + " ravitaillement).";
       try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
     } catch (err) { console.warn("[zombies] recrutement", err); S.msg = "Recrutement impossible : " + (err?.message || err); }
   };
@@ -1385,9 +1388,9 @@ export default function setup(api) {
     liste("Butin de ravitaillement :", { oui: "Activé (kills et fin de vague)", non: "Coupé" }, "butin"),
     liste("Modèle 3D de zombie :", { oui: "Activé (nouvelles vagues)", non: "Coupé (soldat teinté)" }, "modele"),
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
-    btn("Recruter un infirmier NBC (25 ravit. · Hôpital de campagne)", () => recruter("infirmier")),
-    btn("Recruter un anti-émeute (30 ravit. · tout bâtiment Zombie)", () => recruter("emeute")),
-    btn("Recruter un brancardier (20 ravit. · Station de décontamination)", () => recruter("brancardier")),
+    btn("Recruter un infirmier NBC (25 ravit. · Centre de recrutement)", () => recruter("infirmier")),
+    btn("Recruter un anti-émeute (30 ravit. · Centre de recrutement)", () => recruter("emeute")),
+    btn("Recruter un brancardier (20 ravit. · Centre de recrutement)", () => recruter("brancardier")),
     btn("Lancer une vague maintenant", () => vague(true)),
     btn("Arrêter les vagues", arreterVagues),
     btn("Poser un leurre sonore (4 ravitaillements)", placerLeurre),
@@ -1576,6 +1579,44 @@ export default function setup(api) {
     }
   };
 
+  // --- panneau de recrutement : apparaît quand le centre de recrutement est sélectionné ---
+  const panneauRec = document.createElement("div");
+  panneauRec.id = "zombies-recrutement";
+  panneauRec.style.cssText = "position:fixed;right:16px;top:38%;z-index:99998;display:none;width:250px;padding:10px;background:rgba(18,20,16,.92);border:2px solid #e4b21e;border-radius:6px;font:13px/1.35 system-ui,sans-serif;color:#eee;box-shadow:0 4px 18px rgba(0,0,0,.5)";
+  const titreRec = document.createElement("div");
+  titreRec.textContent = "☣ CENTRE DE RECRUTEMENT"; titreRec.style.cssText = "font-weight:700;color:#e4b21e;margin-bottom:6px;letter-spacing:.5px";
+  const infoRec = document.createElement("div"); infoRec.style.cssText = "font-size:12px;color:#bbb;margin:6px 0 2px";
+  panneauRec.append(titreRec);
+  const boutonsRec = {};
+  for (const [type, R] of Object.entries(RECRUES)) {
+    const b = document.createElement("button");
+    b.style.cssText = "display:block;width:100%;margin:4px 0;padding:6px;background:#2c3020;color:#eee;border:1px solid #6b7344;border-radius:4px;cursor:pointer;text-align:left;font:12px system-ui,sans-serif";
+    b.onclick = (ev) => { ev.stopPropagation(); const g = g0(); recruter(type, g?.fob?.sel || null); majPanneauRec(); infoRec.textContent = S.msg || ""; };
+    b.onpointerdown = (ev) => ev.stopPropagation();
+    panneauRec.append(b); boutonsRec[type] = b;
+  }
+  panneauRec.append(infoRec);
+  panneauRec.onpointerdown = (ev) => ev.stopPropagation();
+  document.body.appendChild(panneauRec);
+  const majPanneauRec = () => {
+    const g = g0(); if (!g) return;
+    for (const [type, R] of Object.entries(RECRUES)) {
+      const n = g.units.filter(u => u.alive && typeRecrue(u) === type).length;
+      boutonsRec[type].textContent = R.nom + " — " + R.cout + " ravit. (" + n + "/" + MAX_RECRUES + ")";
+      boutonsRec[type].disabled = n >= MAX_RECRUES || (g.fob?.supply || 0) < R.cout;
+      boutonsRec[type].style.opacity = boutonsRec[type].disabled ? ".5" : "1";
+    }
+  };
+  let selRec = null;
+  const gererPanneauRec = (g) => {
+    const sel = g.fob?.sel;
+    const ok = sel && sel.kind === KR && sel.built && !sel.wrecked;
+    if (ok !== (panneauRec.style.display === "block")) panneauRec.style.display = ok ? "block" : "none";
+    if (ok && sel !== selRec) { infoRec.textContent = "Les recrues sortent par le sas."; }
+    selRec = ok ? sel : null;
+    if (ok) majPanneauRec();
+  };
+
   let arretFps = false, fpsN = 0, fpsT = performance.now();
   const boucleFps = () => {
     if (arretFps) return;
@@ -1583,6 +1624,7 @@ export default function setup(api) {
     const gj = g0();
     if (gj) for (const u of gj.units) if (u._zSoins && u.mesh?.visible) cacher(u, true);
     if (gj) try { gererPortails(gj); } catch (err) { console.warn("[zombies] portail", err); }
+    if (gj && fpsN % 10 === 0) try { gererPanneauRec(gj); } catch (err) { console.warn("[zombies] panneau", err); }
     if (gj && assiegees.size) for (const st of assiegees) {
       if (st.wrecked || !st.alive || st.removed || gj.time - (st._zHit ?? -99) > 4) { assiegees.delete(st); st._zHpMin = undefined; continue; }
       if (st.hp > st._zHpMin) st.hp = st._zHpMin;
@@ -1603,5 +1645,5 @@ export default function setup(api) {
   };
   requestAnimationFrame(boucleFps);
 
-  return () => { delete window.__zombiesDebug; delete window.__zombiesSpawn; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
+  return () => { panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
 }
