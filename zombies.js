@@ -1,4 +1,4 @@
-// Mod Zombies v0.16.0 : modèles 3D géants pour la Reine, le Titan et le Mastodonte
+// Mod Zombies v0.17.0 : bâtiments « Zombie » (quarantaine, décontamination, hôpital de campagne, poste de contrôle)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -29,11 +29,22 @@ const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (épa
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.17.0";
+
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
 
 export default function setup(api) {
   const g0 = () => window.__game;
+  // --- bâtiments « Zombie » : modèles 3D + fiches ajoutées à la table BUILDABLES du jeu (API officielle des mods) ---
+  const etatBat = window.__zombiesBatiments = { recettes: 0, ajoutes: 0, erreurs: [] };
+  for (const [id, r] of Object.entries(RECETTES)) {
+    try { api.registerRecipe(id, r); etatBat.recettes++; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
+  }
+  try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: BATIMENTS }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
+  try { api.define({ "ui.buildsub.other": "Zombie" }); } catch (_) {}
+  if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
+  const KQ = "mickael.zombies:quarantaine", KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KC = "mickael.zombies:controle";
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
@@ -540,6 +551,7 @@ export default function setup(api) {
   // Un allié qui meurt infecté se relève en infecté ; le spray anti-infection le sauve.
   const infecter = (u, g, secondes = 40) => {
     if (typeof u.speed !== "number" || u.speed <= 0) return;
+    if (g.time < (u._zImmun || 0)) return; // décontaminé récemment
     let inf = u._zInf;
     const nouveau = !inf || g.time >= inf.fin;
     if (nouveau) inf = u._zInf = { stade: 0, dernier: -99, prochain: g.time + 2, fin: 0 };
@@ -788,6 +800,43 @@ export default function setup(api) {
       try { g.explode(e.pos.x, e.pos.z, 17, 4.2, null); } catch (err) { console.warn("[zombies] piétinement du Titan", err); }
       emettre(g, e, "boss");
       return;
+    }
+  };
+
+  // --- effets des bâtiments « Zombie » (appelé toutes les secondes) ---
+  const gererBatiments = (g) => {
+    const liste = (g.fob?.structures || []).filter(st => st.built && st.alive && !st.wrecked && (st.kind === KQ || st.kind === KD || st.kind === KH || st.kind === KC));
+    if (!liste.length) { for (const e of vivants) if (e._zCtrl) { e._zCtrl = false; if (!e._zBarb && !e._zCharge) e.speed = e._zVitBase; } return; }
+    const amis = ciblesAmies(g);
+    const guerir = (u, msg) => {
+      delete u._zInf; infectes.delete(u);
+      try { g.fx?.glow?.spawn({ x: u.pos.x, y: 1.4, z: u.pos.z, vx: 0, vy: 0.5, vz: 0, life: 1, s0: 0.7, s1: 0.2, a: 0.8, c0: [0.5, 0.8, 1] }); } catch (_) {}
+      if (msg && g.time - (S._alerteSoin || -99) > 8) { S._alerteSoin = g.time; try { g.alert?.(msg, "warn", 3); } catch (_) {} }
+    };
+    for (const st of liste) {
+      const r0 = rayonStructure(st);
+      for (const u of amis) {
+        const d = Math.hypot(u.pos.x - st.x, u.pos.z - st.z) - r0;
+        if (st.kind === KQ && d < 6 && u._zInf) {
+          u._zInf.prochain = g.time + 2; // pas de fièvre en quarantaine
+          u._zQuar = (u._zQuar || 0) + 1;
+          if (u._zQuar >= 8) { u._zQuar = 0; guerir(u, "Quarantaine : un allié est guéri de l'infection."); }
+        } else if (st.kind === KD && d < 5) {
+          if (u._zInf) guerir(u, "Décontamination : infection éliminée.");
+          u._zImmun = g.time + 30;
+        } else if (st.kind === KH && d < 12) {
+          if (typeof u.hp === "number" && typeof u.maxHp === "number" && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + 4);
+          if (u._zInf) { u._zHop = (u._zHop || 0) + 1; if (u._zHop >= 5) { u._zHop = 0; guerir(u, "Hôpital de campagne : un allié est guéri de l'infection."); } }
+        }
+      }
+    }
+    // poste de contrôle : infectés ralentis de moitié à moins de 8 m
+    const postes = liste.filter(st => st.kind === KC);
+    for (const e of vivants) {
+      if (!e.alive) continue;
+      const pres = postes.some(st => Math.hypot(e.pos.x - st.x, e.pos.z - st.z) - rayonStructure(st) < 8);
+      if (pres) { e._zCtrl = true; if (!e._zCharge) e.speed = Math.min(e.speed, e._zVitBase * 0.5); }
+      else if (e._zCtrl) { e._zCtrl = false; if (!e._zBarb && !e._zCharge) e.speed = e._zVitBase; }
     }
   };
 
@@ -1096,6 +1145,7 @@ export default function setup(api) {
     restaurerRalentis(g);
     gererInfection(g);
     gererBarbeles(g);
+    try { gererBatiments(g); } catch (err) { console.warn("[zombies] bâtiments", err); }
     S.bruits = S.bruits.filter(b => b.until > g.time);
     gererZonesAcide(g);
     if (S._sale && ++S._nSave >= 10) { S._nSave = 0; S._sale = false; sauver(); }
