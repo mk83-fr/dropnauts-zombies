@@ -1258,7 +1258,7 @@ export default function setup(api) {
     const u = ciblesAmies(g).find(v => !v.civilian && !v.isVehicle && Math.hypot(v.pos.x - L.x, v.pos.z - L.z) < 2.5);
     if (u) { recompenserLargage(g, u); nettoyerLargage(); return; }
     // les infectés la défoncent (4 secondes-infecté au contact)
-    for (const e of vivants) if (e.alive && Math.hypot(e.pos.x - L.x, e.pos.z - L.z) < 2.2) L.degats++;
+    for (const e of vivants) if (e.alive && Math.hypot(e.pos.x - L.x, e.pos.z - L.z) < 2.2) { L.degats++; L.menaceT = g.time; }
     if (L.degats >= 4) {
       try { g.fx?.impact?.(L.x, 0.6, L.z, "wood"); } catch (_) {}
       S.msg = "Les infectés ont détruit la caisse de ravitaillement !"; try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
@@ -1266,6 +1266,86 @@ export default function setup(api) {
     }
     if (g.time - L.pose > 240) { S.msg = "La caisse de ravitaillement n'a pas été récupérée à temps."; nettoyerLargage(); }
   };
+  // ============ REPÈRES DU LARGAGE (écran + mini-carte) ============
+  // Hooks de système du jeu : « hud » (dessin sur l'écran) et « minimap » (dessin sur la mini-carte).
+  const VERT = "#5ce673", ROUGE = "#ff5a48";
+  const caisseMenacee = (g) => !!LARG && g.time - (LARG.menaceT ?? -99) < 1.5;
+  const plusProche = (g, x, z) => {
+    let best = null, dmin = Infinity;
+    for (const u of ciblesAmies(g)) { if (u.civilian || u.isVehicle) continue; const d = Math.hypot(u.pos.x - x, u.pos.z - z); if (d < dmin) { dmin = d; best = u; } }
+    return { u: best, d: dmin };
+  };
+  const envoyerChercher = () => {
+    const g = g0(); const L = LARG;
+    if (!g || !L || !L.pose || L.g !== g) { S.msg = "Aucune caisse au sol pour l'instant."; return; }
+    const { u } = plusProche(g, L.x, L.z);
+    if (!u) { S.msg = "Aucun soldat disponible."; return; }
+    if (!allerA(g, u, L.x, L.z)) { S.msg = "Chemin introuvable jusqu'à la caisse."; return; }
+    S.msg = nomUnite(u) + " part chercher la caisse de ravitaillement.";
+  };
+  const etiquette = (ctx, x, y, l1, l2, coul) => {
+    ctx.font = "700 13px 'Barlow Condensed','Arial Narrow',sans-serif";
+    const w1 = ctx.measureText(l1).width; ctx.font = "600 11px 'Barlow Condensed','Arial Narrow',sans-serif";
+    const w = Math.max(w1, ctx.measureText(l2).width) + 16, h = 32;
+    ctx.fillStyle = "rgba(17,21,24,0.88)"; ctx.fillRect(x - w / 2, y - h, w, h);
+    ctx.strokeStyle = coul; ctx.lineWidth = 1.2; ctx.strokeRect(x - w / 2 + 0.5, y - h + 0.5, w - 1, h - 1);
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.font = "700 13px 'Barlow Condensed','Arial Narrow',sans-serif"; ctx.fillStyle = coul; ctx.fillText(l1, x, y - h + 13);
+    ctx.font = "600 11px 'Barlow Condensed','Arial Narrow',sans-serif"; ctx.fillStyle = "#e6e9e4"; ctx.fillText(l2, x, y - h + 27);
+    ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x, y + 6); ctx.lineTo(x + 5, y); ctx.closePath(); ctx.fillStyle = coul; ctx.fill();
+  };
+  const dessinerReperes = (ctx, g) => {
+    const L = LARG; if (!L || L.g !== g || !g.pr?.worldToScreen || !L.caisse) return;
+    const V = L.caisse.position.constructor;
+    const y0 = L.pose ? L.sol : L.caisse.position.y;
+    const p = g.pr.worldToScreen(new V(L.x, y0 + 1.6, L.z));
+    const tr = ctx.getTransform(), W = ctx.canvas.width / (tr.a || 1), H = ctx.canvas.height / (tr.d || 1);
+    const menace = caisseMenacee(g), coul = menace ? ROUGE : VERT;
+    const { d } = plusProche(g, L.x, L.z);
+    const dist = Number.isFinite(d) ? Math.round(d) + " m" : "";
+    const reste = L.pose ? Math.max(0, Math.ceil(240 - (g.time - L.pose))) : 0;
+    const l2 = menace ? "INFECTÉS DESSUS !" : L.pose ? (dist ? dist + " · " : "") + "disparaît dans " + Math.floor(reste / 60) + ":" + String(reste % 60).padStart(2, "0") : "largage en cours" + (dist ? " · " + dist : "");
+    const derriere = p.z > 1, M = 26;
+    const dedans = !derriere && p.x > M && p.x < W - M && p.y > M + 40 && p.y < H - M;
+    ctx.save();
+    if (dedans) {
+      if (L.pose) {   // anneau au sol
+        const q = g.pr.worldToScreen(new V(L.x, L.sol + 0.05, L.z));
+        ctx.strokeStyle = coul; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(q.x, q.y, 16, 7, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      etiquette(ctx, p.x, p.y - 4, "RAVITAILLEMENT", l2, coul);
+    } else {          // flèche au bord de l'écran, dans la direction de la caisse
+      let dx = p.x - W / 2, dy = p.y - H / 2; if (derriere) { dx = -dx; dy = -dy; }
+      const k = Math.min((W / 2 - M) / Math.max(1e-3, Math.abs(dx)), (H / 2 - M - 20) / Math.max(1e-3, Math.abs(dy)));
+      const ex = W / 2 + dx * k, ey = H / 2 + dy * k, a = Math.atan2(dy, dx);
+      ctx.translate(ex, ey); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-6, -11); ctx.lineTo(-6, 11); ctx.closePath();
+      ctx.fillStyle = coul; ctx.globalAlpha = 0.6 + 0.4 * (g.time * 2 % 1 < 0.6 ? 1 : 0); ctx.fill();
+      ctx.setTransform(tr); ctx.globalAlpha = 1;
+      const lx = Math.max(70, Math.min(W - 70, ex - Math.cos(a) * 60)), ly = Math.max(80, Math.min(H - 20, ey - Math.sin(a) * 30 + 16));
+      etiquette(ctx, lx, ly, "RAVITAILLEMENT", menace ? "INFECTÉS DESSUS !" : dist, coul);
+    }
+    ctx.restore();
+  };
+  const dessinerMiniCarte = (ctx, versMini, g) => {
+    const L = LARG; if (!L || L.g !== g) return;
+    const tr = ctx.getTransform(), W = ctx.canvas.width / (tr.a || 1), H = ctx.canvas.height / (tr.d || 1);
+    const allume = g.time * 2 % 1 < 0.6, coul = caisseMenacee(g) ? ROUGE : VERT;
+    ctx.save();
+    if (L.corps?.parent) {                                     // l'hélicoptère en vol
+      const [hx, hy] = versMini(L.corps.position.x, L.corps.position.z);
+      if (hx > 0 && hy > 0 && hx < W && hy < H) { ctx.strokeStyle = "#e6e9e4"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx - 3, hy - 3); ctx.lineTo(hx + 3, hy + 3); ctx.moveTo(hx + 3, hy - 3); ctx.lineTo(hx - 3, hy + 3); ctx.stroke(); }
+    }
+    let [x, y] = versMini(L.x, L.z);
+    const hors = x < 0 || y < 0 || x > W || y > H, m = 6;
+    const cx = Math.max(m, Math.min(W - m, x)), cy = Math.max(m, Math.min(H - m, y));
+    ctx.fillStyle = coul;
+    if (allume || hors) { ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.fillRect(cx - 2.5, cy - 2.5, 5, 5);
+    if (hors) { const a = Math.atan2(y - cy, x - cx); ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9); ctx.lineTo(cx + Math.cos(a + 2.4) * 5, cy + Math.sin(a + 2.4) * 5); ctx.lineTo(cx + Math.cos(a - 2.4) * 5, cy + Math.sin(a - 2.4) * 5); ctx.closePath(); ctx.fill(); }
+    ctx.restore();
+  };
+  try { api.registerSystem({ name: "reperes-largage", hud: (ctx, game) => { try { dessinerReperes(ctx, game); } catch (_) {} }, minimap: (ctx, versMini, game) => { try { dessinerMiniCarte(ctx, versMini, game); } catch (_) {} } }); } catch (err) { console.warn("[zombies] repères du largage", err); }
 
   // --- effets des bâtiments « Zombie » (appelé toutes les secondes) ---
   const gererBatiments = (g) => {
@@ -1450,31 +1530,128 @@ export default function setup(api) {
     return Array.isArray(p) ? { x: g.nav.minX + p[0] + 0.5, z: g.nav.minZ + p[1] + 0.5 } : { x: p.x, z: p.z };
   };
 
-  const placerLeurre = () => {
-    const g = g0(), a = g && (ancre(g) || ciblesAmies(g)[0]);
-    if (!g || !a) { S.msg = "Aucun Dropnaut disponible pour poser le leurre."; return; }
-    if (g.time < (S._leurreReady || 0)) { S.msg = "Le leurre sonore refroidit encore."; return; }
-    if ((g.fob?.supply || 0) < 4) { S.msg = "Il faut 4 ravitaillements pour fabriquer un leurre."; return; }
-    g.fob.supply -= 4;
-    const p = pointProche(g, a, 5);
-    S.leurre = { ...p, until: g.time + 16 };
-    S._leurreReady = g.time + 30;
-    bipLeurre(g, p.x, p.z);
-    try { g.fx?.glow?.spawn({ x: p.x, y: 0.35, z: p.z, vx: 0, vy: 0, vz: 0, life: 0.4, s0: 0.5, s1: 0.18, a: 0.85, c0: [0.2, 0.75, 1] }); } catch (_) {}
-    S.msg = "Leurre sonore actif pendant 16 s (coût : 4 ravitaillements).";
+  // ============ POSE SUR LE TERRAIN (menu F7 › Défense) ============
+  // On choisit un objet, un fantôme suit la souris ; clic gauche pour poser, clic droit ou Échap pour annuler,
+  // Maj + clic pour en poser plusieurs.
+  const retirerMesh = (m) => { try { m?.parent?.remove(m); } catch (_) {} };
+  const PIEGES = {
+    leurre: { nom: "Leurre sonore", cout: 4, rayon: 1.6, modele: "leurre",
+      verifier: (g) => g.time < (S._leurreReady || 0) ? "Le leurre sonore refroidit encore (" + Math.ceil(S._leurreReady - g.time) + " s)." : (g.fob?.supply || 0) < 4 ? "Il faut 4 ravitaillements pour fabriquer un leurre." : null,
+      poser: (g, x, z, mesh) => {
+        g.fob.supply -= 4;
+        if (S.leurre?.mesh) retirerMesh(S.leurre.mesh);
+        S.leurre = { x, z, until: g.time + 16, mesh }; S._leurreReady = g.time + 30;
+        bipLeurre(g, x, z);
+        try { g.fx?.glow?.spawn({ x, y: 1.5, z, vx: 0, vy: 0, vz: 0, life: 0.5, s0: 0.8, s1: 0.2, a: 0.85, c0: [0.2, 0.75, 1] }); } catch (_) {}
+        return "Leurre sonore actif pendant 16 s : il attire les infectés à 55 m (−4 ravitaillements).";
+      } },
+    mine: { nom: "Mine improvisée", cout: 8, rayon: 4.5, modele: "mine",
+      verifier: (g) => { S.pieges = S.pieges.filter(x => x.until > g.time); return S.pieges.length >= 3 ? "Maximum de 3 mines improvisées actives." : (g.fob?.supply || 0) < 8 ? "Il faut 8 ravitaillements pour fabriquer une mine." : null; },
+      poser: (g, x, z, mesh) => {
+        g.fob.supply -= 8;
+        S.pieges.push({ x, z, armed: g.time + 2, until: g.time + 65, mesh });
+        return "Mine improvisée posée : armement en 2 s, durée 65 s, explosion de 4,5 m (−8 ravitaillements).";
+      } },
+    barbeles: { nom: "Barbelés", cout: 6, rayon: 4.5, modele: "barbeles_zone",
+      verifier: (g) => { S.barbeles = S.barbeles.filter(b => b.until > g.time); return S.barbeles.length >= 3 ? "Trois barbelés au maximum." : (g.fob?.supply || 0) < 6 ? "Il faut 6 ravitaillements pour poser des barbelés." : null; },
+      poser: (g, x, z, mesh) => {
+        g.fob.supply -= 6;
+        S.barbeles.push({ x, z, until: g.time + 120, mesh });
+        return "Barbelés posés : infectés ralentis et blessés dans la zone pendant 2 min (−6 ravitaillements).";
+      } },
   };
+  // anciennes commandes (outils de test) : posent près d'un Dropnaut, sans passer par la souris
+  const poserPres = (type) => {
+    const g = g0(), a = g && (ancre(g) || ciblesAmies(g)[0]), P = PIEGES[type];
+    if (!g || !a) { S.msg = "Aucun Dropnaut disponible."; return; }
+    const err = P.verifier(g); if (err) { S.msg = err; return; }
+    const q = pointProche(g, a, 6), m = objet3d(P.modele);
+    if (m) { placer(m, P.modele, q.x, sol(g, q.x, q.z), q.z); g.scene.add(m); }
+    S.msg = P.poser(g, q.x, q.z, m);
+  };
+  const placerLeurre = () => poserPres("leurre"), poserPiege = () => poserPres("mine"), poserBarbeles = () => poserPres("barbeles");
 
-  const poserPiege = () => {
-    const g = g0(), a = g && (ancre(g) || ciblesAmies(g)[0]);
-    if (!g || !a) { S.msg = "Aucun Dropnaut disponible pour poser le piège."; return; }
-    S.pieges = S.pieges.filter(x => x.until > g.time);
-    if (S.pieges.length >= 3) { S.msg = "Maximum de 3 mines improvisées actives."; return; }
-    if ((g.fob?.supply || 0) < 8) { S.msg = "Il faut 8 ravitaillements pour fabriquer une mine."; return; }
-    g.fob.supply -= 8;
-    const p = pointProche(g, a, 7);
-    S.pieges.push({ ...p, armed: g.time + 2, until: g.time + 65 });
-    try { g.fx?.glow?.spawn({ x: p.x, y: 0.22, z: p.z, vx: 0, vy: 0, vz: 0, life: 0.35, s0: 0.35, s1: 0.12, a: 0.75, c0: [0.9, 0.55, 0.15] }); } catch (_) {}
-    S.msg = "Mine improvisée posée : armement en 2 s, durée 65 s (coût : 8 ravitaillements).";
+  let PLACE = null, avalerJusqua = 0;
+  const bandeau = document.createElement("div"); bandeau.id = "zombies-pose";
+  bandeau.style.cssText = "position:fixed;top:46px;left:50%;transform:translateX(-50%);z-index:99999;display:none;padding:7px 14px;background:rgba(17,21,24,.94);border:1px solid #e4b21e;color:#e6e2cf;font:600 14px 'Barlow Condensed','Arial Narrow',sans-serif;letter-spacing:.5px;pointer-events:none;white-space:nowrap";
+  document.body.appendChild(bandeau);
+  const annulerPlacement = (msg) => {
+    if (!PLACE) return;
+    retirerMesh(PLACE.fantome); retirerMesh(PLACE.anneau);
+    PLACE = null; bandeau.style.display = "none"; document.documentElement.style.cursor = "";
+    if (msg) S.msg = msg;
+    try { maj(); } catch (_) {}
+  };
+  const demarrerPlacement = (type) => {
+    const g = g0(), P = PIEGES[type]; if (!g || !P) return;
+    const err = P.verifier(g); if (err) { S.msg = err; return; }
+    annulerPlacement();
+    const fantome = objet3d(P.modele);
+    if (fantome) {
+      const m = fantome.material;
+      if (m) { const cl = (Array.isArray(m) ? m : [m]).map(x => { const c = x.clone(); c.transparent = true; c.opacity = 0.6; c.depthWrite = false; return c; }); fantome.material = Array.isArray(m) ? cl : cl[0]; }
+      fantome.visible = false; g.scene.add(fantome);
+    }
+    const ref = refUnite(g), fx = ref && MODELE?.creerFaisceau ? MODELE.creerFaisceau(ref) : null;
+    const anneau = fx ? fx.tache : null;
+    if (anneau) { anneau.material.opacity = 0.22; anneau.visible = false; g.scene.add(anneau); }
+    PLACE = { type, P, fantome, anneau, ok: false, x: 0, z: 0, g };
+    bandeau.textContent = "Poser : " + P.nom + " (" + P.cout + " ravit.)  ·  clic gauche : poser  ·  Maj + clic : plusieurs  ·  clic droit / Échap : annuler";
+    bandeau.style.display = "block"; document.documentElement.style.cursor = "crosshair";
+    S.msg = "Choisissez l'emplacement sur le terrain.";
+  };
+  const versSol = (g, ev) => {
+    const pr = g.pr; if (!pr?.screenToGround) return null;
+    const cv = pr.renderer?.domElement || document.querySelector("canvas"), r = cv ? cv.getBoundingClientRect() : { left: 0, top: 0 };
+    const ps = pr.pixelScale || 1;
+    try { const v = pr.screenToGround((ev.clientX - r.left) * ps, (ev.clientY - r.top) * ps); return v && Number.isFinite(v.x) ? { x: v.x, z: v.z } : null; } catch (_) { return null; }
+  };
+  const dansMenu = (ev) => !!ev.target?.closest?.("#zombies-menu, #zombies-recrutement");
+  const surDeplacement = (ev) => {
+    if (!PLACE) return;
+    const g = g0(); if (!g || g !== PLACE.g) { annulerPlacement(); return; }
+    const v = versSol(g, ev); if (!v) return;
+    let q = null; try { q = g.nav.nearestFree(v.x, v.z, 3); } catch (_) {}
+    const c = q ? (Array.isArray(q) ? { x: g.nav.minX + q[0] + 0.5, z: g.nav.minZ + q[1] + 0.5 } : { x: q.x, z: q.z }) : v;
+    PLACE.ok = !!q && Math.hypot(c.x - v.x, c.z - v.z) < 3; PLACE.x = c.x; PLACE.z = c.z;
+    const y = sol(g, c.x, c.z);
+    if (PLACE.fantome) { placer(PLACE.fantome, PLACE.P.modele, c.x, y, c.z); PLACE.fantome.visible = !dansMenu(ev); }
+    if (PLACE.anneau) {
+      PLACE.anneau.position.set(c.x, y + 0.05, c.z); PLACE.anneau.scale.set(PLACE.P.rayon, 1, PLACE.P.rayon); PLACE.anneau.visible = !dansMenu(ev);
+      try { PLACE.anneau.material.emissive.setHex(PLACE.ok ? 0x9cff8a : 0xff4a3a); } catch (_) {}
+    }
+  };
+  const avaler = (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+  const surClic = (ev) => {
+    if (!PLACE) { if (performance.now() < avalerJusqua && !dansMenu(ev)) avaler(ev); return; }
+    if (dansMenu(ev)) return;                                   // le menu reste utilisable
+    avaler(ev); avalerJusqua = performance.now() + 350;
+    if (ev.type !== "pointerdown") return;
+    if (ev.button === 2) { annulerPlacement("Pose annulée."); return; }
+    if (ev.button !== 0) return;
+    surDeplacement(ev);
+    const g = g0(); if (!g) return;
+    if (!PLACE.ok) { S.msg = "Emplacement impossible ici (obstacle) : choisissez un autre endroit."; return; }
+    const err = PLACE.P.verifier(g); if (err) { annulerPlacement(err); return; }
+    const m = objet3d(PLACE.P.modele);
+    if (m) { placer(m, PLACE.P.modele, PLACE.x, sol(g, PLACE.x, PLACE.z), PLACE.z); g.scene.add(m); }
+    S.msg = PLACE.P.poser(g, PLACE.x, PLACE.z, m);
+    try { g.fx?.dust?.(PLACE.x, PLACE.z, 0.8, 3); } catch (_) {}
+    const type = PLACE.type;
+    if (ev.shiftKey && !PLACE.P.verifier(g)) { try { maj(); } catch (_) {} return; }
+    annulerPlacement(); S.msg = S.msg; void type;
+  };
+  const surTouche = (ev) => { if (PLACE && ev.key === "Escape") { avaler(ev); annulerPlacement("Pose annulée."); } };
+  const evPose = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "contextmenu", "auxclick"];
+  window.addEventListener("pointermove", surDeplacement, true);
+  for (const t of evPose) window.addEventListener(t, surClic, true);
+  window.addEventListener("keydown", surTouche, true);
+  const nettoyerPose = () => {
+    annulerPlacement(); bandeau.remove();
+    window.removeEventListener("pointermove", surDeplacement, true);
+    for (const t of evPose) window.removeEventListener(t, surClic, true);
+    window.removeEventListener("keydown", surTouche, true);
+    for (const o of [S.leurre, ...S.pieges, ...S.barbeles]) retirerMesh(o?.mesh);
   };
 
   const sprayAntiInfection = () => {
@@ -1491,19 +1668,8 @@ export default function setup(api) {
     S.msg = "Infection neutralisée sur l’allié le plus proche (coût : 5 ravitaillements).";
   };
 
-  const poserBarbeles = () => {
-    const g = g0(), a = g && (ancre(g) || ciblesAmies(g)[0]);
-    if (!g || !a) { S.msg = "Aucun Dropnaut disponible pour poser des barbelés."; return; }
-    S.barbeles = S.barbeles.filter(b => b.until > g.time);
-    if (S.barbeles.length >= 3) { S.msg = "Trois barbelés au maximum."; return; }
-    if ((g.fob?.supply || 0) < 6) { S.msg = "Il faut 6 ravitaillements pour poser des barbelés."; return; }
-    const p = pointProche(g, a, 8); if (!p) { S.msg = "Pas de place pour des barbelés ici."; return; }
-    g.fob.supply -= 6;
-    S.barbeles.push({ x: p.x, z: p.z, until: g.time + 120 });
-    S.msg = "Barbelés posés : infectés ralentis et blessés dans la zone pendant 2 min (coût : 6 ravitaillements).";
-  };
   const gererBarbeles = (g) => {
-    S.barbeles = S.barbeles.filter(b => b.until > g.time);
+    S.barbeles = S.barbeles.filter(b => { if (b.until > g.time) return true; retirerMesh(b.mesh); return false; });
     for (const b of S.barbeles) {
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + g.time;
@@ -1522,12 +1688,15 @@ export default function setup(api) {
   };
 
   const gererPieges = (g) => {
-    if (S.leurre && g.time >= S.leurre.until) S.leurre = null;
+    if (S.leurre && g.time >= S.leurre.until) { retirerMesh(S.leurre.mesh); S.leurre = null; }
     S.pieges = S.pieges.filter(p => {
-      if (g.time >= p.until) return false;
+      if (g.time >= p.until) { retirerMesh(p.mesh); return false; }
       if (g.time < p.armed) return true;
+      if (Math.floor(g.time) % 2 === 0) try { g.fx?.glow?.spawn({ x: p.x + 0.24, y: 0.15, z: p.z - 0.18, vx: 0, vy: 0, vz: 0, life: 0.5, s0: 0.25, s1: 0.1, a: 1, c0: [1, 0.15, 0.1] }); } catch (_) {}  // voyant armé
       const cible = [...vivants].find(e => e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= 3.2);
       if (!cible) return true;
+      retirerMesh(p.mesh);
+      try { g.fx?.explosion?.(p.x, p.z, 1); g.fx?.decal?.(p.x, p.z, "crater", 2.5); } catch (_) {}
       for (const e of [...vivants]) if (e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= 4.5) {
         try { e.damage(e._zombie === "colosse" || BOSS.has(e._zombie) ? 100 : 180, null, g, { zone: "torso" }); } catch (_) {}
       }
@@ -1889,9 +2058,9 @@ export default function setup(api) {
   section(pD, "Actions sur le terrain");
   const gD = el("div", "zm-cartes"); pD.append(gD);
   const actions = [
-    carte(gD, "leurre", "Leurre sonore", "Attire les infectés proches 16 s.", placerLeurre),
-    carte(gD, "mine", "Mine improvisée", "Explose au passage d'un infecté.", poserPiege),
-    carte(gD, "barbeles", "Barbelés", "Ralentissent et blessent 2 min.", poserBarbeles),
+    carte(gD, "leurre", "Leurre sonore", "Cliquez, puis posez-le sur le terrain : attire les infectés 16 s.", () => demarrerPlacement("leurre")),
+    carte(gD, "mine", "Mine improvisée", "Cliquez, puis posez-la : explose au passage d'un infecté.", () => demarrerPlacement("mine")),
+    carte(gD, "barbeles", "Barbelés", "Cliquez, puis posez l'anneau : ralentit et blesse 2 min.", () => demarrerPlacement("barbeles")),
     carte(gD, "spray", "Spray anti-infection", "Soigne l'allié infecté le plus proche.", sprayAntiInfection),
   ];
   [4, 8, 6, 5].forEach((c, i) => { actions[i].cout.textContent = c + " ravit."; actions[i]._cout = c; });
@@ -1899,6 +2068,9 @@ export default function setup(api) {
   const gL = el("div", "zm-cartes"); pD.append(gL);
   const cLarg = carte(gL, "largage", "Appeler un largage", "Hélicoptère MED-EVAC : caisse sous parachute, fumée verte.", () => { const g = g0(); if (g) S.msg = lancerLargage(g, true) ? "Hélicoptère en route : suivez la fumée verte." : (S.msg || "Largage impossible pour l'instant."); });
   cLarg.cout.textContent = "gratuit";
+  const cEnvoi = carte(gL, "infirmier", "Envoyer un soldat", "Votre soldat le plus proche va chercher la caisse au sol.", envoyerChercher);
+  cEnvoi.c.querySelector?.("svg path")?.setAttribute?.("d", "M5 12h12M13 7l5 5-5 5M5 5v14");
+  cEnvoi.cout.textContent = "";
   inter(pD, "Largages automatiques", "largage", () => { const g = g0(); if (g) S.largageAt = g.time + 60; }, "toutes les 3 à 5 min");
   section(pD, "Bâtiments");
   inter(pD, "Projecteurs des miradors", "projecteurs", null, "allumés en permanence (sinon : la nuit)", ["toujours", "nuit"]);
@@ -1951,6 +2123,8 @@ export default function setup(api) {
       c.c.title = !caserne ? "Construisez d'abord la Caserne biohazard (Défense › Zombie)" : "";
     }
     cLarg.note.textContent = LARG ? "en cours" : "";
+    cEnvoi.c.disabled = !(LARG && LARG.pose);
+    cEnvoi.note.textContent = LARG && LARG.pose ? "caisse au sol" : "pas de caisse";
     cLarg.c.disabled = !!LARG;
     const nRec = g ? g.units.filter(u => u.alive && typeRecrue(u)).length : 0;
     piedG.textContent = "Survécues " + S.survecues + " · record " + S.record + " · total tués " + S.tuesTotal + " · recrues " + nRec;
@@ -2034,6 +2208,7 @@ export default function setup(api) {
 
   // outil de test : window.__zombiesLargage() appelle un largage tout de suite
   window.__zombiesLargage = () => { const g = g0(); return g ? lancerLargage(g, true) : false; };
+  window.__zombiesPoser = (type) => demarrerPlacement(type);
   // outil de test : window.__zombiesSpawn(x, z, "marcheur", 3) fait apparaître des infectés à un endroit précis
   window.__zombiesSpawn = (x, z, cle = "marcheur", n = 1) => {
     const g = g0(); if (!g) return 0; let k = 0;
@@ -2229,5 +2404,5 @@ export default function setup(api) {
   };
   requestAnimationFrame(boucleFps);
 
-  return () => { try { nettoyerLargage(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; delete window.__zombiesLargage; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
+  return () => { try { nettoyerLargage(); } catch (_) {} try { nettoyerPose(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; delete window.__zombiesLargage; delete window.__zombiesPoser; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
 }
