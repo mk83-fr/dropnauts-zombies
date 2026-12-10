@@ -1,4 +1,4 @@
-// Mod Zombies v0.21.0 : Poste de contrôle retiré du mod
+// Mod Zombies v0.22.0 : degrés d'infection selon la blessure, soins à l'hôpital de campagne
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -29,7 +29,7 @@ const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (épa
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.21.0";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.22.0";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -48,16 +48,16 @@ export default function setup(api) {
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
-              butin: "oui", tenues: "oui", volume: "100", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
+              butin: "oui", tenues: "oui", hopital: "oui", volume: "100", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "record", "tuesTotal"];
+  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "record", "tuesTotal"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
-    for (const k of ["sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if (["40", "70", "100", "140"].includes(String(r.volume))) S.volume = String(r.volume);
     if ([45, 90, 180].includes(+r.intervalle)) S.intervalle = +r.intervalle;
@@ -408,7 +408,7 @@ export default function setup(api) {
     voix(cle, 1 - d / 90, pan);
   };
 
-  const ciblesAmies = (g) => (g.units || []).filter(u => u.alive && u.side === "friendly" && !u.extracted && !u.mounted && !u.boarded && !u.interior);
+  const ciblesAmies = (g) => (g.units || []).filter(u => u.alive && u.side === "friendly" && !u.extracted && !u.mounted && !u.boarded && !u.interior && !u._zSoins);
   const estMur = (s) => s.kind === "barrier" || /wall|barrier|hesco/i.test(String(s.kind || "")) || !!(s.def?.wall || s.def?.barrier);
   // Dans le jeu, def.size est un tableau [largeur, profondeur] : on prend le plus grand côté.
   const rayonStructure = (s) => {
@@ -516,7 +516,7 @@ export default function setup(api) {
     try {
       if (cible.unite && typeof cible.unite.damage === "function") {
         cible.unite.damage(t.degats * (cible.unite._zTenue === "emeute" ? 0.6 : 1), e, g, { zone: "torso" }); // armure anti-émeute : -40 %
-        if (e._zombie === "marcheur" || e._zombie === "coureur" || e._zombie === "saboteur") infecter(cible.unite, g);
+        if (DEGRE_SOURCE[e._zombie] && e._zombie !== "cracheur") infecter(cible.unite, g, DEGRE_SOURCE[e._zombie]);
         touche = true;
       } else if (cible.structure && g.fob?.damageStructure) {
         // attaquant null : dégâts de mêlée exacts, sans le calcul d'armure lié à l'arme masquée du soldat de base
@@ -549,20 +549,31 @@ export default function setup(api) {
   // Infection évolutive : chaque morsure (au plus une par 4 s) aggrave le stade (1 à 3).
   // Fièvre : dégâts périodiques (jamais sous 20 % de vie) et ralentissement croissant.
   // Un allié qui meurt infecté se relève en infecté ; le spray anti-infection le sauve.
-  const infecter = (u, g, secondes = 40) => {
-    if (typeof u.speed !== "number" || u.speed <= 0) return;
+  // --- degrés d'infection selon la blessure ---
+  const DEGRES = {
+    1: { nom: "légère", cause: "griffé", fievre: 1, plancher: 0.2, ralenti: 0.9, duree: 30, soins: 8, couleur: [0.85, 1, 0.3] },
+    2: { nom: "modérée", cause: "mordu", fievre: 3, plancher: 0.2, ralenti: 0.8, duree: 60, soins: 15, couleur: [0.4, 1, 0.3] },
+    3: { nom: "chimique", cause: "aspergé d'acide", fievre: 4, plancher: 0.15, ralenti: 0.75, duree: 45, soins: 20, couleur: [0.3, 0.9, 1] },
+    4: { nom: "grave", cause: "lacéré", fievre: 6, plancher: 0, ralenti: 0.6, duree: Infinity, soins: 30, couleur: [1, 0.25, 0.2] },
+  };
+  const DEGRE_SOURCE = { coureur: 1, derive: 1, hurleur: 1, marcheur: 2, saboteur: 2, combinaison: 2, porteur: 2, cracheur: 3, acide: 3, colosse: 4, boss: 4, reine: 4, mastodonte: 4 };
+  const nomUnite = (u) => u.name || (u.civilian ? "Un civil" : "Un allié");
+  const infecter = (u, g, degre = 2) => {
+    if (typeof u.speed !== "number" || u.speed <= 0 || u._zSoins) return;
     if (g.time < (u._zImmun || 0)) return; // décontaminé récemment
     if (u._zTenue === "infirmier" || u._zTenue === "brancardier") return; // combinaison étanche
+    const D = DEGRES[degre] || DEGRES[2];
     let inf = u._zInf;
     const nouveau = !inf || g.time >= inf.fin;
-    if (nouveau) inf = u._zInf = { stade: 0, dernier: -99, prochain: g.time + 2, fin: 0 };
-    if (nouveau && S.bilan) S.bilan.infectes++;
-    if (g.time - inf.dernier >= 4 && inf.stade < 3) { inf.stade++; inf.dernier = g.time; }
-    inf.fin = g.time + secondes;
-    appliquerRalentissement(u, g, "infection", secondes, [1, 0.8, 0.7, 0.6][inf.stade]);
+    if (nouveau) { inf = u._zInf = { degre, debut: g.time, prochain: g.time + 2, fin: g.time + D.duree }; if (S.bilan) S.bilan.infectes++; }
+    else if (degre > inf.degre) { inf.degre = degre; inf.debut = g.time; inf.fin = Math.max(inf.fin, g.time + D.duree); }
+    else { inf.fin = Math.max(inf.fin, g.time + Math.min(D.duree, 30)); return; }
+    appliquerRalentissement(u, g, "infection", Math.min(D.duree, 600), D.ralenti);
     infectes.add(u);
-    if (nouveau) { S.msg = "Un allié est infecté ! Le spray anti-infection peut le sauver."; try { g.alert?.("Un allié est infecté !", "warn", 3); } catch (_) {} }
+    S.msg = nomUnite(u) + " a été " + D.cause + " : infection " + D.nom + (degre === 4 ? " — direction l'hôpital, vite !" : ".");
+    if (degre === 4 || g.time - (S._alerteInf || -99) > 3) { S._alerteInf = g.time; try { g.alert?.(S.msg, "warn", 4); } catch (_) {} }
   };
+  const guerirInfection = (u) => { delete u._zInf; infectes.delete(u); };
   const gererInfection = (g) => {
     for (const u of [...infectes]) {
       const inf = u._zInf;
@@ -580,17 +591,19 @@ export default function setup(api) {
         } catch (err) { console.warn("[zombies] transformation", err); }
         continue;
       }
-      if (u.civilian && inf.stade >= 3) {
-        if (inf.civT === undefined) {
-          inf.civT = g.time;
-          try { g.alert?.("Un civil est gravement infecté ! Utilise le spray avant qu'il ne se transforme.", "warn", 5); } catch (_) {}
-        } else if (g.time - inf.civT >= 15) {
+      if (u._zSoins) { inf.prochain = g.time + 2; continue; } // soigné à l'hôpital : pas de fièvre
+      const limite = u.civilian ? (inf.degre >= 2 ? 40 : Infinity) : (inf.degre >= 4 ? 120 : Infinity);
+      if (limite < Infinity) {
+        if (inf.alerteT === undefined && g.time - inf.debut >= limite - 20) {
+          inf.alerteT = g.time;
+          try { g.alert?.(nomUnite(u) + " va se transformer dans 20 s ! Hôpital, décontamination ou spray.", "warn", 5); } catch (_) {}
+        } else if (g.time - inf.debut >= limite) {
           const x = u.pos.x, z = u.pos.z;
           infectes.delete(u); delete u._zInf;
           try { u.damage(99999, null, g, { zone: "torso" }); } catch (_) {}
           if (vivants.size < MAX_VIVANTS + 10 && creer(g, x, z, "marcheur", null)) {
             try { g.invalidateTargets?.(); } catch (_) {}
-            S.msg = "Un civil infecté s'est transformé !";
+            S.msg = nomUnite(u) + " s'est transformé en infecté !";
             try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
           }
           continue;
@@ -600,8 +613,9 @@ export default function setup(api) {
       if (g.time >= inf.prochain) {
         inf.prochain = g.time + 2;
         try {
-          if (typeof u.hp === "number" && typeof u.maxHp === "number" && u.hp > u.maxHp * 0.2 && typeof u.damage === "function") u.damage(2 + 2 * inf.stade, null, g, { zone: "torso" });
-          g.fx?.glow?.spawn({ x: u.pos.x, y: 1.3, z: u.pos.z, vx: 0, vy: 0.4, vz: 0, life: 0.8, s0: 0.5, s1: 0.2, a: 0.7, c0: [0.4, 1, 0.3] });
+          const D = DEGRES[inf.degre] || DEGRES[2];
+          if (typeof u.hp === "number" && typeof u.maxHp === "number" && u.hp > u.maxHp * D.plancher && typeof u.damage === "function") u.damage(D.fievre, null, g, { zone: "torso" });
+          g.fx?.glow?.spawn({ x: u.pos.x, y: 1.3, z: u.pos.z, vx: 0, vy: 0.4, vz: 0, life: 0.8, s0: 0.5, s1: 0.2, a: 0.7, c0: D.couleur });
         } catch (_) {}
       }
     }
@@ -886,12 +900,73 @@ export default function setup(api) {
           u._zImmun = g.time + 30;
         } else if (st.kind === KH && d < 12) {
           if (typeof u.hp === "number" && typeof u.maxHp === "number" && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + 4);
-          if (u._zInf) { u._zHop = (u._zHop || 0) + 1; if (u._zHop >= 5) { u._zHop = 0; guerir(u, "Hôpital de campagne : un allié est guéri de l'infection."); } }
+          // la guérison se fait à l'intérieur : voir gererHopital
         }
       }
     }
     // (ralentissement du poste de contrôle retiré avec le bâtiment)
     for (const e of vivants) if (e._zCtrl) { e._zCtrl = false; if (!e._zBarb && !e._zCharge) e.speed = e._zVitBase; }
+  };
+
+  // --- l'hôpital de campagne : les infectés y vont, entrent, et ressortent guéris ---
+  const CAPACITE_HOP = 6;
+  const entreeHopital = (g, st) => { // devant la porte (pignon avant du modèle)
+    const lx = -1.0, lz = 4.7, y = st.yaw || 0;
+    const x = st.x + lx * Math.cos(y) + lz * Math.sin(y), z = st.z - lx * Math.sin(y) + lz * Math.cos(y);
+    try { const q = g.nav.nearestFree(x, z, 6); if (q) return Array.isArray(q) ? { x: g.nav.minX + q[0] + 0.5, z: g.nav.minZ + q[1] + 0.5 } : { x: q.x, z: q.z }; } catch (_) {}
+    return { x, z };
+  };
+  const allerA = (g, u, x, z) => { // même ordre que le jeu pour « aller à un point »
+    try {
+      const path = g.nav.findPath(u.pos.x, u.pos.z, x, z);
+      if (!path || typeof u.setPath !== "function") return false;
+      u.setPath(path); u.order = { type: "move" }; u.target = null; u.post = { x, z, settle: true }; u.postT = g.time;
+      return true;
+    } catch (_) { return false; }
+  };
+  const cacher = (u, oui) => { try { if (u.mesh) u.mesh.visible = !oui; if (u.ring) u.ring.visible = !oui; } catch (_) {} };
+  const sortirHopital = (g, u, gueri) => {
+    const so = u._zSoins; if (!so) return;
+    u._zSoins = null; cacher(u, false);
+    if (gueri) { guerirInfection(u); u._zImmun = g.time + 20; }
+    u.post = { x: so.x, z: so.z, settle: true }; u.postT = g.time;
+    const msg = nomUnite(u) + (gueri ? " sort de l'hôpital, guéri(e)." : " sort de l'hôpital détruit, toujours infecté !");
+    S.msg = msg; try { g.alert?.(msg, "warn", 3); } catch (_) {}
+  };
+  const gererHopital = (g) => {
+    const hops = (g.fob?.structures || []).filter(st => st.kind === KH && st.built && st.alive && !st.wrecked);
+    for (const u of g.units) {
+      const so = u._zSoins;
+      if (so) {
+        if (!u.alive) { u._zSoins = null; continue; }
+        if (!hops.includes(so.st)) { sortirHopital(g, u, false); continue; }
+        u.pos.x = so.x; u.pos.z = so.z; u.order = null; u.target = null;
+        if (typeof u.hp === "number" && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + 5);
+        if (g.time >= so.fin) sortirHopital(g, u, true);
+        continue;
+      }
+      if (S.hopital !== "oui" || !hops.length || !u._zInf || !u.alive || u.side !== "friendly") continue;
+      if (u.mounted || u.boarded || u.isVehicle || u.carriedBy || u.downed || u.extracted) continue;
+      let best = null, dmin = Infinity;
+      for (const st of hops) { const d = Math.hypot(st.x - u.pos.x, st.z - u.pos.z); if (d < dmin) { dmin = d; best = st; } }
+      const e = entreeHopital(g, best);
+      const d = Math.hypot(e.x - u.pos.x, e.z - u.pos.z);
+      const occupes = g.units.filter(v => v._zSoins?.st === best).length;
+      if (d < 2.4 && occupes < CAPACITE_HOP) {
+        const D = DEGRES[u._zInf.degre] || DEGRES[2];
+        u._zSoins = { st: best, fin: g.time + D.soins, x: e.x, z: e.z };
+        try { u.setPath?.(null); } catch (_) {}
+        u.order = null; u.target = null; cacher(u, true);
+        S.msg = nomUnite(u) + " entre à l'hôpital (infection " + D.nom + " : " + D.soins + " s de soins).";
+        try { g.alert?.(S.msg, "warn", 3); } catch (_) {}
+        try { g.invalidateTargets?.(); } catch (_) {}
+        continue;
+      }
+      if (u._zVersHop !== best || g.time >= (u._zOrdreAt || 0)) {
+        u._zVersHop = best; u._zOrdreAt = g.time + 4;
+        if (d >= 2.4) allerA(g, u, e.x, e.z);
+      }
+    }
   };
 
   const restaurerRalentis = (g) => {
@@ -1084,6 +1159,7 @@ export default function setup(api) {
         for (const u of ciblesAmies(g)) if (Math.hypot(u.pos.x - zone.x, u.pos.z - zone.z) <= 4.5) {
           try { u.damage?.(7, zone.source, g, { zone: "torso" }); } catch (_) {}
           ralentirAcide(u, g, 4);
+          infecter(u, g, 3);
         }
       }
       return true;
@@ -1200,6 +1276,7 @@ export default function setup(api) {
     gererInfection(g);
     gererBarbeles(g);
     try { gererBatiments(g); } catch (err) { console.warn("[zombies] bâtiments", err); }
+    try { gererHopital(g); } catch (err) { console.warn("[zombies] hôpital", err); }
     try { habiller(g); bonusTenues(g); } catch (err) { console.warn("[zombies] tenues", err); }
     S.bruits = S.bruits.filter(b => b.until > g.time);
     gererZonesAcide(g);
@@ -1304,6 +1381,7 @@ export default function setup(api) {
       if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; }
     }),
     liste("Vagues thématiques :", { oui: "Activées (meute, nuée, blindée, silencieuse)", non: "Coupées" }, "themes"),
+    liste("Infectés vers l'hôpital :", { oui: "Automatique (ils vont se faire soigner)", non: "Non (seulement spray, quarantaine, décontamination)" }, "hopital"),
     liste("Volume des sons :", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; }),
     liste("Réaction aux bruits :", { oui: "Activée (tirs et explosions attirent les infectés)", non: "Coupée" }, "bruit", () => { S.bruits = []; }),
     liste("Plafond d'infectés :", { oui: "Adaptatif (selon les images/s)", non: "Fixe (80)" }, "adaptatif", () => { if (S.adaptatif !== "oui") MAX_VIVANTS = 80; }),
@@ -1422,6 +1500,7 @@ export default function setup(api) {
     if (arretFps) return;
     fpsN++;
     const gj = g0();
+    if (gj) for (const u of gj.units) if (u._zSoins && u.mesh?.visible) cacher(u, true);
     if (gj && assiegees.size) for (const st of assiegees) {
       if (st.wrecked || !st.alive || st.removed || gj.time - (st._zHit ?? -99) > 4) { assiegees.delete(st); st._zHpMin = undefined; continue; }
       if (st.hp > st._zHpMin) st.hp = st._zHpMin;

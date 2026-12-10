@@ -42,6 +42,6 @@ export const BATIMENTS = {
   "nav": 1,
   "cat": "defence",
   "prop": "mickael.zombies:hopital",
-  "info": "soigne 4 PV/s et guérit l'infection en 5 s des alliés à moins de 12 m"
+  "info": "les infectés y entrent et ressortent guéris (8 à 30 s selon le degré, 6 patients) ; soigne 4 PV/s à 12 m"
  }
 };
