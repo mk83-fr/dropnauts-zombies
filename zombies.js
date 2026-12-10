@@ -1,4 +1,4 @@
-// Mod Zombies v0.10.1 : ciblage robuste (ignore les bâtiments détruits ou inaccessibles, anti-blocage)
+// Mod Zombies v0.10.2 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -552,8 +552,22 @@ export default function setup(api) {
     if (e.alive) try { e.damage(99999, null, g, { zone: "torso" }); } catch (_) {}
   };
 
+  // Un infecté coincé sur une cellule bloquée (ruines, débris) ne peut plus calculer de chemin : on le replace
+  // sur la cellule libre la plus proche (6 cases au plus) et on efface son chemin.
+  const debloquer = (g, e) => {
+    try {
+      const f = g.nav?.nearestFree(e.pos.x, e.pos.z, 6); if (!f) return false;
+      const q = Array.isArray(f) ? { x: g.nav.minX + f[0] + 0.5, z: g.nav.minZ + f[1] + 0.5 } : { x: f.x, z: f.z };
+      const d = Math.hypot(q.x - e.pos.x, q.z - e.pos.z);
+      if (d < 0.9) return false; // déjà sur une cellule libre
+      e.pos.x = q.x; e.pos.z = q.z;
+      e.path = null; e._pq = null; e._stk = null;
+      return true;
+    } catch (_) { return false; }
+  };
   const capaciteSpeciale = (g, e) => {
     if (!e.alive) return;
+    if (e._zApresRuine && g.time >= e._zApresRuine) { e._zApresRuine = 0; if (debloquer(g, e)) e._zDebloque = (e._zDebloque || 0) + 1; }
     // cible détruite ou disparue : on en cherche tout de suite une autre
     if (e._zCible && cibleInvalide(e._zCible)) { e._zCible = null; e._zNextTag = 0; e._zLast = null; }
     // anti-blocage : immobile depuis 6 s sans frapper, sans incantation ni détonation => on ignore la cible actuelle
@@ -561,7 +575,9 @@ export default function setup(api) {
     if (!L || Math.hypot(e.pos.x - L.x, e.pos.z - L.z) > 1.2) e._zLast = { x: e.pos.x, z: e.pos.z, t: g.time };
     else if (g.time - L.t >= 6 && g.time - (e._zTouche ?? -99) > 6 && !e._zDetonneAt && g.time >= (e._zHowlUntil || 0)) {
       ignorer(g, e, e._zCible);
+      const replace = debloquer(g, e);
       e._zCible = null; e._zNextTag = 0; e._zLast = { x: e.pos.x, z: e.pos.z, t: g.time };
+      e._zDebloque = (e._zDebloque || 0) + (replace ? 1 : 0);
     }
     if (S.leurre && g.time < S.leurre.until && Math.hypot(e.pos.x - S.leurre.x, e.pos.z - S.leurre.z) < 55) {
       poursuivre(g, e, { pos: S.leurre });
@@ -1060,13 +1076,48 @@ export default function setup(api) {
     }));
     offs.push(api.on("structureWrecked", (jeu, st) => {
       const g = g0();
-      if (g && st) for (const z of vivants) if (z._zCible === st) { z._zCible = null; z._zNextTag = 0; }
+      if (g && st) for (const z of vivants) {
+        if (z._zCible === st) { z._zCible = null; z._zNextTag = 0; }
+        if (z.alive && Math.hypot(z.pos.x - st.x, z.pos.z - st.z) < 12) { ignorer(g, z, st, 120); z._zNextTag = 0; z._zLast = null; z._zApresRuine = g.time + 4; }
+      }
       if (!g || !st || g.time - (st._zHit ?? -99) > 4) return;
       const m = (st.def?.name || "Bâtiment") + " détruit par les infectés !";
       S.msg = m;
       try { g.alert?.(m, "warn", 4); } catch (_) {}
     }));
   } catch (err) { console.warn("[zombies] événements", err); }
+
+  // --- diagnostic : window.__zombiesDebug() décrit l'état de chaque infecté ---
+  window.__zombiesDebug = () => {
+    const g = g0(); if (!g) return null;
+    const S2 = g.fob?.structures || [];
+    return [...vivants].filter(e => e.alive).map(e => {
+      const proche = S2.map(s2 => ({ s: s2, edge: Math.hypot(s2.x - e.pos.x, s2.z - e.pos.z) - rayonStructure(s2) })).sort((a, b) => a.edge - b.edge)[0];
+      let libre = null; try { const f = g.nav.nearestFree(e.pos.x, e.pos.z, 6); libre = Array.isArray(f) ? Math.hypot(g.nav.minX + f[0] + 0.5 - e.pos.x, g.nav.minZ + f[1] + 0.5 - e.pos.z) : f ? Math.hypot(f.x - e.pos.x, f.z - e.pos.z) : null; } catch (_) {}
+      return {
+        type: e._zombie, pos: [Math.round(e.pos.x), Math.round(e.pos.z)],
+        cible: e._zCible ? (e._zCible.kind || "unité") : null,
+        procheStructure: proche ? { kind: proche.s.kind, edge: +proche.edge.toFixed(1), alive: proche.s.alive, built: proche.s.built, wrecked: !!proche.s.wrecked, ignoree: !!(e._zIgn && e._zIgn.has(proche.s)) } : null,
+        immobileDepuis: e._zLast ? +(g.time - e._zLast.t).toFixed(1) : null,
+        dernierCoup: e._zTouche !== undefined ? +(g.time - e._zTouche).toFixed(1) : null,
+        ignores: e._zIgn ? e._zIgn.size : 0, debloque: e._zDebloque || 0,
+        decalageCelluleLibre: libre !== null ? +libre.toFixed(2) : null, chemin: e.path ? e.path.length : null,
+      };
+    });
+  };
+
+  // outil de test : window.__zombiesSpawn(x, z, "marcheur", 3) fait apparaître des infectés à un endroit précis
+  window.__zombiesSpawn = (x, z, cle = "marcheur", n = 1) => {
+    const g = g0(); if (!g) return 0; let k = 0;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 2;
+      const pt = g.nav.nearestFree(x + Math.cos(a) * r, z + Math.sin(a) * r, 6);
+      const q = pt ? (Array.isArray(pt) ? { x: g.nav.minX + pt[0] + 0.5, z: g.nav.minZ + pt[1] + 0.5 } : pt) : null;
+      if (q && creer(g, q.x, q.z, TYPES[cle] ? cle : "marcheur", null)) k++;
+    }
+    try { g.invalidateTargets?.(); } catch (_) {}
+    return k;
+  };
 
   // --- plafond d'infectés adaptatif selon les images par seconde ---
   let arretFps = false, fpsN = 0, fpsT = performance.now();
@@ -1089,5 +1140,5 @@ export default function setup(api) {
   };
   requestAnimationFrame(boucleFps);
 
-  return () => { arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
+  return () => { delete window.__zombiesDebug; delete window.__zombiesSpawn; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
 }
