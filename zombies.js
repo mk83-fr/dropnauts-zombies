@@ -1,4 +1,4 @@
-// Mod Zombies v0.26.0 : centre de recrutement biohazard
+// Mod Zombies v0.26.1 : correction du recrutement (classe de soldat)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -837,7 +837,10 @@ export default function setup(api) {
     const n = g.units.filter(u => u.alive && typeRecrue(u) === type).length;
     if (n >= MAX_RECRUES) { S.msg = "Maximum atteint : " + MAX_RECRUES + " " + R.nom.toLowerCase() + "s."; return; }
     if ((g.fob?.supply || 0) < R.cout) { S.msg = "Pas assez de ravitaillement (" + R.cout + " requis)."; return; }
-    const ref = g.units.find(u => u.side === "friendly" && u.body && !u.civilian);
+    // classe d'un vrai soldat (pas un véhicule ni un civil) pour créer la recrue
+    const ROLES = new Set(["rifleman", "medic", "gunner", "engineer", "recon", "leader"]);
+    const estSoldat = u => u && u.side === "friendly" && u.body && !u.civilian && !u.colonist && !u.isVehicle && !u.vehicle && !u.isCraft && ROLES.has(u.role);
+    const ref = (g.squad || []).find(estSoldat) || g.units.find(estSoldat);
     const U = ref && Object.getPrototypeOf(ref).constructor;
     if (!U) { S.msg = "Aucune unité alliée de référence : recrutement impossible pour l'instant."; return; }
     const st = bat && bats.includes(bat) ? bat : bats[Math.floor(Math.random() * bats.length)];
