@@ -1,4 +1,4 @@
-// Mod Zombies v0.13.0 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
+// Mod Zombies v0.13.1 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -435,7 +435,7 @@ export default function setup(api) {
     for (const b of S.bruits) {
       if (b.until <= g.time) continue;
       const d = Math.hypot(b.x - e.pos.x, b.z - e.pos.z);
-      if (d < 6) { e._zBruitIgn = g.time + 25; continue; } // arrivé sur place : le bruit ne retient plus l'infecté
+      if (d < 15) { e._zBruitIgn = g.time + 25; continue; } // arrivé sur place : le bruit ne retient plus l'infecté
       try { if (g.nav && g.nav.at(b.x, b.z) !== 0) continue; } catch (_) {} // source de bruit sur une cellule bloquée (bâtiment) : inaccessible
       if (d <= b.r && d < dm) { dm = d; meilleur = b; }
     }
@@ -614,7 +614,7 @@ export default function setup(api) {
     } else if (e._zombie === "explosif") poursuivre(g, e, defenseRegroupee(g, e));
     else {
       const proche = cibleProche(g, e, Infinity, true);
-      const bruit = proche && proche.distance < 10 ? null : bruitProche(g, e);
+      const bruit = proche && proche.distance < 60 ? null : bruitProche(g, e);
       e._zCible = bruit ? null : (proche?.structure || proche?.unite || null);
       poursuivre(g, e, bruit ? { pos: bruit } : proche);
     }
@@ -1117,6 +1117,7 @@ export default function setup(api) {
     }));
     offs.push(api.on("blast", (x, z, puissance, jeu, source) => {
       if (source?._zombie || !Number.isFinite(x) || !Number.isFinite(z)) return;
+      for (const z2 of vivants) if (z2.alive && Math.hypot(z2.pos.x - x, z2.pos.z - z) < 15) return; // tir sur les infectés eux-mêmes
       noter(x, z, 90 * Math.max(0.5, Math.min(2, puissance ?? 1)));
     }));
     offs.push(api.on("structureWrecked", (jeu, st) => {
