@@ -1,4 +1,4 @@
-// Mod Zombies v0.24.0 : portail grillagé automatique
+// Mod Zombies v0.25.0 : le portail se raccorde au grillage
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -29,7 +29,7 @@ const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (épa
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.24.0";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.25.0";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -1492,6 +1492,50 @@ export default function setup(api) {
   };
 
   // --- plafond d'infectés adaptatif selon les images par seconde ---
+  // --- raccord portail / grillage ---
+  const segmentsGrillage = (g) => (g.fob?.structures || []).filter(s => s.kind === KG && !s.removed && !s.wrecked);
+  // Le portail posé près d'une ligne de grillage se recale dans l'axe de cette ligne.
+  const alignerPortail = (g, st) => {
+    let best = null, dmin = 7;
+    for (const f of segmentsGrillage(g)) { const d = Math.hypot(f.x - st.x, f.z - st.z); if (d < dmin) { dmin = d; best = f; } }
+    if (!best) return;
+    let yaw = best.yaw || 0;
+    if (Math.abs(Math.cos(yaw - (st.yaw || 0))) < 0.5) return; // ligne perpendiculaire : on ne touche à rien
+    const dx = Math.cos(yaw), dz = -Math.sin(yaw);               // axe x local de la ligne, dans le monde
+    const t = (st.x - best.x) * dx + (st.z - best.z) * dz;
+    const perp = Math.hypot(st.x - (best.x + dx * t), st.z - (best.z + dz * t));
+    if (perp > 3) return;
+    if (Math.cos(yaw - (st.yaw || 0)) < 0) yaw += Math.PI;        // garde le sens choisi par le joueur
+    st.x = best.x + dx * t; st.z = best.z + dz * t; st.yaw = yaw;
+    if (st.pos) { st.pos.x = st.x; st.pos.z = st.z; }
+    if (st.g) { st.g.position.x = st.x; st.g.position.z = st.z; st.g.rotation.y = yaw; }
+  };
+  // De chaque côté, un panneau grillagé comble l'espace (jusqu'à 4 m) jusqu'au segment de grillage aligné le plus proche.
+  const raccorder = (g, st) => {
+    if (!MODELE?.creerRaccord || !st.g) return;
+    const y = st.yaw || 0, c = Math.cos(y), s = Math.sin(y);
+    const gaps = [0, 0];
+    for (const f of segmentsGrillage(g)) {
+      if (Math.abs(Math.sin((f.yaw || 0) - y)) > 0.17) continue;      // pas parallèle
+      const dx = f.x - st.x, dz = f.z - st.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+      if (Math.abs(lz) > 0.6) continue;                               // pas dans l'axe
+      const fin = Math.abs(lx) - 2.0;                                 // extrémité du segment la plus proche du portail
+      const gap = fin - 2.6;
+      if (gap > 0.1 && gap < 4) { const k = lx < 0 ? 0 : 1; gaps[k] = gaps[k] ? Math.min(gaps[k], gap) : gap; }
+    }
+    const cle = gaps.map(v => v.toFixed(2)).join("|");
+    if (cle === st._zRaccCle && (st._zRacc || []).every(m => m.parent === st.g)) return;
+    for (const m of st._zRacc || []) m.parent?.remove(m);
+    st._zRacc = []; st._zRaccCle = cle; st._zGap = gaps;
+    const ref = g.units.find(u => u.body && u.mesh)?.mesh; if (!ref) return;
+    gaps.forEach((gap, k) => {
+      if (!gap) return;
+      const m = MODELE.creerRaccord(ref, gap + 0.1); if (!m) return;
+      m.position.set((k ? 1 : -1) * (2.6 + gap / 2), 0, 0);
+      st.g.add(m); st._zRacc.push(m);
+    });
+  };
+
   // --- portail grillagé : battants animés, ouverts pour les alliés, fermés aux infectés ---
   let portT = performance.now();
   const gererPortails = (g) => {
@@ -1506,6 +1550,8 @@ export default function setup(api) {
         const v = MODELE.creerVantaux(ref, 5.2); if (!v) continue;
         st.g.add(v.gauche); st.g.add(v.droite); st._zV = v; st._zOuv = st._zOuv || 0;
       }
+      if (!st._zAligne) { st._zAligne = true; alignerPortail(g, st); }
+      if (now >= (st._zRaccAt || 0)) { st._zRaccAt = now + 1000; raccorder(g, st); }
       const y = st.yaw || 0, c = Math.cos(y), s = Math.sin(y);
       const local = (x, z) => { const dx = x - st.x, dz = z - st.z; return [dx * c - dz * s, dx * s + dz * c]; };
       let allie = false;
@@ -1521,7 +1567,7 @@ export default function setup(api) {
       if (st._zOuv < 0.6) for (const e of vivants) {
         if (!e.alive) continue;
         const [lx, lz] = local(e.pos.x, e.pos.z);
-        if (Math.abs(lx) < 2.75 && Math.abs(lz) < 0.7) {
+        if (lx > -2.75 - (st._zGap?.[0] || 0) && lx < 2.75 + (st._zGap?.[1] || 0) && Math.abs(lz) < 0.7) {
           const nz = (lz >= 0 ? 1 : -1) * 0.75;
           e.pos.x = st.x + lx * c + nz * s; e.pos.z = st.z - lx * s + nz * c;
           e._zCible = st; e._zNextTag = 0;

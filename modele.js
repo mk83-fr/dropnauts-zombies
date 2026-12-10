@@ -626,6 +626,45 @@ export function creerVantaux(refObj, largeur = 5.2) {
   return { gauche, droite };
 }
 
+
+// ---- panneau de raccord : comble l'espace entre le portail et la ligne de grillage ----
+// centré sur l'origine, longueur L le long de x ; mêmes hauteurs que le grillage du mod
+function piecesRaccord(L) {
+  const v = nouveau(), tube = 0x8d9190, fil = 0xa9aeae, lame = 0xc4c9c9;
+  for (const y of [0.23, 2.18]) boite(v, [0, y, 0], [L, 0.05, 0.05], null, tube);           // lisses basse et haute
+  const x0 = -L / 2 + 0.02, x1 = L / 2 - 0.02, y0 = 0.26, y1 = 2.16, pas = 0.14;
+  for (const sg of [1, -1]) for (let c = -(y1 - y0); c < x1 - x0; c += pas) {
+    const sx = x0 + c, sy = sg > 0 ? y0 : y1, dy = sg;
+    let tmin = -1e9, tmax = 1e9;
+    for (const [p0, dd, lo, hi] of [[sx, 1, x0, x1], [sy, dy, y0, y1]]) { const t1 = (lo - p0) / dd, t2 = (hi - p0) / dd; tmin = Math.max(tmin, Math.min(t1, t2)); tmax = Math.min(tmax, Math.max(t1, t2)); }
+    if (tmax - tmin < 0.04) continue;
+    const ax = sx + tmin, ay = sy + dy * tmin, bx = sx + tmax, by = sy + dy * tmax;
+    boite(v, [(ax + bx) / 2, (ay + by) / 2, 0], [Math.hypot(bx - ax, by - ay), 0.012, 0.012], [0, 0, Math.atan2(by - ay, bx - ax)], fil);
+  }
+  for (let k = 0; k < 3; k++) {                                                                // barbelés
+    const y = 2.38 + k * 0.13, z = 0.06 + k * 0.08;
+    boite(v, [0, y, z], [L, 0.016, 0.016], null, fil);
+    for (let i = 0; i < Math.max(1, Math.round(L / 0.29)); i++) boite(v, [-L / 2 + 0.15 + i * 0.29, y, z], [0.05, 0.012, 0.012], [0, 0.8, 0], lame);
+  }
+  for (let i = 0; i < Math.max(2, Math.round(L / 0.16)); i++) {                                 // rouleau tranchant (anneaux simplifiés)
+    const x = -L / 2 + (i + 0.5) * L / Math.max(2, Math.round(L / 0.16));
+    for (let a = 0; a < 8; a++) { const t = a / 8 * Math.PI * 2; boite(v, [x, 2.72 + Math.sin(t) * 0.2, 0.02 + Math.cos(t) * 0.2], [0.02, 0.06, 0.02], [t, 0, 0.35], lame); }
+  }
+  return v;
+}
+export function creerRaccord(refObj, longueur) {
+  let ref = null;
+  try { refObj.traverse(o => { if (!ref && o.isMesh && o.geometry?.attributes?.position && o.material && !Array.isArray(o.material) && o.material.vertexColors) ref = o; }); } catch (_) {}
+  if (!ref) return null;
+  const Mesh = ref.constructor, G = ref.geometry.constructor, A = ref.geometry.attributes.position.constructor;
+  const L = Math.round(longueur * 20) / 20, cle = "raccord:" + L;
+  let geo = cache.get(cle);
+  if (!geo) { geo = geometrie(G, A, piecesRaccord(L)); cache.set(cle, geo); }
+  const m = ref.material.clone(); if (m.map) m.map = null; if (m.color) m.color.setHex(0xffffff); m.needsUpdate = true;
+  const mesh = new Mesh(geo, m); mesh.castShadow = false; mesh.receiveShadow = false;
+  return mesh;
+}
+
 // Habille un soldat : masque ses pièces d'origine et ajoute la tenue. Renvoie false si le corps n'est pas compatible.
 export function installerSoldat(u, opts) {
   const b = u.body;
