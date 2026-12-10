@@ -1,4 +1,4 @@
-// Mod Zombies v0.18.0 : tenues anti-infection pour les soldats (infirmier, anti-émeute, brancardier)
+// Mod Zombies v0.19.0 : nouvelles unités recrutables (infirmier NBC, anti-émeute, brancardier)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -804,18 +804,51 @@ export default function setup(api) {
     }
   };
 
-  // --- tenues anti-infection des soldats ---
-  // infirmier -> rôle « medic » ; anti-émeute -> fusiliers et mitrailleurs ; brancardier -> génie.
-  const TENUE_ROLE = { medic: "infirmier", rifleman: "emeute", gunner: "emeute", engineer: "brancardier" };
+  // --- nouvelles unités : recrutées par le mod près d'un bâtiment Zombie (les soldats existants ne changent pas) ---
+  const RECRUES = {
+    infirmier:   { nom: "Infirmier NBC", role: "medic", arme: "smg", pv: 120, cout: 25, bat: [KH], batNom: "Hôpital de campagne" },
+    emeute:      { nom: "Anti-émeute", role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KC], batNom: "Poste de contrôle" },
+    brancardier: { nom: "Brancardier", role: "engineer", arme: "smg", pv: 110, cout: 20, bat: [KD, KQ], batNom: "Station de décontamination ou Conteneur de quarantaine" },
+  };
+  const MAX_RECRUES = 4;
+  const PRENOMS = ["Moreau", "Lefèvre", "Garnier", "Faure", "Rousseau", "Blanc", "Guerin", "Muller", "Henry", "Roussel", "Nicolas", "Perrin", "Morin", "Mathieu", "Clement", "Gauthier"];
+  // reconnaît une recrue après un rechargement de partie grâce à son nom
+  const typeRecrue = (u) => u._zRecrue || (u.side === "friendly" && typeof u.name === "string" ? Object.keys(RECRUES).find(k => u.name.startsWith(RECRUES[k].nom + " ")) : null) || null;
+  const recruter = (type) => {
+    const g = g0(); if (!g) return;
+    const R = RECRUES[type];
+    const bats = (g.fob?.structures || []).filter(st => R.bat.includes(st.kind) && st.built && st.alive && !st.wrecked);
+    if (!bats.length) { S.msg = "Il faut d'abord construire : " + R.batNom + " (onglet Défense, groupe Zombie)."; return; }
+    const n = g.units.filter(u => u.alive && typeRecrue(u) === type).length;
+    if (n >= MAX_RECRUES) { S.msg = "Maximum atteint : " + MAX_RECRUES + " " + R.nom.toLowerCase() + "s."; return; }
+    if ((g.fob?.supply || 0) < R.cout) { S.msg = "Pas assez de ravitaillement (" + R.cout + " requis)."; return; }
+    const ref = g.units.find(u => u.side === "friendly" && u.body && !u.civilian);
+    const U = ref && Object.getPrototypeOf(ref).constructor;
+    if (!U) { S.msg = "Aucune unité alliée de référence : recrutement impossible pour l'instant."; return; }
+    const st = bats[Math.floor(Math.random() * bats.length)], r = rayonStructure(st) + 2.5, a = Math.random() * Math.PI * 2;
+    let q = null; try { q = g.nav.nearestFree(st.x + Math.cos(a) * r, st.z + Math.sin(a) * r, 8); } catch (_) {}
+    const p = q ? (Array.isArray(q) ? { x: g.nav.minX + q[0] + 0.5, z: g.nav.minZ + q[1] + 0.5 } : q) : { x: st.x + r, z: st.z };
+    try {
+      const u = new U(g.scene, { name: R.nom + " " + PRENOMS[Math.floor(Math.random() * PRENOMS.length)], role: R.role, weapon: R.arme, x: p.x, z: p.z, maxHp: R.pv, mode: "auto" }, "friendly");
+      u._zRecrue = type;
+      g.units.push(u);
+      g.fob.supply -= R.cout;
+      try { g.invalidateTargets?.(); } catch (_) {}
+      habiller(g);
+      S.msg = u.name + " a rejoint la base près du bâtiment " + (st.def?.name || "") + " (−" + R.cout + " ravitaillement).";
+      try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
+    } catch (err) { console.warn("[zombies] recrutement", err); S.msg = "Recrutement impossible : " + (err?.message || err); }
+  };
+  // habille les recrues (le jeu peut reconstruire le corps d'une unité : on vérifie chaque seconde)
   const habiller = (g) => {
     if (!MODELE?.installerSoldat) return;
     for (const u of g.units) {
-      if (u.side !== "friendly" || u.civilian || u.colonist || u.isVehicle || !u.body) continue;
-      const t = S.tenues === "oui" && u.alive ? TENUE_ROLE[u.role] : null;
-      if (!t) { if (u._zTenueMesh) { MODELE.retirerSoldat(u); } u._zTenue = null; continue; }
-      if (u._zTenue === t && MODELE.tenueEnPlace(u)) continue;
+      const t = u.alive && u.body ? typeRecrue(u) : null;
+      if (!t) { if (u._zTenueMesh) MODELE.retirerSoldat(u); continue; }
+      u._zRecrue = t; u._zTenue = t;
+      if (MODELE.tenueEnPlace(u)) continue;
       if (u._zTenueMesh) MODELE.retirerSoldat(u);
-      try { if (MODELE.installerSoldat(u, { tenue: t })) u._zTenue = t; } catch (err) { console.warn("[zombies] tenue", err); }
+      try { MODELE.installerSoldat(u, { tenue: t }); } catch (err) { console.warn("[zombies] tenue", err); }
     }
   };
   const bonusTenues = (g) => {
@@ -1277,13 +1310,15 @@ export default function setup(api) {
       if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; }
     }),
     liste("Vagues thématiques :", { oui: "Activées (meute, nuée, blindée, silencieuse)", non: "Coupées" }, "themes"),
-    liste("Tenues anti-infection :", { oui: "Activées (infirmier, anti-émeute, brancardier)", non: "Coupées (tenues du jeu)" }, "tenues", () => { const g = g0(); if (g) habiller(g); }),
     liste("Volume des sons :", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; }),
     liste("Réaction aux bruits :", { oui: "Activée (tirs et explosions attirent les infectés)", non: "Coupée" }, "bruit", () => { S.bruits = []; }),
     liste("Plafond d'infectés :", { oui: "Adaptatif (selon les images/s)", non: "Fixe (80)" }, "adaptatif", () => { if (S.adaptatif !== "oui") MAX_VIVANTS = 80; }),
     liste("Butin de ravitaillement :", { oui: "Activé (kills et fin de vague)", non: "Coupé" }, "butin"),
     liste("Modèle 3D de zombie :", { oui: "Activé (nouvelles vagues)", non: "Coupé (soldat teinté)" }, "modele"),
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
+    btn("Recruter un infirmier NBC (25 ravit. · Hôpital de campagne)", () => recruter("infirmier")),
+    btn("Recruter un anti-émeute (30 ravit. · Poste de contrôle)", () => recruter("emeute")),
+    btn("Recruter un brancardier (20 ravit. · Décontamination/Quarantaine)", () => recruter("brancardier")),
     btn("Lancer une vague maintenant", () => vague(true)),
     btn("Arrêter les vagues", arreterVagues),
     btn("Poser un leurre sonore (4 ravitaillements)", placerLeurre),
@@ -1297,7 +1332,8 @@ export default function setup(api) {
   const maj = () => {
     const g = g0(); const n = g ? g.enemies.filter(e => e._zombie && e.alive).length : 0;
     info.textContent = S.msg;
-    stats.textContent = "Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + " · ravitaillement : " + (g?.fob?.supply || 0) + " · record : " + S.record + " · total tués : " + S.tuesTotal + " · plafond : " + MAX_VIVANTS + " (" + S.fps + " i/s)" + (nuit() ? " · NUIT" : "");
+    const nRec = g ? g.units.filter(u => u.alive && typeRecrue(u)).length : 0;
+    stats.textContent = "Recrues : " + nRec + " · Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + " · ravitaillement : " + (g?.fob?.supply || 0) + " · record : " + S.record + " · total tués : " + S.tuesTotal + " · plafond : " + MAX_VIVANTS + " (" + S.fps + " i/s)" + (nuit() ? " · NUIT" : "");
   };
   document.body.appendChild(p);
 
