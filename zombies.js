@@ -1,4 +1,4 @@
-// Mod Zombies v0.9.2 : sons dédiés (râle de mort, rugissement du Colosse, cri du Cracheur)
+// Mod Zombies v0.10.0 : nouvelles voix (gémissements, rugissements Colosse et Titan, cris et crachats du Cracheur, râle de mort)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -248,19 +248,22 @@ export default function setup(api) {
     hurleur:  { f: 420, dur: 1.5, f1: [1100, 1500], vib: 7, souffle: 0.2, vol: 0.7, monte: true },
     appel:    { f: 1050, dur: 2.2, f1: [1750, 2450], vib: 11, souffle: 0.45, vol: 0.9, monte: true },
     explosif: { f: 110, dur: 0.9, f1: [600, 500], vib: 11, souffle: 0.8,  vol: 0.5, pulse: 8 },
+    crachat:  { f: 190, dur: 0.8, f1: [800, 500], vib: 15, souffle: 0.7,  vol: 0.45 },
     boss:     { f: 40,  dur: 2.6, f1: [350, 200], vib: 3,  souffle: 0.4,  vol: 1.0 },
     mort:     { f: 130, dur: 0.55, f1: [700, 300], vib: 6, souffle: 0.5,  vol: 0.55 },
   };
 
-  // Échantillons (dossier sons/, CC0) par banque. Les types absents de la table (Hurleur, Explosif, Titan)
+  // Échantillons (dossier sons/, CC0) par banque. Les types absents de la table (Hurleur, Explosif)
   // gardent la voix synthétisée, comme tout type dont les fichiers n'ont pas pu être chargés.
-  const BANQUES = { grognement: 6, cracheur: 2, mort: 2, colosse: 2 };
+  const BANQUES = { grognement: 6, gemissement: 4, cracheur: 2, crachat: 3, mort: 3, colosse: 4, titan: 4 };
   const ECH_TYPES = {
-    marcheur: { b: "grognement", r: [0.75, 1.0], vol: 0.9 }, coureur: { b: "grognement", r: [1.15, 1.45], vol: 0.8 },
-    combinaison: { b: "grognement", r: [0.6, 0.78], vol: 0.9 }, derive: { b: "grognement", r: [1.25, 1.5], vol: 0.8 },
-    saboteur: { b: "grognement", r: [0.85, 1.05], vol: 0.85 },
-    colosse: { b: "colosse", r: [0.97, 1.03], vol: 1.0 },
-    cracheur: { b: "cracheur", r: [0.92, 1.08], vol: 0.85 },
+    marcheur: { b: "gemissement", r: [0.9, 1.1], vol: 0.85 }, saboteur: { b: "gemissement", r: [0.95, 1.15], vol: 0.85 },
+    combinaison: { b: "gemissement", r: [0.75, 0.9], vol: 0.9 },
+    coureur: { b: "grognement", r: [1.15, 1.45], vol: 0.8 }, derive: { b: "grognement", r: [1.25, 1.5], vol: 0.8 },
+    colosse: { b: "colosse", r: [0.95, 1.05], vol: 1.0 },
+    boss: { b: "titan", r: [0.95, 1.02], vol: 1.0 },
+    cracheur: { b: "cracheur", r: [0.92, 1.08], vol: 0.8 },
+    crachat: { b: "crachat", r: [0.95, 1.05], vol: 0.9 },
     mort: { b: "mort", r: [0.92, 1.08], vol: 0.8 },
   };
   const ECH = {}, echDernier = {};
@@ -565,7 +568,7 @@ export default function setup(api) {
       S.zonesAcide.push({ x: unite.pos.x, z: unite.pos.z, warningUntil: g.time + 1.2, nextDamage: g.time + 1.2, until: g.time + 4.2, source: e });
       try { g.fx?.glow?.spawn({ x: unite.pos.x, y: 0.18, z: unite.pos.z, vx: 0, vy: 0, vz: 0, life: 1.1, s0: 2.2, s1: 1.5, a: 0.75, c0: [0.25, 0.95, 0.35] }); } catch (_) {}
       try { g.alert?.("Crachat acide imminent ! Écarte les soldats de la zone.", "warn", 2); } catch (_) {}
-      emettre(g, e, "cracheur");
+      emettre(g, e, "crachat");
       return;
     }
     if (e._zombie === "colosse") {
