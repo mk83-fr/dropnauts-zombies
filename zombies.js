@@ -1,4 +1,4 @@
-// Mod Zombies v0.6.2 : vagues plafonnées et apparition progressive
+// Mod Zombies v0.7.0 : infection évolutive, réglages sauvegardés, butin de ravitaillement
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -30,8 +30,27 @@ export default function setup(api) {
   const g0 = () => window.__game;
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
-              leurre: null, pieges: [], zonesAcide: [], evenementAt: 0 };
+              leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
+              butin: "oui", record: 0, butinTotal: 0, _reste: 0, _pret: false };
+
+  // --- réglages sauvegardés dans le navigateur ---
+  const CLE_SAVE = "mickael.zombies.reglages";
+  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "record"];
+  try {
+    const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
+    if (DIFFS[r.diff]) S.diff = r.diff;
+    if (DIRS[r.dir]) S.dir = r.dir;
+    for (const k of ["sons", "anim", "modele", "butin"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
+    if ([45, 90, 180].includes(+r.intervalle)) S.intervalle = +r.intervalle;
+    if ([0, 5, 15, 30, 60].includes(+r.taille)) S.taille = +r.taille;
+    if (Number.isFinite(+r.record) && +r.record > 0) S.record = Math.floor(+r.record);
+  } catch (_) {}
+  const sauver = () => {
+    try { localStorage.setItem(CLE_SAVE, JSON.stringify(Object.fromEntries(SAUVE.map(k => [k, S[k]])))); } catch (_) {}
+  };
   const vivants = new Set();
+  const infectes = new Set();
   let vagueEnCours = null; // ensemble des infectés de la vague actuelle
 
   const D = () => DIFFS[S.diff];
@@ -333,7 +352,7 @@ export default function setup(api) {
     try {
       if (cible.unite && typeof cible.unite.damage === "function") {
         cible.unite.damage(t.degats, e, g, { zone: "torso" });
-        if (e._zombie === "marcheur" || e._zombie === "coureur" || e._zombie === "saboteur") infecter(cible.unite, g, 20);
+        if (e._zombie === "marcheur" || e._zombie === "coureur" || e._zombie === "saboteur") infecter(cible.unite, g);
         touche = true;
       } else if (cible.structure && g.fob?.damageStructure) {
         g.fob.damageStructure(cible.structure, t.degats * (t.batiment || 1), e);
@@ -354,7 +373,56 @@ export default function setup(api) {
     u.speed = u._zBaseSpeed * Math.min(1, ...Object.values(u._zEffects).map(x => x.facteur));
   };
   const ralentirAcide = (u, g, secondes = 3.5) => appliquerRalentissement(u, g, "acide", secondes, 0.6);
-  const infecter = (u, g, secondes = 20) => appliquerRalentissement(u, g, "infection", secondes, 0.8);
+  // Infection évolutive : chaque morsure (au plus une par 4 s) aggrave le stade (1 à 3).
+  // Fièvre : dégâts périodiques (jamais sous 20 % de vie) et ralentissement croissant.
+  // Un allié qui meurt infecté se relève en infecté ; le spray anti-infection le sauve.
+  const infecter = (u, g, secondes = 40) => {
+    if (typeof u.speed !== "number" || u.speed <= 0) return;
+    let inf = u._zInf;
+    const nouveau = !inf || g.time >= inf.fin;
+    if (nouveau) inf = u._zInf = { stade: 0, dernier: -99, prochain: g.time + 2, fin: 0 };
+    if (g.time - inf.dernier >= 4 && inf.stade < 3) { inf.stade++; inf.dernier = g.time; }
+    inf.fin = g.time + secondes;
+    appliquerRalentissement(u, g, "infection", secondes, [1, 0.8, 0.7, 0.6][inf.stade]);
+    infectes.add(u);
+    if (nouveau) { S.msg = "Un allié est infecté ! Le spray anti-infection peut le sauver."; try { g.alert?.("Un allié est infecté !", "warn", 3); } catch (_) {} }
+  };
+  const gererInfection = (g) => {
+    for (const u of [...infectes]) {
+      const inf = u._zInf;
+      if (!inf) { infectes.delete(u); continue; }
+      if (!u.alive) {
+        infectes.delete(u); delete u._zInf;
+        if (g.time > inf.fin + 1 || vivants.size >= MAX_VIVANTS + 10) continue;
+        try {
+          const z = creer(g, u.pos.x, u.pos.z, "marcheur", null);
+          if (z) {
+            try { g.invalidateTargets?.(); } catch (_) {}
+            try { g.alert?.("Un allié infecté se relève en zombie !", "warn", 4); } catch (_) {}
+            S.msg = "Un allié mort de l’infection s’est relevé en infecté.";
+          }
+        } catch (err) { console.warn("[zombies] transformation", err); }
+        continue;
+      }
+      if (g.time >= inf.fin) { infectes.delete(u); delete u._zInf; continue; }
+      if (g.time >= inf.prochain) {
+        inf.prochain = g.time + 2;
+        try {
+          if (typeof u.hp === "number" && typeof u.maxHp === "number" && u.hp > u.maxHp * 0.2 && typeof u.damage === "function") u.damage(2 + 2 * inf.stade, null, g, { zone: "torso" });
+          g.fx?.glow?.spawn({ x: u.pos.x, y: 1.3, z: u.pos.z, vx: 0, vy: 0.4, vz: 0, life: 0.8, s0: 0.5, s1: 0.2, a: 0.7, c0: [0.4, 1, 0.3] });
+        } catch (_) {}
+      }
+    }
+  };
+
+  // --- butin : les infectés tués rapportent du ravitaillement ---
+  const VALEUR_BUTIN = { marcheur: 0.3, coureur: 0.3, cracheur: 0.6, explosif: 0.8, hurleur: 1, colosse: 2, combinaison: 1, derive: 0.4, saboteur: 0.6, boss: 12 };
+  const butin = (g, e) => {
+    if (S.butin !== "oui" || !g.fob) return;
+    S._reste += VALEUR_BUTIN[e._zombie] ?? 0.3;
+    const n = Math.floor(S._reste);
+    if (n > 0) { S._reste -= n; g.fob.supply = (g.fob.supply || 0) + n; S.butinTotal += n; }
+  };
 
   const avertirExplosif = (g, e, centre = e.pos) => {
     if (e._zDetonneAt) return;
@@ -541,7 +609,7 @@ export default function setup(api) {
     const malade = ciblesAmies(g).filter(u => u._zEffects?.infection).sort((a, b) => Math.hypot(a.pos.x - ref.pos.x, a.pos.z - ref.pos.z) - Math.hypot(b.pos.x - ref.pos.x, b.pos.z - ref.pos.z))[0];
     if (!malade) { S.msg = "Aucun allié infecté à soigner."; return; }
     g.fob.supply -= 5;
-    delete malade._zEffects.infection;
+    delete malade._zEffects.infection; delete malade._zInf; infectes.delete(malade);
     if (Object.keys(malade._zEffects).length) malade.speed = malade._zBaseSpeed * Math.min(1, ...Object.values(malade._zEffects).map(x => x.facteur));
     else { malade.speed = malade._zBaseSpeed; delete malade._zBaseSpeed; delete malade._zEffects; }
     S.msg = "Infection neutralisée sur l’allié le plus proche (coût : 5 ravitaillements).";
@@ -672,7 +740,9 @@ export default function setup(api) {
   // --- tick 1 fois/seconde : morts, explosions, hurleurs, vagues auto ---
   const tick = () => {
     const g = g0(); if (!g || !g.enemies) return;
+    if (!S._pret) { S._pret = true; S.derniere = g.time; }
     restaurerRalentis(g);
+    gererInfection(g);
     gererZonesAcide(g);
     gererPieges(g);
     lancerBreach(g);
@@ -708,14 +778,18 @@ export default function setup(api) {
         detonnerExplosif(g, e);
       }
       vivants.delete(e);
-      if (e._zombieExplose && !e.alive) { S.tues++; continue; }
-      S.tues++;
+      if (e._zombieExplose && !e.alive) { S.tues++; butin(g, e); continue; }
+      S.tues++; butin(g, e);
       if (Math.random() < 0.5) emettre(g, e, "mort");
     }
     // une vague est survécue quand tous ses infectés sont morts
     if (vagueEnCours && vagueEnCours.size > 0 && !(vagueEnCours._attente > 0)) {
       let reste = false; for (const e of vagueEnCours) if (e.alive || (e._zombie === "explosif" && e._zDetonneAt && !e._zombieExplose)) { reste = true; break; }
-      if (!reste) { S.survecues++; S.msg = "Vague " + S.vague + " survécue !"; vagueEnCours = null; }
+      if (!reste) { S.survecues++;
+        let prime = 0;
+        if (S.butin === "oui" && g.fob) { prime = 4 + 2 * S.vague; g.fob.supply = (g.fob.supply || 0) + prime; S.butinTotal += prime; }
+        S.msg = "Vague " + S.vague + " survécue !" + (prime ? " Prime : +" + prime + " ravitaillements." : "");
+        if (S.survecues > S.record) { S.record = S.survecues; sauver(); } vagueEnCours = null; }
     }
     // vagues automatiques
     if (S.auto === "intervalle" && g.time - S.derniere > S.intervalle) vague(false);
@@ -738,7 +812,7 @@ export default function setup(api) {
     w.append(label + " ");
     const s = document.createElement("select"); s.style.cssText = "width:100%;padding:3px;margin-top:2px";
     for (const [k, v] of Object.entries(opts)) { const o = document.createElement("option"); o.value = k; o.textContent = v; if (String(S[cle]) === k) o.selected = true; s.appendChild(o); }
-    s.onchange = () => { S[cle] = s.value; fn && fn(); maj(); };
+    s.onchange = () => { S[cle] = s.value; fn && fn(); sauver(); maj(); };
     w.appendChild(s); return w;
   };
   const titre = document.createElement("b"); titre.textContent = "Zombies (F7)";
@@ -760,6 +834,7 @@ export default function setup(api) {
     liste("Sons des infectés :", { oui: "Activés", non: "Coupés" }, "sons", () => {
       if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; }
     }),
+    liste("Butin de ravitaillement :", { oui: "Activé (kills et fin de vague)", non: "Coupé" }, "butin"),
     liste("Modèle 3D de zombie :", { oui: "Activé (nouvelles vagues)", non: "Coupé (soldat teinté)" }, "modele"),
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
     btn("Lancer une vague maintenant", () => vague(true)),
@@ -774,7 +849,7 @@ export default function setup(api) {
   const maj = () => {
     const g = g0(); const n = g ? g.enemies.filter(e => e._zombie && e.alive).length : 0;
     info.textContent = S.msg;
-    stats.textContent = "Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + " · ravitaillement : " + (g?.fob?.supply || 0) + (nuit() ? " · NUIT" : "");
+    stats.textContent = "Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + " · ravitaillement : " + (g?.fob?.supply || 0) + " · record : " + S.record + (nuit() ? " · NUIT" : "");
   };
   document.body.appendChild(p);
 

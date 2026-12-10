@@ -1,4 +1,4 @@
-# Dropnauts : mod Zombies (v0.6.2)
+# Dropnauts : mod Zombies (v0.7.0)
 
 Hordes d'infectés hostiles avec cibles humaines et bâtiments, variantes spatiales, infection et équipement de survie. Mod de Mickael, séparé de la traduction et du menu de triche. Tout reste dans le mod zombie.
 
@@ -18,7 +18,9 @@ puis activer « Autoriser le code ».
 - Les infectés frappent les soldats, civils, colons et structures construites. Les attaques de mêlée infligent directement leurs dégâts; les structures sont endommagées par le système de dégâts du FOB.
 - **Leurre sonore** : coûte 4 ravitaillements, attire les zombies proches pendant 16 s, puis refroidit 30 s.
 - **Mine improvisée** : coûte 8 ravitaillements, s'arme en 2 s, reste 65 s et explose au passage d'un infecté. Trois mines au maximum.
-- **Spray anti-infection** : coûte 5 ravitaillements et soigne l'allié infecté le plus proche. Les morsures des marcheurs, coureurs et saboteurs ralentissent temporairement la cible.
+- **Spray anti-infection** : coûte 5 ravitaillements et soigne l'allié infecté le plus proche. Les morsures des marcheurs, coureurs et saboteurs infectent la cible : l'infection s'aggrave à chaque morsure (stades 1 à 3, ralentissement croissant, fièvre qui ôte des PV sans jamais descendre sous 20 % de vie) pendant 40 s. Un allié qui meurt infecté **se relève en infecté**; le spray le sauve.
+- **Butin** : chaque infecté tué rapporte du ravitaillement (Infecté/Coureur 0,3 … Colosse 2, Titan 12) et chaque vague survécue donne une prime de 4 + 2 × n° de vague. Désactivable dans le menu.
+- **Réglages sauvegardés** : difficulté, direction, taille, vagues automatiques, sons, modèle, démarche et butin sont mémorisés dans le navigateur, ainsi que le record de vagues survécues.
 - Une **brèche latérale** peut survenir pendant une vague : un petit groupe de dérivants et saboteurs apparaît après une alerte.
 - **Compteurs** : numéro de vague, vagues survécues, infectés tués.
 - **Modèle 3D de zombie** (`modele.js`) : le Hurleur est pâle et décharné, avec les côtes visibles, de longs membres, des vêtements en lambeaux et la gorge ouverte. Le Colosse est gris, chauve et hyper-musclé, avec des cicatrices, une bouche rugissante, un débardeur sous une chemise déchirée et des bottes. L'Explosif reprend le look d'un zombie militaire rétro : béret rouge à insigne doré, torse nu, treillis kaki, genouillères, mitaines et bottes. Son énorme ventre et ses pustules orange-jaune sont accentués par une géométrie lumineuse. Le Cracheur est une mutante pâle et voûtée, au long cou, à la mâchoire béante, aux dents acérées et aux tresses noires; elle porte un débardeur beige usé, un pantalon sombre, et crache une bave acide. Le Titan a une masse cornue. Le marcheur et le coureur gardent leur apparence habituelle. Désactivable dans le menu.
