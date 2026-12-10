@@ -1,4 +1,4 @@
-// Mod Zombies v0.10.2 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
+// Mod Zombies v0.10.3 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -429,10 +429,13 @@ export default function setup(api) {
     if (S.bruits.length > 12) S.bruits.shift();
   };
   const bruitProche = (g, e) => {
+    if (g.time < (e._zBruitIgn || 0)) return null;
     let meilleur = null, dm = Infinity;
     for (const b of S.bruits) {
       if (b.until <= g.time) continue;
       const d = Math.hypot(b.x - e.pos.x, b.z - e.pos.z);
+      if (d < 6) { e._zBruitIgn = g.time + 25; continue; } // arrivé sur place : le bruit ne retient plus l'infecté
+      try { if (g.nav && g.nav.at(b.x, b.z) !== 0) continue; } catch (_) {} // source de bruit sur une cellule bloquée (bâtiment) : inaccessible
       if (d <= b.r && d < dm) { dm = d; meilleur = b; }
     }
     return meilleur && { x: meilleur.x, z: meilleur.z };
@@ -575,6 +578,7 @@ export default function setup(api) {
     if (!L || Math.hypot(e.pos.x - L.x, e.pos.z - L.z) > 1.2) e._zLast = { x: e.pos.x, z: e.pos.z, t: g.time };
     else if (g.time - L.t >= 6 && g.time - (e._zTouche ?? -99) > 6 && !e._zDetonneAt && g.time >= (e._zHowlUntil || 0)) {
       ignorer(g, e, e._zCible);
+      if (!e._zCible) e._zBruitIgn = g.time + 30; // il était parti vers un bruit sans arriver : on l'oublie
       const replace = debloquer(g, e);
       e._zCible = null; e._zNextTag = 0; e._zLast = { x: e.pos.x, z: e.pos.z, t: g.time };
       e._zDebloque = (e._zDebloque || 0) + (replace ? 1 : 0);
