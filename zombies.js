@@ -1,4 +1,4 @@
-// Mod Zombies v0.14.1 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
+// Mod Zombies v0.15.0 : Reine et Mastodonte, événements aléatoires, nuit sanglante, civils qui se transforment
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -13,6 +13,9 @@ const TYPES = {
   combinaison: { nom: "Briseur pressurisé", role: "zealot", hp: 180, v: 1.8, taille: 1.12, teinte: 0x76828a, degats: 13, portee: 2.6, delai: 1.7, batiment: 1.8 },
   derive:    { nom: "Dérivant", role: "zealot", hp: 42, v: 6.2, taille: 0.9, teinte: 0x91a7a5, degats: 6, portee: 2.1, delai: 0.75 },
   saboteur:  { nom: "Saboteur", role: "zealot", hp: 95, v: 3.1, taille: 1.0, teinte: 0xc07d48, degats: 8, portee: 2.4, delai: 1.1, batiment: 2.6 },
+  reine:     { nom: "Reine",      role: "zealot", hp: 700,  v: 2.1, taille: 1.5, teinte: 0x8a4fa0, degats: 18, portee: 2.8, delai: 1.8 },
+  mastodonte: { nom: "Mastodonte", role: "zealot", hp: 1100, v: 2.2, taille: 1.8, teinte: 0x5a4a3a, degats: 30, portee: 3.2, delai: 2.4, batiment: 3 },
+  porteur:   { nom: "Porteur",    role: "zealot", hp: 120,  v: 3.2, taille: 1.05, teinte: 0xd8b040, degats: 6, portee: 2.2, delai: 1.4 },
   boss:      { nom: "Titan",     role: "zealot",  hp: 900, v: 2.4, taille: 1.7,  teinte: 0x2f4f2f, degats: 28, portee: 3.0, delai: 2.2 },
 };
 
@@ -25,6 +28,9 @@ const DIFFS = {
 const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (éparpillés)", hasard: "Un côté au hasard", nord: "Nord", sud: "Sud", est: "Est", ouest: "Ouest" };
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
+
+const BOSS = new Set(["boss", "reine", "mastodonte"]);
+const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
 
 export default function setup(api) {
   const g0 = () => window.__game;
@@ -154,7 +160,7 @@ export default function setup(api) {
     vivants.add(e);
     if (lot) lot.add(e);
     installerPose(e);
-    if (cle === "boss") emettre(g, e, "boss");
+    if (BOSS.has(cle)) emettre(g, e, cle);
     return e;
   };
 
@@ -187,7 +193,8 @@ export default function setup(api) {
   const PALETTES = [{ tissu: 0x5a3a3a, pantalon: 0x2c3038 }, { tissu: 0x3f4f63, pantalon: 0x23262b }, { tissu: 0x6b6248, pantalon: 0x3a3328 }, { tissu: 0x4a5a48, pantalon: 0x2e3440 }, { tissu: 0x7a7a74, pantalon: 0x303236 }];
   const PEAUX = [0x7fa070, 0x8aa07a, 0x9a9a80, 0x7a8f78];
   const varier = (cle) => {
-    const base = MODELES[cle] || MODELES.marcheur;
+    const base = MODELES[cle] || MODELES[{ reine: "hurleur", mastodonte: "colosse", porteur: "marcheur" }[cle]] || MODELES.marcheur;
+    if (cle === "porteur") return { ...base, tissu: 0xc9a227, pantalon: 0x4a3a20 }; // sacoche dorée : bien visible
     if (cle !== "marcheur" && cle !== "coureur") return base;
     const pal = PALETTES[Math.floor(Math.random() * PALETTES.length)];
     return { ...base, ...pal, peau: cle === "marcheur" ? PEAUX[Math.floor(Math.random() * PEAUX.length)] : base.peau };
@@ -206,6 +213,9 @@ export default function setup(api) {
     combinaison: { lean: 0.28, sway: 0.04, limp: 0.45 },
     derive: { lean: 0.9, sway: 0.13, limp: 0.7 },
     saboteur: { lean: 0.52, sway: 0.08, limp: 0.55 },
+    reine:    { lean: -0.05, sway: 0.06, limp: 0.85 },
+    mastodonte: { lean: 0.45, sway: 0.06, limp: 0.75 },
+    porteur:  { lean: 0.60, sway: 0.12, limp: 0.60 },
     boss:     { lean: 0.30, sway: 0.05, limp: 0.80 },
   };
   const installerPose = (e) => {
@@ -281,6 +291,8 @@ export default function setup(api) {
     cracheur: { b: "cracheur", r: [0.92, 1.08], vol: 0.8 },
     crachat: { b: "crachat", r: [0.95, 1.05], vol: 0.9 },
     mort: { b: "mort", r: [0.92, 1.08], vol: 0.8 },
+    reine: { b: "titan", r: [1.15, 1.3], vol: 0.95 }, mastodonte: { b: "colosse", r: [0.7, 0.8], vol: 1.0 },
+    porteur: { b: "gemissement", r: [0.9, 1.1], vol: 0.85 },
   };
   const ECH = {}, echDernier = {};
   let echEtat = 0;
@@ -552,6 +564,22 @@ export default function setup(api) {
         } catch (err) { console.warn("[zombies] transformation", err); }
         continue;
       }
+      if (u.civilian && inf.stade >= 3) {
+        if (inf.civT === undefined) {
+          inf.civT = g.time;
+          try { g.alert?.("Un civil est gravement infecté ! Utilise le spray avant qu'il ne se transforme.", "warn", 5); } catch (_) {}
+        } else if (g.time - inf.civT >= 15) {
+          const x = u.pos.x, z = u.pos.z;
+          infectes.delete(u); delete u._zInf;
+          try { u.damage(99999, null, g, { zone: "torso" }); } catch (_) {}
+          if (vivants.size < MAX_VIVANTS + 10 && creer(g, x, z, "marcheur", null)) {
+            try { g.invalidateTargets?.(); } catch (_) {}
+            S.msg = "Un civil infecté s'est transformé !";
+            try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
+          }
+          continue;
+        }
+      }
       if (g.time >= inf.fin) { infectes.delete(u); delete u._zInf; continue; }
       if (g.time >= inf.prochain) {
         inf.prochain = g.time + 2;
@@ -564,8 +592,14 @@ export default function setup(api) {
   };
 
   // --- butin : les infectés tués rapportent du ravitaillement ---
-  const VALEUR_BUTIN = { marcheur: 0.3, coureur: 0.3, cracheur: 0.6, explosif: 0.8, hurleur: 1, colosse: 2, combinaison: 1, derive: 0.4, saboteur: 0.6, boss: 12 };
+  const VALEUR_BUTIN = { marcheur: 0.3, coureur: 0.3, cracheur: 0.6, explosif: 0.8, hurleur: 1, colosse: 2, combinaison: 1, derive: 0.4, saboteur: 0.6, boss: 12, reine: 12, mastodonte: 14, porteur: 0 };
   const butin = (g, e) => {
+    if (e._zombie === "porteur" && g.fob) {
+      g.fob.supply = (g.fob.supply || 0) + 25; S.butinTotal += 25;
+      S.msg = "Porteur abattu : +25 ravitaillements récupérés !";
+      try { g.alert?.(S.msg, "warn", 5); } catch (_) {}
+      return;
+    }
     if (S.butin !== "oui" || !g.fob) return;
     S._reste += VALEUR_BUTIN[e._zombie] ?? 0.3;
     const n = Math.floor(S._reste);
@@ -663,7 +697,54 @@ export default function setup(api) {
       if (cible && cible.distance <= 8) avertirExplosif(g, e, cible.pos);
       return;
     }
+    if (e._zombie === "porteur") {
+      try { g.fx?.glow?.spawn({ x: e.pos.x, y: 1.6, z: e.pos.z, vx: 0, vy: 0.3, vz: 0, life: 0.9, s0: 0.9, s1: 0.4, a: 0.85, c0: [1, 0.8, 0.2] }); } catch (_) {}
+    }
+    // charge du Mastodonte en cours : gros dégâts au premier bâtiment touché
+    if (e._zCharge) {
+      const st = cibleProche(g, e, 3.5, true)?.structure;
+      if (st || g.time > e._zCharge) {
+        e._zCharge = 0; e.speed = e._zVitBase;
+        if (st) {
+          try { g.fob.damageStructure(st, 120, null); st._zHit = g.time; st._zHpMin = Math.min(st._zHpMin ?? st.hp, st.hp); assiegees.add(st); } catch (_) {}
+          try { g.fx?.explosion?.(st.x, st.z, 6); } catch (_) {}
+          e._zTouche = g.time;
+        }
+      } else e.speed = e._zVitBase * 3;
+    }
     if (g.time < e._zActionAt) return;
+    if (e._zombie === "reine") {
+      e._zActionAt = g.time + 10;
+      if (vivants.size >= MAX_VIVANTS) return;
+      let n = 0;
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * Math.PI * 2;
+        try {
+          const q = g.nav.nearestFree(e.pos.x + Math.cos(a) * 3, e.pos.z + Math.sin(a) * 3, 6);
+          const p = q && (Array.isArray(q) ? { x: g.nav.minX + q[0] + 0.5, z: g.nav.minZ + q[1] + 0.5 } : q);
+          if (p && creer(g, p.x, p.z, "coureur", e._lotVague)) n++;
+        } catch (_) {}
+      }
+      if (n) {
+        try { g.invalidateTargets?.(); } catch (_) {}
+        if (!e._zReineAvertie) { e._zReineAvertie = true; try { g.alert?.("La Reine engendre des coureurs ! Abats-la vite.", "warn", 4); } catch (_) {} }
+        emettre(g, e, "reine");
+      }
+      return;
+    }
+    if (e._zombie === "mastodonte") {
+      const c = cibleProche(g, e, 30, true);
+      if (!c || c.distance < 4) { e._zChargeAverti = false; e._zActionAt = g.time + 1; return; }
+      if (!e._zChargeAverti) {
+        e._zChargeAverti = true; e._zActionAt = g.time + 1.5;
+        try { g.alert?.("Le Mastodonte prend son élan !", "warn", 2); } catch (_) {}
+        emettre(g, e, "mastodonte");
+        return;
+      }
+      e._zChargeAverti = false; e._zActionAt = g.time + 10;
+      e._zCharge = g.time + 3.5; e.speed = e._zVitBase * 3;
+      return;
+    }
     if (e._zombie === "cracheur") {
       const cible = cibleProche(g, e, 34);
       if (!cible) return;
@@ -757,9 +838,10 @@ export default function setup(api) {
   const MAX_TAILLE_VAGUE = 200;
 
   const programmerEvenement = (g, lot) => {
-    if (Math.random() > 0.3) { S.evenementAt = 0; return; }
-    S.evenementAt = g.time + 12;
+    if (Math.random() > 0.45) { S.evenementAt = 0; return; }
+    S.evenementAt = g.time + 12 + Math.random() * 20;
     S._evenementLot = lot;
+    S._evenementType = ["breche", "nuee", "porteur"][Math.floor(Math.random() * 3)];
   };
 
   const lancerBreach = (g) => {
@@ -769,12 +851,22 @@ export default function setup(api) {
     S._evenementLot = null;
     const a = ancre(g) || ciblesAmies(g)[0];
     if (!a || vivants.size >= MAX_VIVANTS) return;
-    const centre = point(g, a, Math.random() * Math.PI * 2, 35, 48);
+    const type = S._evenementType || "breche"; S._evenementType = null;
+    const centre = point(g, a, Math.random() * Math.PI * 2, type === "nuee" ? 40 : 35, type === "nuee" ? 55 : 48);
     if (!centre) return;
-    const specs = Array.from({ length: 5 }, (_, i) => ({ cle: i < 3 ? "derive" : "saboteur", lot, ancre: a, cap: null, centre }));
+    let specs;
+    if (type === "nuee") {
+      specs = Array.from({ length: 10 }, () => ({ cle: "coureur", lot, ancre: a, cap: null, centre }));
+      S.msg = "Nuée surprise ! Des coureurs chargent sur un flanc.";
+    } else if (type === "porteur") {
+      specs = [{ cle: "porteur", lot, ancre: a, cap: null, centre }, ...Array.from({ length: 4 }, () => ({ cle: "marcheur", lot, ancre: a, cap: null, centre }))];
+      S.msg = "Un porteur infecté transporte du ravitaillement ! Abats-le pour récupérer sa cargaison (+25).";
+    } else {
+      specs = Array.from({ length: 5 }, (_, i) => ({ cle: i < 3 ? "derive" : "saboteur", lot, ancre: a, cap: null, centre }));
+      S.msg = "Brèche latérale ! Des infectés contournent les défenses.";
+    }
     if (lot) lot._attente = (lot._attente || 0) + specs.length;
     file.push(...specs);
-    S.msg = "Brèche latérale ! Des infectés contournent les défenses.";
     try { g.alert?.(S.msg, "warn", 6); } catch (_) {}
   };
 
@@ -849,8 +941,8 @@ export default function setup(api) {
       const dedans = S.barbeles.some(b => Math.hypot(e.pos.x - b.x, e.pos.z - b.z) <= 4.5);
       if (dedans) {
         e._zBarb = true;
-        e.speed = e._zVitBase * (e._zombie === "boss" ? 0.7 : 0.4);
-        if (e._zombie !== "boss") try { e.damage(3, null, g, { zone: "torso" }); } catch (_) {}
+        e.speed = e._zVitBase * (BOSS.has(e._zombie) ? 0.7 : 0.4);
+        if (!BOSS.has(e._zombie)) try { e.damage(3, null, g, { zone: "torso" }); } catch (_) {}
       } else if (e._zBarb) { e._zBarb = false; e.speed = e._zVitBase; }
     }
   };
@@ -863,7 +955,7 @@ export default function setup(api) {
       const cible = [...vivants].find(e => e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= 3.2);
       if (!cible) return true;
       for (const e of [...vivants]) if (e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= 4.5) {
-        try { e.damage(e._zombie === "colosse" || e._zombie === "boss" ? 100 : 180, null, g, { zone: "torso" }); } catch (_) {}
+        try { e.damage(e._zombie === "colosse" || BOSS.has(e._zombie) ? 100 : 180, null, g, { zone: "torso" }); } catch (_) {}
       }
       try { g.alert?.("Une mine improvisée a explosé !", "warn", 3); } catch (_) {}
       return false;
@@ -900,10 +992,14 @@ export default function setup(api) {
     // +50 infectés à chaque vague : 50, 100, 150, 200...
     let n = S.taille > 0 ? S.taille : 50 * S.vague;
     const boss = S.vague % 5 === 0;
+    const cleBoss = boss ? ORDRE_BOSS[(S.vague / 5 - 1) % ORDRE_BOSS.length] : null;
     const theme = boss ? null : choisirTheme(S.vague);
     if (theme) n = Math.max(5, Math.round(n * theme.facteur));
+    // nuit sanglante : vague double, prime double (à partir de la vague 3, hors boss)
+    const sanglante = !boss && S.vague >= 3 && Math.random() < 0.12;
+    if (sanglante) n *= 2;
     n = Math.min(n, MAX_TAILLE_VAGUE);
-    const lot = new Set(); vagueEnCours = lot; lot._attente = 0; lot._theme = theme;
+    const lot = new Set(); vagueEnCours = lot; lot._attente = 0; lot._theme = theme; lot._sanglante = sanglante;
     const dist = theme?.dist || [42, 64];
     programmerEvenement(g, lot);
     let cap = null;
@@ -925,14 +1021,15 @@ export default function setup(api) {
     for (let i = 0; i < n; i++) {
       specs.push({ cle: tirer(S.vague, theme), lot, dist, ancre: a, cap, centre: centres.length ? centres[i % centres.length] : null });
     }
-    if (boss) specs.push({ cle: "boss", lot, ancre: a, cap, centre: centres.length ? centres[Math.floor(Math.random() * centres.length)] : null, grand: true });
+    if (boss) specs.push({ cle: cleBoss, lot, ancre: a, cap, centre: centres.length ? centres[Math.floor(Math.random() * centres.length)] : null, grand: true });
     lot._attente = specs.length;
     file.push(...specs);
     S.derniere = g.time;
     const lieu = S.dir === "groupes" ? "en " + nbGroupes + " groupes, de points différents" : cap === null ? "de partout" : "du côté " + (S.dir === "hasard" ? "d'une direction inconnue" : S.dir);
-    S.msg = "Vague " + S.vague + (theme ? " (" + theme.nom + ")" : "") + " : " + specs.length + " infectés arrivent " + lieu + (boss ? ", avec un TITAN !" : " !");
+    const nomBoss = boss ? TYPES[cleBoss].nom : "";
+    S.msg = "Vague " + S.vague + (theme ? " (" + theme.nom + ")" : "") + (sanglante ? " (NUIT SANGLANTE)" : "") + " : " + specs.length + " infectés arrivent " + lieu + (boss ? ", menés par : " + nomBoss.toUpperCase() + " !" : " !");
     if (theme === THEMES.silencieuse) S.msg += " Aucune alerte : restez attentifs.";
-    else try { g.alert && g.alert((boss ? "Un Titan mène la horde ! " : theme ? theme.nom + " ! " : "Une horde approche ! ") + "Vague " + S.vague, "warn", 6); } catch (_) {}
+    else try { g.alert && g.alert((boss ? nomBoss + " mène la horde ! " : sanglante ? "NUIT SANGLANTE : horde double, prime double ! " : theme ? theme.nom + " ! " : "Une horde approche ! ") + "Vague " + S.vague, "warn", 6); } catch (_) {}
   };
 
   // Fait apparaître une partie de la file (appelé toutes les 250 ms)
@@ -1036,10 +1133,10 @@ export default function setup(api) {
       let reste = false; for (const e of vagueEnCours) if (e.alive || (e._zombie === "explosif" && e._zDetonneAt && !e._zombieExplose)) { reste = true; break; }
       if (!reste) { S.survecues++;
         let prime = 0;
-        if (S.butin === "oui" && g.fob) { prime = Math.round((4 + 2 * S.vague) * (vagueEnCours?._theme ? 1.25 : 1)); g.fob.supply = (g.fob.supply || 0) + prime; S.butinTotal += prime; }
+        if (S.butin === "oui" && g.fob) { prime = Math.round((4 + 2 * S.vague) * (vagueEnCours?._theme ? 1.25 : 1) * (vagueEnCours?._sanglante ? 2 : 1)); g.fob.supply = (g.fob.supply || 0) + prime; S.butinTotal += prime; }
         S.msg = "Vague " + S.vague + " survécue !" + (prime ? " Prime : +" + prime + " ravitaillements." : "");
         if (S.bilan) {
-          const b = S.bilan, dur = Math.round(g.time - b.t0), noms = { marcheur: "marcheurs", coureur: "coureurs", saboteur: "saboteurs", combinaison: "combinaisons", derive: "dérivés", hurleur: "hurleurs", explosif: "explosifs", cracheur: "cracheurs", colosse: "colosses", boss: "titan" };
+          const b = S.bilan, dur = Math.round(g.time - b.t0), noms = { marcheur: "marcheurs", coureur: "coureurs", saboteur: "saboteurs", combinaison: "combinaisons", derive: "dérivés", hurleur: "hurleurs", explosif: "explosifs", cracheur: "cracheurs", colosse: "colosses", boss: "titan", reine: "reine", mastodonte: "mastodonte", porteur: "porteur" };
           const det = Object.entries(b.types).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => v + " " + (noms[k] || k)).join(", ");
           const bilan = "Bilan vague " + S.vague + " : " + Math.floor(dur / 60) + " min " + (dur % 60) + " s, " + (S.tues - b.tuesAvant) + " tués" + (det ? " (" + det + ")" : "") + ", " + b.perdus + " bâtiment(s) perdu(s)" + (b.infectes ? ", " + b.infectes + " allié(s) infecté(s)" : "") + (b.perdus === 0 && !b.infectes ? " — vague parfaite !" : "") + ".";
           S.msg = bilan + (prime ? " Prime +" + prime + "." : "");
@@ -1127,8 +1224,8 @@ export default function setup(api) {
     const prochaine = S.taille > 0 ? S.taille : 50 * (S.vague + 1);
     const theme = vagueEnCours?._theme;
     let txt = "VAGUE " + S.vague + (theme ? " · " + theme.nom : "") + " · " + vivantsN + " infectés restants" + (file.length ? " (+" + file.length + " en approche)" : "") + " · prochaine : " + prochaine;
-    const titan = g.enemies.find(e => e._zombie === "boss" && e.alive);
-    if (titan) txt += " · TITAN " + Math.max(0, Math.round(100 * titan.hp / (titan.maxHp || 1))) + " %";
+    const titan = g.enemies.find(e => BOSS.has(e._zombie) && e.alive);
+    if (titan) txt += " · " + TYPES[titan._zombie].nom.toUpperCase() + " " + Math.max(0, Math.round(100 * titan.hp / (titan.maxHp || 1))) + " %";
     if (vivantsN === 0 && S.auto !== "non" && !S.arretVagues) {
       if (S.auto === "nuit" && !nuit()) txt += " · prochaine vague à la nuit";
       else txt += " · prochaine vague dans " + Math.max(0, Math.round(S.intervalle - (g.time - S.derniere))) + " s";
