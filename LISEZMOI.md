@@ -1,4 +1,4 @@
-# Dropnauts : mod Zombies (v0.11.0)
+# Dropnauts : mod Zombies (v0.12.0)
 
 Hordes d'infectés hostiles avec cibles humaines et bâtiments, variantes spatiales, infection et équipement de survie. Mod de Mickael, séparé de la traduction et du menu de triche. Tout reste dans le mod zombie.
 
@@ -26,7 +26,7 @@ puis activer « Autoriser le code ».
 - **Réaction aux bruits** : les tirs des soldats et tourelles (rayon 45 m) et les explosions (jusqu'à 180 m) attirent les infectés qui n'ont pas de cible à moins de 10 m, pendant 8 s. Désactivable.
 - **Plafond adaptatif** : le nombre maximal d'infectés actifs passe de 40 à 140 selon les images par seconde (départ : 80). Les infectés éloignés (niveau de détail réduit par le jeu) n'ont plus d'animation de démarche. Désactivable (plafond fixe à 80).
 - **Alertes** : « Tourelle détruite par les infectés ! » quand un bâtiment tombe sous leurs coups.
-- **Ciblage robuste** : un infecté change immédiatement de cible quand son bâtiment est détruit, et ignore 25 s une cible qu'il n'atteint pas (immobile depuis 6 s sans frapper) ou 60 s une structure qui ne perd aucun point de vie. Les coups de mêlée sur les structures sont des dégâts exacts, sans réduction d'armure. IA anti-blocage à paliers (immobile 5 s sans frapper) : 1) cible ignorée et replacement, 2) contournement par un point libre aléatoire, 3) saut vers l'avant (14 m max). Un infecté coincé (immobile 6 s, ou près d'une ruine) est replacé sur la cellule libre la plus proche. `window.__zombiesDebug()` dans la console du navigateur décrit l'état de chaque infecté.
+- **Ciblage robuste** : un infecté change immédiatement de cible quand son bâtiment est détruit, et ignore 25 s une cible qu'il n'atteint pas (immobile depuis 6 s sans frapper) ou 60 s une structure qui ne perd aucun point de vie. Les coups de mêlée sur les structures sont des dégâts exacts, sans réduction d'armure. Bilan de fin de vague (durée, tués par type, bâtiments perdus, alliés infectés, « vague parfaite »). IA anti-blocage à paliers (immobile 5 s sans frapper) : 1) cible ignorée et replacement, 2) contournement par un point libre aléatoire, 3) saut vers l'avant (14 m max). Un infecté coincé (immobile 6 s, ou près d'une ruine) est replacé sur la cellule libre la plus proche. `window.__zombiesDebug()` dans la console du navigateur décrit l'état de chaque infecté.
 - **Butin** : chaque infecté tué rapporte du ravitaillement (Infecté/Coureur 0,3 … Colosse 2, Titan 12) et chaque vague survécue donne une prime de 4 + 2 × n° de vague. Désactivable dans le menu.
 - **Réglages sauvegardés** : difficulté, direction, taille, vagues automatiques, sons, modèle, démarche et butin sont mémorisés dans le navigateur, ainsi que le record de vagues survécues.
 - Une **brèche latérale** peut survenir pendant une vague : un petit groupe de dérivants et saboteurs apparaît après une alerte.

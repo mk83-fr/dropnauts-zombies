@@ -1,4 +1,4 @@
-// Mod Zombies v0.11.0 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
+// Mod Zombies v0.12.0 : déblocage des infectés coincés (ruines, cellules bloquées) et outil de diagnostic
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -495,6 +495,7 @@ export default function setup(api) {
     let inf = u._zInf;
     const nouveau = !inf || g.time >= inf.fin;
     if (nouveau) inf = u._zInf = { stade: 0, dernier: -99, prochain: g.time + 2, fin: 0 };
+    if (nouveau && S.bilan) S.bilan.infectes++;
     if (g.time - inf.dernier >= 4 && inf.stade < 3) { inf.stade++; inf.dernier = g.time; }
     inf.fin = g.time + secondes;
     appliquerRalentissement(u, g, "infection", secondes, [1, 0.8, 0.7, 0.6][inf.stade]);
@@ -856,6 +857,7 @@ export default function setup(api) {
     const a = ancre(g);
     if (!a) { S.msg = "Aucun Dropnaut au sol : pas de vague."; return; }
     S.vague++;
+    S.bilan = { t0: g.time, types: {}, perdus: 0, infectes: 0, tuesAvant: S.tues };
     // +50 infectés à chaque vague : 50, 100, 150, 200...
     let n = S.taille > 0 ? S.taille : 50 * S.vague;
     const boss = S.vague % 5 === 0;
@@ -985,6 +987,7 @@ export default function setup(api) {
         detonnerExplosif(g, e);
       }
       vivants.delete(e);
+      if (S.bilan) S.bilan.types[e._zombie] = (S.bilan.types[e._zombie] || 0) + 1;
       if (e._zombieExplose && !e.alive) { S.tues++; S.tuesTotal++; S._sale = true; butin(g, e); continue; }
       S.tues++; S.tuesTotal++; S._sale = true; butin(g, e);
       if (Math.random() < 0.5) emettre(g, e, "mort");
@@ -996,6 +999,14 @@ export default function setup(api) {
         let prime = 0;
         if (S.butin === "oui" && g.fob) { prime = Math.round((4 + 2 * S.vague) * (vagueEnCours?._theme ? 1.25 : 1)); g.fob.supply = (g.fob.supply || 0) + prime; S.butinTotal += prime; }
         S.msg = "Vague " + S.vague + " survécue !" + (prime ? " Prime : +" + prime + " ravitaillements." : "");
+        if (S.bilan) {
+          const b = S.bilan, dur = Math.round(g.time - b.t0), noms = { marcheur: "marcheurs", coureur: "coureurs", saboteur: "saboteurs", combinaison: "combinaisons", derive: "dérivés", hurleur: "hurleurs", explosif: "explosifs", cracheur: "cracheurs", colosse: "colosses", boss: "titan" };
+          const det = Object.entries(b.types).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => v + " " + (noms[k] || k)).join(", ");
+          const bilan = "Bilan vague " + S.vague + " : " + Math.floor(dur / 60) + " min " + (dur % 60) + " s, " + (S.tues - b.tuesAvant) + " tués" + (det ? " (" + det + ")" : "") + ", " + b.perdus + " bâtiment(s) perdu(s)" + (b.infectes ? ", " + b.infectes + " allié(s) infecté(s)" : "") + (b.perdus === 0 && !b.infectes ? " — vague parfaite !" : "") + ".";
+          S.msg = bilan + (prime ? " Prime +" + prime + "." : "");
+          try { g.alert?.(bilan, "warn", 8); } catch (_) {}
+          S.bilan = null;
+        }
         if (S.survecues > S.record) { S.record = S.survecues; sauver(); } vagueEnCours = null; }
     }
     // vagues automatiques
@@ -1109,6 +1120,7 @@ export default function setup(api) {
         if (z.alive && Math.hypot(z.pos.x - st.x, z.pos.z - st.z) < 12) { ignorer(g, z, st, 120); z._zNextTag = 0; z._zLast = null; z._zApresRuine = g.time + 4; }
       }
       if (!g || !st || g.time - (st._zHit ?? -99) > 4) return;
+      if (S.bilan) S.bilan.perdus++;
       const m = (st.def?.name || "Bâtiment") + " détruit par les infectés !";
       S.msg = m;
       try { g.alert?.(m, "warn", 4); } catch (_) {}
