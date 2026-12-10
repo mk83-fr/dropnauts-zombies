@@ -1,4 +1,4 @@
-// Mod Zombies v0.8.1 : correctif, les infectés attaquent enfin tourelles et bâtiments
+// Mod Zombies v0.9.0 : réaction aux bruits (tirs, explosions), plafond adaptatif, alertes de destruction
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -31,16 +31,16 @@ export default function setup(api) {
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
-              butin: "oui", themes: "oui", tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
+              butin: "oui", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "record", "tuesTotal"];
+  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "record", "tuesTotal"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
-    for (const k of ["sons", "anim", "modele", "butin", "themes"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if ([45, 90, 180].includes(+r.intervalle)) S.intervalle = +r.intervalle;
     if ([0, 5, 15, 30, 60].includes(+r.taille)) S.taille = +r.taille;
@@ -201,7 +201,7 @@ export default function setup(api) {
       e._zph = Math.random() * 6.28;
       e.stepPose = function (...a) {
         const r = orig.apply(this, a);
-        if (S.anim !== "oui") return r;
+        if (S.anim !== "oui" || this._tier > 0) return r; // _tier > 0 : unité éloignée, détail réduit par le jeu
         try {
           const b = this.body; if (!b || !b.upper) return r;
           const T = performance.now() / 1000 + this._zph;
@@ -370,6 +370,23 @@ export default function setup(api) {
     }
     return meilleur;
   };
+  // --- bruits : tirs et explosions attirent les infectés proches (rayons du jeu : tir 45 m, explosion 90 m) ---
+  const noter = (x, z, r) => {
+    const g = g0(); if (!g || S.bruit !== "oui") return;
+    const d = S.bruits[S.bruits.length - 1];
+    if (d && Math.hypot(d.x - x, d.z - z) < 3 && g.time - d.t < 1) { d.until = g.time + 8; return; }
+    S.bruits.push({ x, z, r, t: g.time, until: g.time + 8 });
+    if (S.bruits.length > 12) S.bruits.shift();
+  };
+  const bruitProche = (g, e) => {
+    let meilleur = null, dm = Infinity;
+    for (const b of S.bruits) {
+      if (b.until <= g.time) continue;
+      const d = Math.hypot(b.x - e.pos.x, b.z - e.pos.z);
+      if (d <= b.r && d < dm) { dm = d; meilleur = b; }
+    }
+    return meilleur && { x: meilleur.x, z: meilleur.z };
+  };
   const poursuivre = (g, e, cible) => {
     if (!cible || g.time < (e._zNextTag || 0) || typeof e.askTag !== "function") return;
     e._zNextTag = g.time + 1.8;
@@ -391,6 +408,7 @@ export default function setup(api) {
         touche = true;
       } else if (cible.structure && g.fob?.damageStructure) {
         g.fob.damageStructure(cible.structure, t.degats * (t.batiment || 1), e);
+        cible.structure._zHit = g.time;
         touche = true;
       }
     } catch (err) { console.warn("[zombies] coup de contact", err); }
@@ -480,7 +498,12 @@ export default function setup(api) {
     if (!e.alive) return;
     if (S.leurre && g.time < S.leurre.until && Math.hypot(e.pos.x - S.leurre.x, e.pos.z - S.leurre.z) < 55) {
       poursuivre(g, e, { pos: S.leurre });
-    } else poursuivre(g, e, e._zombie === "explosif" ? defenseRegroupee(g, e) : cibleProche(g, e, Infinity, true));
+    } else if (e._zombie === "explosif") poursuivre(g, e, defenseRegroupee(g, e));
+    else {
+      const proche = cibleProche(g, e, Infinity, true);
+      const bruit = proche && proche.distance < 10 ? null : bruitProche(g, e);
+      poursuivre(g, e, bruit ? { pos: bruit } : proche);
+    }
     attaquerAuContact(g, e);
     if (e._zombie === "explosif") {
       if (e._zDetonneAt) {
@@ -578,7 +601,7 @@ export default function setup(api) {
   // Les infectés sont mis en file d'attente et apparaissent petit à petit (évite de figer le jeu).
   const file = [];
   // Chaque infecté ajoute plusieurs maillages animés au rendu du jeu.
-  const MAX_VIVANTS = 80;
+  let MAX_VIVANTS = 80; // ajusté automatiquement selon les images par seconde
   const MAX_TAILLE_VAGUE = 200;
 
   const programmerEvenement = (g, lot) => {
@@ -813,6 +836,7 @@ export default function setup(api) {
     restaurerRalentis(g);
     gererInfection(g);
     gererBarbeles(g);
+    S.bruits = S.bruits.filter(b => b.until > g.time);
     gererZonesAcide(g);
     if (S._sale && ++S._nSave >= 10) { S._nSave = 0; S._sale = false; sauver(); }
     gererPieges(g);
@@ -906,6 +930,8 @@ export default function setup(api) {
       if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; }
     }),
     liste("Vagues thématiques :", { oui: "Activées (meute, nuée, blindée, silencieuse)", non: "Coupées" }, "themes"),
+    liste("Réaction aux bruits :", { oui: "Activée (tirs et explosions attirent les infectés)", non: "Coupée" }, "bruit", () => { S.bruits = []; }),
+    liste("Plafond d'infectés :", { oui: "Adaptatif (selon les images/s)", non: "Fixe (80)" }, "adaptatif", () => { if (S.adaptatif !== "oui") MAX_VIVANTS = 80; }),
     liste("Butin de ravitaillement :", { oui: "Activé (kills et fin de vague)", non: "Coupé" }, "butin"),
     liste("Modèle 3D de zombie :", { oui: "Activé (nouvelles vagues)", non: "Coupé (soldat teinté)" }, "modele"),
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
@@ -922,7 +948,7 @@ export default function setup(api) {
   const maj = () => {
     const g = g0(); const n = g ? g.enemies.filter(e => e._zombie && e.alive).length : 0;
     info.textContent = S.msg;
-    stats.textContent = "Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + " · ravitaillement : " + (g?.fob?.supply || 0) + " · record : " + S.record + " · total tués : " + S.tuesTotal + (nuit() ? " · NUIT" : "");
+    stats.textContent = "Vague n° " + S.vague + " · survécues : " + S.survecues + " · infectés tués : " + S.tues + " · en vie : " + n + " · ravitaillement : " + (g?.fob?.supply || 0) + " · record : " + S.record + " · total tués : " + S.tuesTotal + " · plafond : " + MAX_VIVANTS + " (" + S.fps + " i/s)" + (nuit() ? " · NUIT" : "");
   };
   document.body.appendChild(p);
 
@@ -954,5 +980,45 @@ export default function setup(api) {
   const boucle2 = setInterval(faireApparaitre, 250);
   const boucle3 = setInterval(grognements, 500);
 
-  return () => { clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
+  // --- événements du jeu (api.on) ---
+  const offs = [];
+  try {
+    offs.push(api.on("shot", (tireur) => {
+      if (tireur && tireur.side === "friendly" && tireur.pos && !tireur._zombie) noter(tireur.pos.x, tireur.pos.z, 45);
+    }));
+    offs.push(api.on("blast", (x, z, puissance, jeu, source) => {
+      if (source?._zombie || !Number.isFinite(x) || !Number.isFinite(z)) return;
+      noter(x, z, 90 * Math.max(0.5, Math.min(2, puissance ?? 1)));
+    }));
+    offs.push(api.on("structureWrecked", (jeu, st) => {
+      const g = g0();
+      if (!g || !st || g.time - (st._zHit ?? -99) > 4) return;
+      const m = (st.def?.name || "Bâtiment") + " détruit par les infectés !";
+      S.msg = m;
+      try { g.alert?.(m, "warn", 4); } catch (_) {}
+    }));
+  } catch (err) { console.warn("[zombies] événements", err); }
+
+  // --- plafond d'infectés adaptatif selon les images par seconde ---
+  let arretFps = false, fpsN = 0, fpsT = performance.now();
+  const boucleFps = () => {
+    if (arretFps) return;
+    fpsN++;
+    const t = performance.now();
+    if (t - fpsT >= 3000) {
+      const dt = t - fpsT, fps = fpsN * 1000 / dt;
+      fpsN = 0; fpsT = t;
+      if (dt < 6000 && !document.hidden) {
+        S.fps = Math.round(fps);
+        if (S.adaptatif === "oui") {
+          if (fps >= 52 && vivants.size >= MAX_VIVANTS * 0.8) MAX_VIVANTS = Math.min(140, MAX_VIVANTS + 10);
+          else if (fps <= 32) MAX_VIVANTS = Math.max(40, MAX_VIVANTS - 15);
+        }
+      }
+    }
+    requestAnimationFrame(boucleFps);
+  };
+  requestAnimationFrame(boucleFps);
+
+  return () => { arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
 }

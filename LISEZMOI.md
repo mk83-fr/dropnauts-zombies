@@ -1,4 +1,4 @@
-# Dropnauts : mod Zombies (v0.8.1)
+# Dropnauts : mod Zombies (v0.9.0)
 
 Hordes d'infectés hostiles avec cibles humaines et bâtiments, variantes spatiales, infection et équipement de survie. Mod de Mickael, séparé de la traduction et du menu de triche. Tout reste dans le mod zombie.
 
@@ -23,6 +23,9 @@ puis activer « Autoriser le code ».
 - **Barbelés** : coûtent 6 ravitaillements, ralentissent (×0,4, ×0,7 pour le Titan) et blessent les infectés dans la zone pendant 2 min. Trois au maximum.
 - **Interface** : le compteur affiche le thème de la vague, la vie du Titan en pourcentage et le compte à rebours avant la prochaine vague automatique. Le total d'infectés tués est conservé d'une partie à l'autre.
 - **Variantes de tenue** : les Infectés et Coureurs ont des vêtements et teintes de peau variés.
+- **Réaction aux bruits** : les tirs des soldats et tourelles (rayon 45 m) et les explosions (jusqu'à 180 m) attirent les infectés qui n'ont pas de cible à moins de 10 m, pendant 8 s. Désactivable.
+- **Plafond adaptatif** : le nombre maximal d'infectés actifs passe de 40 à 140 selon les images par seconde (départ : 80). Les infectés éloignés (niveau de détail réduit par le jeu) n'ont plus d'animation de démarche. Désactivable (plafond fixe à 80).
+- **Alertes** : « Tourelle détruite par les infectés ! » quand un bâtiment tombe sous leurs coups.
 - **Butin** : chaque infecté tué rapporte du ravitaillement (Infecté/Coureur 0,3 … Colosse 2, Titan 12) et chaque vague survécue donne une prime de 4 + 2 × n° de vague. Désactivable dans le menu.
 - **Réglages sauvegardés** : difficulté, direction, taille, vagues automatiques, sons, modèle, démarche et butin sont mémorisés dans le navigateur, ainsi que le record de vagues survécues.
 - Une **brèche latérale** peut survenir pendant une vague : un petit groupe de dérivants et saboteurs apparaît après une alerte.
