@@ -47,21 +47,21 @@ export default function setup(api) {
   if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
   // les recrues du mod se sélectionnent et se dirigent comme l'escouade (hook « selectables » des systèmes du jeu)
   try { api.registerSystem({ name: "recrues", selectables: (game) => (game?.units || []).filter(u => u.alive && !u._zSoins && (u._zRecrue || (typeof u.name === "string" && /^(Infirmier NBC|Anti-émeute|Brancardier|Lance-flammes|Tireur d'élite) /.test(u.name)))) }); } catch (err) { console.warn("[zombies] sélection des recrues", err); }
-  const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage", KP = "mickael.zombies:portail", KR = "mickael.zombies:recrutement", KT = "mickael.zombies:tour", KI = "mickael.zombies:incinerateur", KE = "mickael.zombies:grillage_elec", KGEN = "mickael.zombies:generateur";
+  const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage", KP = "mickael.zombies:portail", KR = "mickael.zombies:recrutement", KT = "mickael.zombies:tour", KI = "mickael.zombies:incinerateur", KE = "mickael.zombies:grillage_elec", KGEN = "mickael.zombies:generateur", KS = "mickael.zombies:sirene";
   const estGrillage = (s) => s.kind === KG || s.kind === KE;
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
-              butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
+              butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "projecteurs", "record", "tuesTotal"];
+  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
-    for (const k of ["sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (r.projecteurs === "nuit" || r.projecteurs === "toujours") S.projecteurs = r.projecteurs;
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if (["40", "70", "100", "140"].includes(String(r.volume))) S.volume = String(r.volume);
@@ -1521,7 +1521,7 @@ export default function setup(api) {
     }
     if (lot) lot._attente = (lot._attente || 0) + specs.length;
     file.push(...specs);
-    try { g.alert?.(S.msg, "warn", 6); } catch (_) {}
+    if (!annoncer(g, S.msg)) S.msg = "Aucune sirène d'alerte : les hordes arrivent sans prévenir.";
   };
 
   const pointProche = (g, ancreUnite, distance = 3) => {
@@ -1773,7 +1773,8 @@ export default function setup(api) {
     const nomBoss = boss ? TYPES[cleBoss].nom : "";
     S.msg = "Vague " + S.vague + (theme ? " (" + theme.nom + ")" : "") + (sanglante ? " (NUIT SANGLANTE)" : "") + " : " + specs.length + " infectés arrivent " + lieu + (boss ? ", menés par : " + nomBoss.toUpperCase() + " !" : " !");
     if (theme === THEMES.silencieuse) S.msg += " Aucune alerte : restez attentifs.";
-    else try { g.alert && g.alert((boss ? nomBoss + " mène la horde ! " : sanglante ? "NUIT SANGLANTE : horde double, prime double ! " : theme ? theme.nom + " ! " : "Une horde approche ! ") + "Vague " + S.vague, "warn", 6); } catch (_) {}
+    else if (!annoncer(g, (boss ? nomBoss + " mène la horde ! " : sanglante ? "NUIT SANGLANTE : horde double, prime double ! " : theme ? theme.nom + " ! " : "Une horde approche ! ") + "Vague " + S.vague + " · " + specs.length + " infectés " + lieu + ".", 7))
+      S.msg = "Aucune sirène d'alerte : les hordes arrivent sans prévenir. Construisez une sirène (Défense › Zombie).";
   };
 
   // Fait apparaître une partie de la file (appelé toutes les 250 ms)
@@ -1834,6 +1835,7 @@ export default function setup(api) {
     try { gererHopital(g); } catch (err) { console.warn("[zombies] hôpital", err); }
     try { gererCadavres(g); } catch (err) { console.warn("[zombies] cadavres", err); }
     try { gererClotures(g); } catch (err) { console.warn("[zombies] clôtures", err); }
+    try { gyrophares(g); } catch (_) {}
     try { effetsTours(g); } catch (err) { console.warn("[zombies] tours", err); }
     try { gererLargage(g); } catch (err) { console.warn("[zombies] largage", err); }
     try { habiller(g); bonusTenues(g); } catch (err) { console.warn("[zombies] tenues", err); }
@@ -1909,6 +1911,37 @@ export default function setup(api) {
     if (p.style.display !== "none") maj();
   };
 
+
+  // ============ SIRÈNE D'ALERTE ============
+  // Sans sirène construite, les hordes arrivent sans prévenir (pas d'alerte, pas de compteur).
+  // Avec une sirène : elle sonne (vrai enregistrement du signal national d'alerte, BigSoundBank, CC0),
+  // ses gyrophares clignotent et l'alerte indique d'où vient la horde.
+  const sireneActive = (g) => (g?.fob?.structures || []).some(st => st.kind === KS && st.built && st.alive && !st.wrecked && !st.removed);
+  let audioSirene = null;
+  const jouerSirene = (g) => {
+    S._sireneJusqua = g.time + 44;
+    if (S.sons !== "oui" || S.sonSirene !== "oui") return;
+    try {
+      if (!audioSirene) { audioSirene = new Audio(new URL("sons/sirene-alerte.mp3?v=0.29.0", import.meta.url).href); audioSirene.preload = "auto"; }
+      audioSirene.volume = Math.min(1, 0.75 * (+S.volume || 100) / 100);
+      if (audioSirene.paused || audioSirene.ended) { audioSirene.currentTime = 0; const l = audioSirene.play(); if (l?.catch) l.catch(() => {}); }
+    } catch (_) {}
+  };
+  const arreterSirene = () => { try { if (audioSirene) { audioSirene.pause(); audioSirene.currentTime = 0; } } catch (_) {} };
+  const annoncer = (g, texte, duree = 6) => {
+    if (!sireneActive(g)) return false;
+    jouerSirene(g);
+    try { g.alert?.("📢 " + texte, "warn", duree); } catch (_) {}
+    return true;
+  };
+  const gyrophares = (g) => {
+    if (!(g.time < (S._sireneJusqua || 0))) return;
+    for (const st of g.fob?.structures || []) {
+      if (st.kind !== KS || !st.built || !st.alive || st.wrecked) continue;
+      const a = g.time * 4;
+      try { g.fx?.glow?.spawn({ x: st.x + Math.cos(a) * 0.25, y: sol(g, st.x, st.z) + 7.6, z: st.z + Math.sin(a) * 0.25, vx: 0, vy: 0, vz: 0, life: 0.35, s0: 1.4, s1: 0.5, a: 1, c0: [1, 0.55, 0.1] }); } catch (_) {}
+    }
+  };
   // --- panneau (F7) : en-tête d'état, onglets Vagues / Défense / Recrues / Réglages ---
   const p = document.createElement("div"); p.id = "zombies-menu";
   p.style.display = "none";
@@ -2090,6 +2123,7 @@ export default function setup(api) {
   section(pG, "Son");
   inter(pG, "Sons des infectés", "sons", () => { if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } });
   liste(pG, "Volume", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; });
+  inter(pG, "Son de la sirène d'alerte", "sonSirene", () => { if (S.sonSirene !== "oui") arreterSirene(); }, "vrai signal national d'alerte");
   inter(pG, "Réaction aux bruits", "bruit", () => { S.bruits = []; }, "tirs et explosions attirent les infectés");
   section(pG, "Apparence");
   inter(pG, "Modèle 3D de zombie", "modele", null, "nouvelles vagues (sinon soldat teinté)");
@@ -2105,11 +2139,13 @@ export default function setup(api) {
   const maj = () => {
     const g = g0(); const n = g ? g.enemies.filter(e => e._zombie && e.alive).length : 0;
     const ravit = g?.fob?.supply || 0;
-    cVague.b.textContent = S.vague; cVivants.b.textContent = n; cTues.b.textContent = S.tues; cRavit.b.textContent = Math.floor(ravit);
+    cVague.b.textContent = S.vague; cVivants.b.textContent = sireneActive(g) ? n : "?"; cTues.b.textContent = S.tues; cRavit.b.textContent = Math.floor(ravit);
     cVivants.c.classList.toggle("alerte", n > 0);
     info.textContent = S.msg || "Prêt. Construisez vos défenses avant la prochaine horde.";
     let suite = "";
-    if (S.auto !== "non" && !S.arretVagues && g) suite = S.auto === "nuit" && !nuit() ? "Prochaine vague à la nuit" : "Prochaine vague dans " + Math.max(0, Math.round(S.intervalle - (g.time - S.derniere))) + " s";
+    const sirene = sireneActive(g);
+    if (!sirene) suite = "Pas de sirène : hordes non signalées";
+    else if (S.auto !== "non" && !S.arretVagues && g) suite = S.auto === "nuit" && !nuit() ? "Prochaine vague à la nuit" : "Prochaine vague dans " + Math.max(0, Math.round(S.intervalle - (g.time - S.derniere))) + " s";
     else suite = "Vagues automatiques coupées";
     ligneG.textContent = suite;
     ligneD.innerHTML = ""; ligneD.append(el("span", "zm-pastille", nuit() ? "☾ Nuit" : "☀ Jour"));
@@ -2140,7 +2176,7 @@ export default function setup(api) {
   document.body.appendChild(badge);
   const majBadge = () => {
     const g = g0(); if (!g) return;
-    if (S.vague === 0) { badge.style.display = "none"; return; }
+    if (S.vague === 0 || !sireneActive(g)) { badge.style.display = "none"; return; }
     const vivantsN = g.enemies.filter(e => e._zombie && e.alive).length + file.length;
     badge.style.display = "block";
     const prochaine = S.taille > 0 ? S.taille : 50 * (S.vague + 1);
@@ -2358,6 +2394,7 @@ export default function setup(api) {
     recrutement: ["Caserne", "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 20c0-3.3 2.5-6 5.5-6s5.5 2.7 5.5 6M18.5 6v7M15 9.5h7"],
     tour: ["Mirador", "M8 21l1.5-10h5L16 21M7 11h10M8.5 7.5h7V11h-7zM8.5 7.5L12 4l3.5 3.5M9.3 16h5.4M17 8.5l4.5-3M17 9.5l4.5 1.5"],
     generateur: ["Générateur", "M2.5 9h15v11h-15zM5 9V7.5M14 9V5h2.5M11 11l-2.5 4h3.5L9.5 19M17.5 12.5h3v5h-3M2.5 20h18"],
+    sirene: ["Sirène", "M12 22V11M9 22h6M10 11h4M8 6L3 4v6l5-2zM16 6l5-2v6l-5-2zM8 5h8v3H8zM12 5V3"],
     incinerateur: ["Incinérat.", "M3 21V11h11v10zM10 11V3h3.5v8M6 18.5c0-2 2-2.6 2-4.6 1.2 1 2.5 2.1 2.5 4.6a2.25 2.25 0 0 1-4.5 0zM16 21h5M18.5 21V16"],
   };
   const habillerTuiles = () => {
@@ -2404,5 +2441,5 @@ export default function setup(api) {
   };
   requestAnimationFrame(boucleFps);
 
-  return () => { try { nettoyerLargage(); } catch (_) {} try { nettoyerPose(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; delete window.__zombiesLargage; delete window.__zombiesPoser; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
+  return () => { try { arreterSirene(); } catch (_) {} try { nettoyerLargage(); } catch (_) {} try { nettoyerPose(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; delete window.__zombiesLargage; delete window.__zombiesPoser; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
 }
