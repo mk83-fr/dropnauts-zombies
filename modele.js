@@ -346,6 +346,153 @@ function pieces(o) {
 
 const cache = new Map();
 
+// ---- soldats en tenue anti-infection (d'après les images de référence de Mickael) ----
+// o.tenue : "infirmier" (combinaison beige, gilet olive, seringues, sac à croix blanche, mallette d'échantillons),
+// "emeute" (armure olive lourde, épaulières à bandes orange, bouclier transparent à chevrons, menottes),
+// "brancardier" (combinaison blanche à bandes orange, brancard plié sur le dos, trousse orange).
+// Le haut du corps du soldat pivote d'un bloc pour viser : bras et arme sont figés en position de tir.
+function segment(parts, a, b, ep, hex) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1;
+  const n = d.map(v => v / L), ax = Math.acos(Math.max(-1, Math.min(1, n[1]))), sa = Math.sin(ax);
+  const ay = sa > 1e-6 ? Math.atan2(n[0], n[2]) : 0;
+  boite(parts, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [ep, L, ep], [ax, ay, 0], hex);
+}
+function piecesSoldat(o) {
+  const t = o.tenue, corps = nouveau(), lueur = nouveau();
+  const C = {
+    infirmier:   { suit: 0xcdc6b4, suit2: 0xb9b2a0, gilet: 0x56613a, casque: 0xd2ccbc, bande: 0xe0781e, genou: 0x56613a, bras: 0xcdc6b4 },
+    emeute:      { suit: 0x4f5a36, suit2: 0x3a3f31, gilet: 0x5b6640, casque: 0x56613a, bande: 0xe0781e, genou: 0x6c6e6a, bras: 0x4f5a36 },
+    brancardier: { suit: 0xe3e0d8, suit2: 0xd0ccc2, gilet: 0x3c3f3a, casque: 0xe6e2da, bande: 0xe0781e, genou: 0xe0781e, bras: 0xe0781e },
+  }[t];
+  const gros = t === "emeute" ? 1.12 : 1, noir = 0x2a2b2c, masque = 0x3a3c3e;
+  // bassin, torse, gilet
+  boite(corps, [0, -0.02, 0], [0.4 * gros, 0.22, 0.26], null, C.suit2);
+  boite(corps, [0, 0.3, 0], [0.48 * gros, 0.6, 0.28], null, C.suit);
+  boite(corps, [0, 0.33, 0.02], [0.5 * gros, 0.42, 0.33], null, C.gilet);              // gilet tactique
+  boite(corps, [0, 0.07, 0.02], [0.5 * gros, 0.07, 0.31], null, 0x2e302a);           // ceinture
+  for (let i = -1; i <= 1; i++) boite(corps, [i * 0.13, 0.2, 0.18], [0.1, 0.12, 0.06], null, t === "emeute" ? 0x5b6640 : 0x4a5532); // poches
+  if (t === "infirmier") for (let i = 0; i < 4; i++) { // seringues sur le torse
+    boite(corps, [-0.08 + i * 0.055, 0.44, 0.19], [0.03, 0.13, 0.03], null, 0xd8d8d0);
+    boite(corps, [-0.08 + i * 0.055, 0.41, 0.2], [0.032, 0.05, 0.032], null, 0xe0781e);
+  }
+  if (t === "emeute") { // plastron gris + chevrons orange
+    boite(corps, [0, 0.47, 0.19], [0.34, 0.16, 0.05], null, 0x6c6e6a);
+    boite(corps, [-0.1, 0.55, 0.205], [0.12, 0.03, 0.02], [0, 0, 0.5], 0xe0781e);
+  }
+  if (t === "brancardier") boite(corps, [-0.14, 0.38, 0.2], [0.17, 0.17, 0.08], null, 0xe0781e), boite(corps, [-0.14, 0.38, 0.245], [0.09, 0.03, 0.01], null, 0xf2efe8), boite(corps, [-0.14, 0.38, 0.245], [0.03, 0.09, 0.01], null, 0xf2efe8);
+  // épaulières
+  for (const s of [-1, 1]) {
+    boite(corps, [s * 0.29 * gros, 0.55, 0], [0.18 * gros, 0.12, 0.26], [0, 0, s * -0.25], t === "emeute" ? C.gilet : C.suit2);
+    if (t === "emeute") boite(corps, [s * 0.31 * gros, 0.6, 0.06], [0.12, 0.025, 0.1], [0, 0, s * -0.25], C.bande);
+  }
+  if (t === "infirmier") { boite(corps, [-0.29, 0.47, 0.05], [0.05, 0.12, 0.2], null, 0xe8e3d6); boite(corps, [-0.32, 0.47, 0.05], [0.02, 0.03, 0.1], null, 0xe0781e); boite(corps, [-0.32, 0.47, 0.05], [0.02, 0.09, 0.035], null, 0xe0781e); }
+  // cou, tête, casque, visière, masque à gaz
+  boite(corps, [0, 0.64, 0.02], [0.14, 0.1, 0.14], null, masque);
+  boite(corps, [0, 0.82, 0.02], [0.28, 0.27, 0.28], null, C.casque);                 // casque
+  boite(corps, [0, 0.97, 0.02], [0.08, 0.04, 0.3], null, C.bande);                   // bande orange du casque
+  for (const s of [-1, 1]) boite(corps, [s * 0.15, 0.8, 0.03], [0.04, 0.12, 0.12], null, masque); // fixations
+  boite(lueur, [0, 0.83, 0.16], [0.24, 0.1, 0.03], null, 0xf0a020);                 // visière orange
+  boite(corps, [0, 0.71, 0.15], [0.17, 0.12, 0.08], null, masque);                  // masque
+  boite(corps, [0, 0.68, 0.21], [0.07, 0.07, 0.06], null, noir);                    // filtre
+  for (const s of [-1, 1]) boite(corps, [s * 0.09, 0.69, 0.17], [0.05, 0.06, 0.05], null, t === "emeute" ? C.bande : noir);
+  // dos
+  if (t === "infirmier") {
+    boite(corps, [0, 0.35, -0.24], [0.42, 0.48, 0.2], null, 0x56613a);              // sac médical
+    boite(corps, [0, 0.4, -0.345], [0.1, 0.03, 0.01], null, 0xf2efe8); boite(corps, [0, 0.4, -0.345], [0.03, 0.1, 0.01], null, 0xf2efe8);
+    boite(corps, [0, 0.62, -0.24], [0.2, 0.05, 0.05], null, noir);                  // poignée
+  } else if (t === "brancardier") {
+    for (const s of [-1, 1]) boite(corps, [s * 0.2, 0.45, -0.24], [0.05, 1.15, 0.05], [0, 0, s * 0.06], 0xe0781e); // brancard plié
+    boite(corps, [0, 0.45, -0.25], [0.34, 0.95, 0.06], null, 0xd06a1a);
+    for (const yy of [-0.05, 0.95]) boite(corps, [0, yy, -0.24], [0.48, 0.05, 0.06], null, 0x8a8c8a);
+    boite(corps, [0, 0.3, -0.18], [0.36, 0.36, 0.12], null, 0x3c3f3a);              // sac
+  } else {
+    boite(corps, [0, 0.38, -0.2], [0.38, 0.4, 0.14], null, 0x3a3f31);
+  }
+  // bras en position de tir (épaule -> coude -> mains sur l'arme)
+  const ep = 0.125 * gros, epS = [0.25 * gros, 0.52, 0.02];
+  const mainD = [0.07, 0.36, 0.34], mainG = [-0.04, 0.4, 0.58];
+  segment(corps, [epS[0], epS[1], epS[2]], [0.2, 0.33, 0.14], ep, C.bras);
+  segment(corps, [0.2, 0.33, 0.14], mainD, ep * 0.9, C.bras);
+  if (t !== "emeute") {
+    segment(corps, [-epS[0], epS[1], epS[2]], [-0.2, 0.36, 0.26], ep, C.bras);
+    segment(corps, [-0.2, 0.36, 0.26], mainG, ep * 0.9, C.bras);
+  }
+  for (const m of t === "emeute" ? [mainD] : [mainD, mainG]) boite(corps, m, [0.11, 0.11, 0.11], null, 0x3a3b3a); // gants
+  // arme
+  if (t === "emeute") { // arme de poing + bouclier transparent au bras gauche
+    boite(corps, [0.07, 0.4, 0.44], [0.05, 0.09, 0.22], null, noir);
+    segment(corps, [-epS[0], epS[1], epS[2]], [-0.22, 0.32, 0.24], ep, C.bras);
+    segment(corps, [-0.22, 0.32, 0.24], [-0.1, 0.36, 0.4], ep * 0.9, C.bras);
+    boite(corps, [-0.12, 0.28, 0.48], [0.46, 0.9, 0.03], [0, 0.18, 0], 0xa9b8bf);    // bouclier (polycarbonate)
+    for (const yy of [-0.17, 0.73]) boite(corps, [-0.12, yy, 0.48], [0.48, 0.04, 0.05], [0, 0.18, 0], 0x7a7c7e); // cadre
+    for (const s of [-1, 1]) boite(corps, [-0.12 + s * 0.23, 0.28, 0.48 - s * 0.04], [0.04, 0.92, 0.05], [0, 0.18, 0], 0x7a7c7e);
+    for (let i = 0; i < 3; i++) boite(corps, [-0.2 + i * 0.09, 0.08, 0.505 - i * 0.016], [0.06, 0.08, 0.01], [0, 0.18, 0.6], 0xe0781e); // chevrons
+    for (const s of [-1, 1]) boite(corps, [s * 0.13, -0.05, 0.12], [0.05, 0.16, 0.03], [0, 0, s * 0.3], 0xd8d2c0); // menottes souples
+  } else {
+    const lg = t === "infirmier" ? 0.5 : 0.55;
+    boite(corps, [0.0, 0.39, 0.44], [0.07, 0.1, lg], null, noir);                       // carcasse
+    boite(corps, [0.0, 0.4, 0.44 + lg / 2 + 0.1], [0.035, 0.035, 0.22], null, noir);   // canon
+    boite(corps, [0.0, 0.3, 0.46], [0.05, 0.14, 0.06], [-0.2, 0, 0], noir);            // chargeur
+    boite(corps, [0.0, 0.37, 0.16], [0.06, 0.12, 0.12], null, 0x3a3b3a);               // crosse
+  }
+  if (t === "infirmier") { // mallette d'échantillons à la hanche
+    boite(corps, [-0.33, 0.0, 0.05], [0.08, 0.22, 0.3], null, 0x8c9296);
+    for (let i = 0; i < 3; i++) boite(corps, [-0.375, 0.0, -0.05 + i * 0.1], [0.01, 0.12, 0.04], null, 0xe0781e);
+    boite(corps, [-0.33, 0.13, 0.05], [0.04, 0.05, 0.14], null, noir);
+  }
+  // jambes : combinaison, genouillères, bottes ; pivot à la hanche
+  const jambe = (cote) => {
+    const j = nouveau();
+    boite(j, [0, -0.27, 0.01], [0.16 * gros, 0.5, 0.17 * gros], null, C.suit);
+    if (t === "brancardier") boite(j, [0, -0.16, 0.01], [0.17, 0.06, 0.18], null, 0xe0781e); // bande orange
+    if (t === "emeute") boite(j, [cote * 0.02, -0.2, 0.09], [0.12, 0.2, 0.04], null, 0x6c6e6a); // cuissard
+    boite(j, [0, -0.42, 0.1], [0.15, 0.13, 0.05], null, C.genou);
+    boite(j, [0, -0.6, 0.01], [0.14 * gros, 0.22, 0.15 * gros], null, t === "emeute" ? 0x3a3f31 : C.suit2);
+    if (t === "brancardier") boite(j, [0, -0.58, 0.01], [0.15, 0.05, 0.16], null, 0xe0781e);
+    boite(j, [0, -0.76, 0.05], [0.18, 0.14, 0.3], null, 0x2f2c28);                     // botte
+    boite(j, [0, -0.82, 0.05], [0.19, 0.04, 0.31], null, 0x1c1a18);                    // semelle crantée
+    return j;
+  };
+  return { corps, lueur, brasG: null, brasD: null, jambeG: jambe(-1), jambeD: jambe(1) };
+}
+
+// Habille un soldat : masque ses pièces d'origine et ajoute la tenue. Renvoie false si le corps n'est pas compatible.
+export function installerSoldat(u, opts) {
+  const b = u.body;
+  if (!b || !b.upper || !b.legL || !b.legR) return false;
+  const ref = b.upper.children.find(c => c.isMesh && c.geometry && c.material);
+  if (!ref) return false;
+  const Mesh = ref.constructor, G = ref.geometry.constructor, A = ref.geometry.attributes.position.constructor, mat = ref.material;
+  const cle = JSON.stringify(opts);
+  let geo = cache.get(cle);
+  if (!geo) {
+    const p = piecesSoldat(opts);
+    geo = { corps: geometrie(G, A, p.corps), lueur: geometrie(G, A, p.lueur), jambeG: geometrie(G, A, p.jambeG), jambeD: geometrie(G, A, p.jambeD) };
+    cache.set(cle, geo);
+  }
+  const mk = (g, m = mat) => { const x = new Mesh(g, m); x.castShadow = false; x.receiveShadow = false; return x; };
+  let matLueur = mat;
+  try { const c = (Array.isArray(mat) ? mat[0] : mat).clone(); if (c.emissive) { c.emissive.setHex(0xff8a00); c.emissiveIntensity = 1.2; } matLueur = c; } catch (_) {}
+  const z = { corps: mk(geo.corps), lueur: mk(geo.lueur, matLueur), jambeG: mk(geo.jambeG), jambeD: mk(geo.jambeD) };
+  const caches = [];
+  for (const grp of [b.upper, b.legL, b.legR]) for (const c of grp.children) if (c.isMesh && c.visible) { c.visible = false; caches.push(c); }
+  b.upper.add(z.corps); b.upper.add(z.lueur); b.legL.add(z.jambeG); b.legR.add(z.jambeD);
+  u._zTenueMesh = { z, caches, body: b, cle };
+  return true;
+}
+export function retirerSoldat(u) {
+  const t = u._zTenueMesh; if (!t) return;
+  for (const m of Object.values(t.z)) m.parent?.remove(m);
+  for (const c of t.caches) c.visible = true;
+  delete u._zTenueMesh;
+}
+// La tenue est-elle toujours en place (le jeu peut reconstruire le corps d'une unité) ?
+export function tenueEnPlace(u) {
+  const t = u._zTenueMesh;
+  return !!(t && t.body === u.body && t.z.corps.parent === u.body.upper && t.caches.every(c => !c.visible));
+}
+
+
 // Remplace le corps de l'unité e. opts : couleurs et variantes.
 export function installerModele(e, opts) {
   const b = e.body;

@@ -1,4 +1,4 @@
-// Mod Zombies v0.17.0 : bâtiments « Zombie » (quarantaine, décontamination, hôpital de campagne, poste de contrôle)
+// Mod Zombies v0.18.0 : tenues anti-infection pour les soldats (infirmier, anti-émeute, brancardier)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -48,16 +48,16 @@ export default function setup(api) {
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
-              butin: "oui", volume: "100", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
+              butin: "oui", tenues: "oui", volume: "100", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "record", "tuesTotal"];
+  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "record", "tuesTotal"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
-    for (const k of ["sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if (["40", "70", "100", "140"].includes(String(r.volume))) S.volume = String(r.volume);
     if ([45, 90, 180].includes(+r.intervalle)) S.intervalle = +r.intervalle;
@@ -515,7 +515,7 @@ export default function setup(api) {
     let touche = false;
     try {
       if (cible.unite && typeof cible.unite.damage === "function") {
-        cible.unite.damage(t.degats, e, g, { zone: "torso" });
+        cible.unite.damage(t.degats * (cible.unite._zTenue === "emeute" ? 0.6 : 1), e, g, { zone: "torso" }); // armure anti-émeute : -40 %
         if (e._zombie === "marcheur" || e._zombie === "coureur" || e._zombie === "saboteur") infecter(cible.unite, g);
         touche = true;
       } else if (cible.structure && g.fob?.damageStructure) {
@@ -552,6 +552,7 @@ export default function setup(api) {
   const infecter = (u, g, secondes = 40) => {
     if (typeof u.speed !== "number" || u.speed <= 0) return;
     if (g.time < (u._zImmun || 0)) return; // décontaminé récemment
+    if (u._zTenue === "infirmier" || u._zTenue === "brancardier") return; // combinaison étanche
     let inf = u._zInf;
     const nouveau = !inf || g.time >= inf.fin;
     if (nouveau) inf = u._zInf = { stade: 0, dernier: -99, prochain: g.time + 2, fin: 0 };
@@ -800,6 +801,32 @@ export default function setup(api) {
       try { g.explode(e.pos.x, e.pos.z, 17, 4.2, null); } catch (err) { console.warn("[zombies] piétinement du Titan", err); }
       emettre(g, e, "boss");
       return;
+    }
+  };
+
+  // --- tenues anti-infection des soldats ---
+  // infirmier -> rôle « medic » ; anti-émeute -> fusiliers et mitrailleurs ; brancardier -> génie.
+  const TENUE_ROLE = { medic: "infirmier", rifleman: "emeute", gunner: "emeute", engineer: "brancardier" };
+  const habiller = (g) => {
+    if (!MODELE?.installerSoldat) return;
+    for (const u of g.units) {
+      if (u.side !== "friendly" || u.civilian || u.colonist || u.isVehicle || !u.body) continue;
+      const t = S.tenues === "oui" && u.alive ? TENUE_ROLE[u.role] : null;
+      if (!t) { if (u._zTenueMesh) { MODELE.retirerSoldat(u); } u._zTenue = null; continue; }
+      if (u._zTenue === t && MODELE.tenueEnPlace(u)) continue;
+      if (u._zTenueMesh) MODELE.retirerSoldat(u);
+      try { if (MODELE.installerSoldat(u, { tenue: t })) u._zTenue = t; } catch (err) { console.warn("[zombies] tenue", err); }
+    }
+  };
+  const bonusTenues = (g) => {
+    for (const u of ciblesAmies(g)) {
+      if (u._zTenue === "infirmier" && g.time >= (u._zSoinAt || 0)) { // soigne l'infection des alliés proches toutes les 10 s
+        u._zSoinAt = g.time + 10;
+        for (const v of ciblesAmies(g)) if (v._zInf && Math.hypot(v.pos.x - u.pos.x, v.pos.z - u.pos.z) < 5) { delete v._zInf; infectes.delete(v); try { g.fx?.glow?.spawn({ x: v.pos.x, y: 1.4, z: v.pos.z, vx: 0, vy: 0.5, vz: 0, life: 1, s0: 0.7, s1: 0.2, a: 0.8, c0: [1, 0.6, 0.2] }); } catch (_) {} }
+      }
+      if (u._zTenue === "brancardier") for (const v of ciblesAmies(g)) { // remet sur pied : +2 PV/s aux alliés à 4 m
+        if (v !== u && typeof v.hp === "number" && v.hp < v.maxHp && Math.hypot(v.pos.x - u.pos.x, v.pos.z - u.pos.z) < 4) v.hp = Math.min(v.maxHp, v.hp + 2);
+      }
     }
   };
 
@@ -1146,6 +1173,7 @@ export default function setup(api) {
     gererInfection(g);
     gererBarbeles(g);
     try { gererBatiments(g); } catch (err) { console.warn("[zombies] bâtiments", err); }
+    try { habiller(g); bonusTenues(g); } catch (err) { console.warn("[zombies] tenues", err); }
     S.bruits = S.bruits.filter(b => b.until > g.time);
     gererZonesAcide(g);
     if (S._sale && ++S._nSave >= 10) { S._nSave = 0; S._sale = false; sauver(); }
@@ -1249,6 +1277,7 @@ export default function setup(api) {
       if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; }
     }),
     liste("Vagues thématiques :", { oui: "Activées (meute, nuée, blindée, silencieuse)", non: "Coupées" }, "themes"),
+    liste("Tenues anti-infection :", { oui: "Activées (infirmier, anti-émeute, brancardier)", non: "Coupées (tenues du jeu)" }, "tenues", () => { const g = g0(); if (g) habiller(g); }),
     liste("Volume des sons :", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; }),
     liste("Réaction aux bruits :", { oui: "Activée (tirs et explosions attirent les infectés)", non: "Coupée" }, "bruit", () => { S.bruits = []; }),
     liste("Plafond d'infectés :", { oui: "Adaptatif (selon les images/s)", non: "Fixe (80)" }, "adaptatif", () => { if (S.adaptatif !== "oui") MAX_VIVANTS = 80; }),
