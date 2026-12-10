@@ -1,4 +1,4 @@
-// Mod Zombies v0.8.0 : vagues thématiques, horde silencieuse, barbelés, variantes visuelles, compte à rebours
+// Mod Zombies v0.8.1 : correctif, les infectés attaquent enfin tourelles et bâtiments
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -323,15 +323,22 @@ export default function setup(api) {
   };
 
   const ciblesAmies = (g) => (g.units || []).filter(u => u.alive && u.side === "friendly" && !u.extracted && !u.mounted && !u.boarded && !u.interior);
-  const estMur = (s) => s.kind === "barrier" || /wall|barrier/i.test(String(s.kind || "")) || !!(s.def?.wall || s.def?.barrier);
-  const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => s.alive && s.built && !s.wrecked && (!s.def?.drag || (e?._zombie === "colosse" && estMur(s))));
+  const estMur = (s) => s.kind === "barrier" || /wall|barrier|hesco/i.test(String(s.kind || "")) || !!(s.def?.wall || s.def?.barrier);
+  // Dans le jeu, def.size est un tableau [largeur, profondeur] : on prend le plus grand côté.
+  const rayonStructure = (s) => {
+    const t = s.def?.size;
+    const c = Array.isArray(t) ? Math.max(Number(t[0]) || 1, Number(t[1]) || 1) : (Number(t) || 1);
+    return Math.max(0, c * 0.5);
+  };
+  const DECOR = new Set(["lampPost", "graveyard"]);
+  const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => s.alive && s.built && !s.wrecked && !DECOR.has(s.kind) && (!s.def?.drag || (e?._zombie === "colosse" && estMur(s))));
   const positionStructure = (s) => s.pos || (Number.isFinite(s.x) && Number.isFinite(s.z) ? { x: s.x, z: s.z } : null);
   const cibles = (g, e, batiments = false) => {
     const res = [];
     for (const u of ciblesAmies(g)) res.push({ unite: u, pos: u.pos, distance: Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z) });
     if (batiments || e._zombie === "saboteur" || e._zombie === "combinaison" || e._zombie === "colosse") for (const s of structuresAmies(g, e)) {
       const pos = positionStructure(s); if (!pos) continue;
-      const rayon = Math.max(0, (s.def?.size || 1) * 0.5);
+      const rayon = rayonStructure(s);
       res.push({ structure: s, pos, distance: Math.max(0, Math.hypot(pos.x - e.pos.x, pos.z - e.pos.z) - rayon) });
     }
     return res;
