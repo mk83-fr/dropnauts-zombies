@@ -1,4 +1,4 @@
-// Mod Zombies v0.26.1 : correction du recrutement (classe de soldat)
+// Mod Zombies v0.27.0 : recrues sélectionnables et dirigeables, arme basse au repos
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -44,6 +44,8 @@ export default function setup(api) {
   try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: BATIMENTS }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
   try { api.define({ "ui.buildsub.other": "Zombie" }); } catch (_) {}
   if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
+  // les recrues du mod se sélectionnent et se dirigent comme l'escouade (hook « selectables » des systèmes du jeu)
+  try { api.registerSystem({ name: "recrues", selectables: (game) => (game?.units || []).filter(u => u.alive && !u._zSoins && (u._zRecrue || (typeof u.name === "string" && /^(Infirmier NBC|Anti-émeute|Brancardier) /.test(u.name)))) }); } catch (err) { console.warn("[zombies] sélection des recrues", err); }
   const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage", KP = "mickael.zombies:portail", KR = "mickael.zombies:recrutement";
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
@@ -1627,6 +1629,10 @@ export default function setup(api) {
     const gj = g0();
     if (gj) for (const u of gj.units) if (u._zSoins && u.mesh?.visible) cacher(u, true);
     if (gj) try { gererPortails(gj); } catch (err) { console.warn("[zombies] portail", err); }
+    if (gj && MODELE?.poseSoldat && fpsN % 6 === 0) for (const u of gj.units) if (u._zTenueMesh) {
+      const tir = !!(u.target && u.target.alive !== false) || (gj.time - (u.lastShot ?? -99) < 2.5);
+      MODELE.poseSoldat(u, tir);
+    }
     if (gj && fpsN % 10 === 0) try { gererPanneauRec(gj); } catch (err) { console.warn("[zombies] panneau", err); }
     if (gj && assiegees.size) for (const st of assiegees) {
       if (st.wrecked || !st.alive || st.removed || gj.time - (st._zHit ?? -99) > 4) { assiegees.delete(st); st._zHpMin = undefined; continue; }

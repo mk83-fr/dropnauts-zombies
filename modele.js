@@ -483,29 +483,53 @@ function piecesSoldat(o) {
     B(main, [0.07, 0.075, 0.08], gant);
     for (let i = -1; i <= 1; i++) B([main[0] + i * 0.02, main[1] - 0.04, main[2] + 0.02], [0.016, 0.03, 0.04], gant);
   };
-  const mD = [0.06, 0.37, 0.33], mG = [-0.03, 0.41, 0.56];
-  bras(1, [0.2, 0.36, 0.16], mD);
-  if (t === "emeute") bras(-1, [-0.22, 0.34, 0.2], [-0.12, 0.38, 0.34]);
-  else bras(-1, [-0.19, 0.38, 0.28], mG);
-  // --- armes
+  // posture : « tir » (arme épaulée) ou « repos » (arme basse) ; le mod passe de l'une à l'autre
+  const tir = o.pose !== "repos";
+  // rotation d'un décalage par Rx puis Ry (même ordre que boite)
+  const tourne = (v, rx, ry) => { const y1 = v[1] * Math.cos(rx) - v[2] * Math.sin(rx), z1 = v[1] * Math.sin(rx) + v[2] * Math.cos(rx); return [v[0] * Math.cos(ry) + z1 * Math.sin(ry), y1, -v[0] * Math.sin(ry) + z1 * Math.cos(ry)]; };
+  const place = (P, v, rx, ry) => { const q = tourne(v, rx, ry); return [P[0] + q[0], P[1] + q[1], P[2] + q[2]]; };
+  const fusil = (P, rx, ry) => { // P = haut de la poignée
+    const lg = t === "infirmier" ? 0.34 : 0.4;
+    const pb = (v, sz, hex, rxp = 0) => bx(place(P, v, rx, ry), sz, [rx + rxp, ry, 0], hex);
+    pb([0, 0, -0.09], [0.045, 0.09, 0.12], gris);                                      // crosse
+    pb([0, 0.02, 0.07], [0.06, 0.09, 0.2], noir);                                      // carcasse
+    pb([0, 0.025, 0.07 + lg / 2], [0.055, 0.075, lg * 0.5], 0x2f3031);                  // garde-main
+    cy(place(P, [0, 0.03, 0.07 + lg * 0.6], rx, ry), place(P, [0, 0.03, 0.15 + lg], rx, ry), 0.014, noir, 6);  // canon
+    cy(place(P, [0, 0.03, 0.13 + lg], rx, ry), place(P, [0, 0.03, 0.19 + lg], rx, ry), 0.022, noir, 6);        // cache-flamme
+    pb([0, -0.07, 0.09], [0.04, 0.12, 0.05], noir, -0.25);                              // chargeur
+    pb([0, -0.07, 0], [0.035, 0.07, 0.035], noir, 0.3);                                 // poignée
+    pb([0, 0.075, 0.09], [0.03, 0.03, 0.12], gris);                                     // viseur
+    return { mainD: place(P, [0, -0.02, 0.0], rx, ry), mainG: place(P, [0, 0.0, 0.07 + lg * 0.45], rx, ry) };
+  };
+  const bouclier = (S0, ry) => {
+    bx(S0, [0.44, 0.86, 0.022], [0, ry, 0], 0x9fb0b8);
+    for (const dy of [-0.43, 0.43]) bx([S0[0], S0[1] + dy, S0[2]], [0.46, 0.035, 0.035], [0, ry, 0], 0x6e7173);
+    for (const s of [-1, 1]) bx([S0[0] + s * 0.22 * Math.cos(ry), S0[1], S0[2] - s * 0.22 * Math.sin(ry)], [0.035, 0.89, 0.035], [0, ry, 0], 0x6e7173);
+    for (let i = 0; i < 4; i++) { const dx = -0.12 + i * 0.075; bx([S0[0] + dx * Math.cos(ry), S0[1] - 0.22, S0[2] - dx * Math.sin(ry) + 0.02], [0.05, 0.07, 0.006], [0, ry, 0.65], C.bande); } // chevrons
+  };
   if (t === "emeute") {
-    B([0.06, 0.4, 0.42], [0.035, 0.06, 0.17], noir); B([0.06, 0.34, 0.37], [0.03, 0.08, 0.04], noir, [0.25, 0, 0]); // pistolet
-    const S0 = [-0.13, 0.27, 0.46];                                                   // bouclier polycarbonate
-    bx(S0, [0.44, 0.86, 0.022], [0, 0.18, 0], 0x9fb0b8);
-    for (const dy of [-0.43, 0.43]) bx([S0[0], S0[1] + dy, S0[2]], [0.46, 0.035, 0.035], [0, 0.18, 0], 0x6e7173);
-    for (const s of [-1, 1]) bx([S0[0] + s * 0.22 * Math.cos(0.18), S0[1], S0[2] - s * 0.22 * Math.sin(0.18)], [0.035, 0.89, 0.035], [0, 0.18, 0], 0x6e7173);
-    for (let i = 0; i < 4; i++) bx([S0[0] - 0.12 + i * 0.075, S0[1] - 0.22, S0[2] + 0.02 - i * 0.013], [0.05, 0.07, 0.006], [0, 0.18, 0.65], C.bande); // chevrons
+    if (tir) {
+      bras(1, [0.2, 0.36, 0.16], [0.06, 0.37, 0.33]);
+      bras(-1, [-0.22, 0.34, 0.2], [-0.12, 0.38, 0.34]);
+      B([0.06, 0.4, 0.42], [0.035, 0.06, 0.17], noir); B([0.06, 0.34, 0.37], [0.03, 0.08, 0.04], noir, [0.25, 0, 0]); // pistolet
+      bouclier([-0.13, 0.27, 0.46], 0.18);
+    } else {
+      const mD = [0.25, 0.07, 0.12];
+      bras(1, [0.29, 0.29, 0.02], mD);                                                // bras droit le long du corps
+      const pr = 1.15; bx(place(mD, [0, 0.0, 0.08], pr, 0), [0.035, 0.06, 0.17], [pr, 0, 0], noir); bx(place(mD, [0, -0.05, 0.02], pr, 0), [0.03, 0.08, 0.04], [pr + 0.25, 0, 0], noir); // pistolet baissé
+      bras(-1, [-0.31, 0.3, 0.08], [-0.27, 0.22, 0.2]);                               // bras gauche qui tient le bouclier de côté
+      bouclier([-0.33, 0.14, 0.24], 1.05);
+    }
     for (const s of [-1, 1]) { cy([s * 0.12, 0.05, 0.12], [s * 0.15, -0.12, 0.12], 0.012, 0xd8d2c0, 5); cy([s * 0.15, -0.12, 0.12], [s * 0.1, -0.13, 0.12], 0.012, 0xd8d2c0, 5); } // menottes souples
+  } else if (tir) {
+    const m = fusil([0, 0.37, 0.25], 0, 0);
+    bras(1, [0.2, 0.36, 0.16], [0.06, 0.37, 0.33]);
+    bras(-1, [-0.19, 0.38, 0.28], [-0.03, 0.41, 0.56]);
+    void m;
   } else {
-    const z0 = 0.2, lg = t === "infirmier" ? 0.34 : 0.4;
-    B([0.0, 0.37, z0 - 0.04], [0.045, 0.09, 0.12], gris);                               // crosse
-    B([0.0, 0.39, z0 + 0.12], [0.06, 0.09, 0.2], noir);                                 // carcasse
-    B([0.0, 0.395, z0 + 0.12 + lg / 2], [0.055, 0.075, lg * 0.5], 0x2f3031);           // garde-main
-    cy([0, 0.4, z0 + 0.12 + lg * 0.6], [0, 0.4, z0 + 0.2 + lg], 0.014, noir, 6); // canon
-    cy([0, 0.4, z0 + 0.18 + lg], [0, 0.4, z0 + 0.24 + lg], 0.022, noir, 6);      // cache-flamme
-    B([0.0, 0.3, z0 + 0.14], [0.04, 0.12, 0.05], noir, [-0.25, 0, 0]);                 // chargeur
-    B([0.0, 0.3, z0 + 0.05], [0.035, 0.07, 0.035], noir, [0.3, 0, 0]);                 // poignée
-    B([0.0, 0.445, z0 + 0.14], [0.03, 0.03, 0.12], gris);                              // viseur
+    const m = fusil([0.07, 0.22, 0.2], 0.85, -0.45);                                  // arme basse, en travers du corps
+    bras(1, [0.23, 0.27, 0.04], m.mainD);
+    bras(-1, [-0.2, 0.31, 0.12], m.mainG);
   }
   if (t === "infirmier") {                                                              // mallette d'échantillons
     B([-0.25, -0.02, 0.05], [0.06, 0.2, 0.28], 0x878d91);
@@ -675,8 +699,9 @@ export function installerSoldat(u, opts) {
   const cle = JSON.stringify(opts);
   let geo = cache.get(cle);
   if (!geo) {
-    const p = piecesSoldat(opts);
-    geo = { corps: geometrie(G, A, p.corps), lueur: geometrie(G, A, p.lueur), jambeG: geometrie(G, A, p.jambeG), jambeD: geometrie(G, A, p.jambeD), dur: p.dur && p.dur.pos.length ? geometrie(G, A, p.dur) : null };
+    const p = piecesSoldat({ ...opts, pose: "tir" }), r = piecesSoldat({ ...opts, pose: "repos" });
+    geo = { corps: geometrie(G, A, p.corps), lueur: geometrie(G, A, p.lueur), jambeG: geometrie(G, A, p.jambeG), jambeD: geometrie(G, A, p.jambeD), dur: p.dur && p.dur.pos.length ? geometrie(G, A, p.dur) : null,
+            corpsR: geometrie(G, A, r.corps), durR: r.dur && r.dur.pos.length ? geometrie(G, A, r.dur) : null };
     cache.set(cle, geo);
   }
   const mk = (g, m = mat) => { const x = new Mesh(g, m); x.castShadow = false; x.receiveShadow = false; return x; };
@@ -685,11 +710,21 @@ export function installerSoldat(u, opts) {
   const matTissu = materiauTexture(mat, opts.tenue === "emeute" ? "camo" : "tissu", u.mesh || b.upper);
   const z = { corps: mk(geo.corps, matTissu), lueur: mk(geo.lueur, matLueur), jambeG: mk(geo.jambeG, matTissu), jambeD: mk(geo.jambeD, matTissu) };
   if (geo.dur) z.dur = mk(geo.dur, materiauTexture(mat, "dur", u.mesh || b.upper));
+  z.corpsR = mk(geo.corpsR, matTissu); if (geo.durR) z.durR = mk(geo.durR, materiauTexture(mat, "dur", u.mesh || b.upper));
   const caches = [];
   for (const grp of [b.upper, b.legL, b.legR]) for (const c of grp.children) if (c.isMesh && c.visible) { c.visible = false; caches.push(c); }
   b.upper.add(z.corps); b.upper.add(z.lueur); b.legL.add(z.jambeG); b.legR.add(z.jambeD); if (z.dur) b.upper.add(z.dur);
-  u._zTenueMesh = { z, caches, body: b, cle };
+  b.upper.add(z.corpsR); if (z.durR) b.upper.add(z.durR);
+  u._zTenueMesh = { z, caches, body: b, cle, tir: true };
+  poseSoldat(u, false);
   return true;
+}
+// Arme épaulée (tir) ou basse (repos)
+export function poseSoldat(u, tir) {
+  const t = u._zTenueMesh; if (!t || t.tir === tir) return;
+  t.tir = tir;
+  t.z.corps.visible = tir; if (t.z.dur) t.z.dur.visible = tir;
+  t.z.corpsR.visible = !tir; if (t.z.durR) t.z.durR.visible = !tir;
 }
 export function retirerSoldat(u) {
   const t = u._zTenueMesh; if (!t) return;
