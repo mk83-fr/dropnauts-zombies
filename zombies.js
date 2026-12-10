@@ -1,4 +1,4 @@
-// Mod Zombies v0.20.1 : bâtiments Zombie à leur vraie taille, guérite du poste de contrôle retirée
+// Mod Zombies v0.21.0 : Poste de contrôle retiré du mod
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -29,7 +29,7 @@ const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (épa
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.20.1";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.21.0";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -44,7 +44,7 @@ export default function setup(api) {
   try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: BATIMENTS }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
   try { api.define({ "ui.buildsub.other": "Zombie" }); } catch (_) {}
   if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
-  const KQ = "mickael.zombies:quarantaine", KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KC = "mickael.zombies:controle";
+  const KQ = "mickael.zombies:quarantaine", KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital";
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
@@ -807,7 +807,7 @@ export default function setup(api) {
   // --- nouvelles unités : recrutées par le mod près d'un bâtiment Zombie (les soldats existants ne changent pas) ---
   const RECRUES = {
     infirmier:   { nom: "Infirmier NBC", role: "medic", arme: "smg", pv: 120, cout: 25, bat: [KH], batNom: "Hôpital de campagne" },
-    emeute:      { nom: "Anti-émeute", role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KC], batNom: "Poste de contrôle" },
+    emeute:      { nom: "Anti-émeute", role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KQ, KD, KH], batNom: "un bâtiment Zombie (quarantaine, décontamination ou hôpital)" },
     brancardier: { nom: "Brancardier", role: "engineer", arme: "smg", pv: 110, cout: 20, bat: [KD, KQ], batNom: "Station de décontamination ou Conteneur de quarantaine" },
   };
   const MAX_RECRUES = 4;
@@ -865,7 +865,7 @@ export default function setup(api) {
 
   // --- effets des bâtiments « Zombie » (appelé toutes les secondes) ---
   const gererBatiments = (g) => {
-    const liste = (g.fob?.structures || []).filter(st => st.built && st.alive && !st.wrecked && (st.kind === KQ || st.kind === KD || st.kind === KH || st.kind === KC));
+    const liste = (g.fob?.structures || []).filter(st => st.built && st.alive && !st.wrecked && (st.kind === KQ || st.kind === KD || st.kind === KH));
     if (!liste.length) { for (const e of vivants) if (e._zCtrl) { e._zCtrl = false; if (!e._zBarb && !e._zCharge) e.speed = e._zVitBase; } return; }
     const amis = ciblesAmies(g);
     const guerir = (u, msg) => {
@@ -890,14 +890,8 @@ export default function setup(api) {
         }
       }
     }
-    // poste de contrôle : infectés ralentis de moitié à moins de 8 m
-    const postes = liste.filter(st => st.kind === KC);
-    for (const e of vivants) {
-      if (!e.alive) continue;
-      const pres = postes.some(st => Math.hypot(e.pos.x - st.x, e.pos.z - st.z) - rayonStructure(st) < 8);
-      if (pres) { e._zCtrl = true; if (!e._zCharge) e.speed = Math.min(e.speed, e._zVitBase * 0.5); }
-      else if (e._zCtrl) { e._zCtrl = false; if (!e._zBarb && !e._zCharge) e.speed = e._zVitBase; }
-    }
+    // (ralentissement du poste de contrôle retiré avec le bâtiment)
+    for (const e of vivants) if (e._zCtrl) { e._zCtrl = false; if (!e._zBarb && !e._zCharge) e.speed = e._zVitBase; }
   };
 
   const restaurerRalentis = (g) => {
@@ -1317,7 +1311,7 @@ export default function setup(api) {
     liste("Modèle 3D de zombie :", { oui: "Activé (nouvelles vagues)", non: "Coupé (soldat teinté)" }, "modele"),
     liste("Démarche de zombie :", { oui: "Activée", non: "Coupée (démarche normale)" }, "anim"),
     btn("Recruter un infirmier NBC (25 ravit. · Hôpital de campagne)", () => recruter("infirmier")),
-    btn("Recruter un anti-émeute (30 ravit. · Poste de contrôle)", () => recruter("emeute")),
+    btn("Recruter un anti-émeute (30 ravit. · tout bâtiment Zombie)", () => recruter("emeute")),
     btn("Recruter un brancardier (20 ravit. · Décontamination/Quarantaine)", () => recruter("brancardier")),
     btn("Lancer une vague maintenant", () => vague(true)),
     btn("Arrêter les vagues", arreterVagues),
