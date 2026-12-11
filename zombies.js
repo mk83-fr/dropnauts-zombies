@@ -46,7 +46,7 @@ export default function setup(api) {
   try { api.define({ "ui.buildsub.other": "Zombie" }); } catch (_) {}
   if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
   // les recrues du mod se sélectionnent et se dirigent comme l'escouade (hook « selectables » des systèmes du jeu)
-  try { api.registerSystem({ name: "recrues", selectables: (game) => (game?.units || []).filter(u => u.alive && !u._zSoins && (u._zRecrue || (typeof u.name === "string" && /^(Infirmier NBC|Anti-émeute|Brancardier|Lance-flammes|Tireur d'élite) /.test(u.name)))) }); } catch (err) { console.warn("[zombies] sélection des recrues", err); }
+  try { api.registerSystem({ name: "recrues", selectables: (game) => (game?.units || []).filter(u => u.alive && !u._zSoins && !(game.squad || []).includes(u) && (u._zRecrue || (typeof u.name === "string" && /^(Infirmier NBC|Anti-émeute|Brancardier|Lance-flammes|Tireur d'élite) /.test(u.name)))) }); } catch (err) { console.warn("[zombies] sélection des recrues", err); }
   const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage", KP = "mickael.zombies:portail", KR = "mickael.zombies:recrutement", KT = "mickael.zombies:tour", KI = "mickael.zombies:incinerateur", KE = "mickael.zombies:grillage_elec", KGEN = "mickael.zombies:generateur", KS = "mickael.zombies:sirene";
   const estGrillage = (s) => s.kind === KG || s.kind === KE;
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
@@ -869,12 +869,34 @@ export default function setup(api) {
     const ref = (g.squad || []).find(estSoldat) || g.units.find(estSoldat);
     return ref ? Object.getPrototypeOf(ref).constructor : null;
   };
-  const creerRecrue = (g, type, x, z) => {
-    const R = RECRUES[type], U = classeSoldat(g);
-    if (!U) throw new Error("aucune unité alliée de référence");
-    const u = new U(g.scene, { name: R.nom + " " + PRENOMS[Math.floor(Math.random() * PRENOMS.length)], role: R.role, weapon: R.arme, x, z, maxHp: R.pv, mode: "auto" }, "friendly");
-    u._zRecrue = type;
+  // Les recrues deviennent de vrais Dropnauts (escouade du jeu : IA autonome, liste des Dropnauts, vaisseau),
+  // puis sont déployées directement au sas de la caserne (même étapes que le déploiement du jeu).
+  const deployerDropnaut = (g, data, x, z) => {
+    if (typeof g.addRecruit !== "function") return null;
+    let u = null;
+    try { u = g.addRecruit(data); } catch (err) { console.warn("[zombies] addRecruit", err); }
+    if (!u) return null;
+    Object.assign(u, { extracted: false, boarded: false, downed: false, carriedBy: null, carrying: null, path: null, order: null, target: null, selected: false, hp: u.maxHp, away: null, inbound: false });
+    try { g.rearmSoldier?.(u); } catch (_) {}
+    try { u.pos.set(x, 0, z); } catch (_) { u.pos = { ...u.pos, x, z }; }
+    if (u.mesh) { u.mesh.rotation.x = 0; u.mesh.position.copy?.(u.pos); g.scene.add(u.mesh); }
+    if (u.ring) g.scene.add(u.ring);
+    u.deployments = (u.deployments || 0) + 1;
     g.units.push(u);
+    try { g.ui?.refreshRoster?.(); } catch (_) {}
+    return u;
+  };
+  const creerRecrue = (g, type, x, z, nom = null) => {
+    const R = RECRUES[type];
+    const data = { name: nom || R.nom + " " + PRENOMS[Math.floor(Math.random() * PRENOMS.length)], role: R.role, weapon: R.arme, maxHp: R.pv };
+    let u = deployerDropnaut(g, data, x, z);
+    if (!u) {                                                      // secours : unité alliée simple (ancien comportement)
+      const U = classeSoldat(g);
+      if (!U) throw new Error("aucune unité alliée de référence");
+      u = new U(g.scene, { ...data, x, z, mode: "auto" }, "friendly");
+      g.units.push(u);
+    }
+    u._zRecrue = type;
     try { g.invalidateTargets?.(); } catch (_) {}
     habiller(g);
     return u;
@@ -891,9 +913,35 @@ export default function setup(api) {
         if (typeof u.speed === "number") u.speed *= 0.8;
         if (typeof u.damage === "function") { const base = u.damage; u.damage = function (amount, ...a) { return base.call(this, amount * 1.25, ...a); }; }
       }
+      if (t === "lanceflammes") allongerLance(u);
       if (MODELE.tenueEnPlace(u)) continue;
       if (u._zTenueMesh) MODELE.retirerSoldat(u);
       try { MODELE.installerSoldat(u, { tenue: t }); } catch (err) { console.warn("[zombies] tenue", err); }
+    }
+  };
+  // lance-flammes : portée 20 m au lieu de 12 (copie de l'arme, pour ne pas toucher aux autres unités)
+  const PORTEE_LF = 20;
+  const allongerLance = (u) => {
+    for (const k of ["w", "primary"]) {
+      const w = u[k];
+      if (w && typeof w === "object" && w.cls === "flamer" && !(w.range >= PORTEE_LF)) u[k] = Object.assign(Object.create(Object.getPrototypeOf(w)), w, { range: PORTEE_LF, eff: Math.max(w.eff || 0, PORTEE_LF - 3) });
+    }
+  };
+  // anciennes recrues (avant 0.29.1) : remplacées une fois par de vrais Dropnauts au même endroit, avec le même nom et les mêmes PV
+  const convertirRecrues = (g) => {
+    if (typeof g.addRecruit !== "function" || !Array.isArray(g.squad)) return;
+    for (const u of [...g.units]) {
+      const t = u.alive && !u._zSoins ? typeRecrue(u) : null;
+      if (!t || g.squad.includes(u) || u._zConvEchec) continue;
+      const hp = u.hp, nom = u.name, x = u.pos.x, z = u.pos.z;
+      const d = deployerDropnaut(g, { name: nom, role: RECRUES[t].role, weapon: RECRUES[t].arme, maxHp: RECRUES[t].pv }, x, z);
+      if (!d) { u._zConvEchec = true; continue; }
+      d.hp = Math.min(d.maxHp, hp); d._zRecrue = t;
+      if (u._zInf) { d._zInf = u._zInf; infectes.add(d); infectes.delete(u); }
+      try { if (u._zTenueMesh) MODELE?.retirerSoldat?.(u); } catch (_) {}
+      try { g.scene.remove(u.mesh); if (u.ring) g.scene.remove(u.ring); } catch (_) {}
+      const i = g.units.indexOf(u); if (i >= 0) g.units.splice(i, 1);
+      u.removed = true;
     }
   };
   const bonusTenues = (g) => {
@@ -1838,7 +1886,7 @@ export default function setup(api) {
     try { gyrophares(g); } catch (_) {}
     try { effetsTours(g); } catch (err) { console.warn("[zombies] tours", err); }
     try { gererLargage(g); } catch (err) { console.warn("[zombies] largage", err); }
-    try { habiller(g); bonusTenues(g); } catch (err) { console.warn("[zombies] tenues", err); }
+    try { convertirRecrues(g); habiller(g); bonusTenues(g); } catch (err) { console.warn("[zombies] tenues", err); }
     S.bruits = S.bruits.filter(b => b.until > g.time);
     gererZonesAcide(g);
     if (S._sale && ++S._nSave >= 10) { S._nSave = 0; S._sale = false; sauver(); }
@@ -2415,6 +2463,7 @@ export default function setup(api) {
     if (gj) try { gererPortails(gj); } catch (err) { console.warn("[zombies] portail", err); }
     if (gj) try { animerTours(gj); } catch (err) { console.warn("[zombies] projecteur", err); }
     if (gj) try { animerLargage(gj); } catch (err) { console.warn("[zombies] hélicoptère", err); }
+    if (gj) for (const u of gj.units) if (u._zRecrue && u._zRecrue !== "tireur" && u.alive) { if (u._lowProne) u._lowProne = false; if (u.forceProne) u.forceProne = 0; }
     if (gj && MODELE?.poseSoldat && fpsN % 6 === 0) for (const u of gj.units) if (u._zTenueMesh) {
       const tir = !!(u.target && u.target.alive !== false) || (gj.time - (u.lastShot ?? -99) < 2.5);
       MODELE.poseSoldat(u, tir);
