@@ -443,6 +443,23 @@ export default function setup(api) {
     }
     return res;
   };
+  // le soldat est-il atteignable à pied (chemin pas beaucoup plus long que la ligne droite) ? mémorisé 2 s par infecté
+  const accessible = (g, e, u) => {
+    const m = e._zAcces;
+    if (m && m.u === u && g.time - m.t < 2) return m.ok;
+    let ok = false;
+    try {
+      const d = Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z);
+      const ch = g.nav?.findPath?.(e.pos.x, e.pos.z, u.pos.x, u.pos.z);
+      if (Array.isArray(ch) && ch.length) {
+        let L = 0, px = e.pos.x, pz = e.pos.z;
+        for (const q of ch) { const x = q.x ?? q[0], z = q.z ?? q[1]; if (!Number.isFinite(x)) continue; L += Math.hypot(x - px, z - pz); px = x; pz = z; }
+        ok = L < d * 1.8 + 4;
+      } else ok = d < 2.5;
+    } catch (_) { ok = false; }
+    e._zAcces = { u, t: g.time, ok };
+    return ok;
+  };
   const cibleProche = (g, e, portee = Infinity, batiments = false) => {
     const choix = cibles(g, e, batiments).filter(x => x.distance <= portee);
     if (!choix.length) return null;
@@ -450,7 +467,9 @@ export default function setup(api) {
       const pref = e._zombie === "saboteur" ? (x => x.structure ? -5 : 0)
         : e._zombie === "combinaison" ? (x => x.structure ? -2 : 0)
           : e._zombie === "colosse" ? (x => x.structure && estMur(x.structure) ? -12 : x.structure ? -3 : 0) : (() => 0);
-      return a.distance + pref(a) - b.distance - pref(b);
+      // un soldat à moins de 10 m qu'il peut atteindre (pas derrière une clôture) passe avant les bâtiments
+      const proie = (x) => x.unite && x.distance < 10 && accessible(g, e, x.unite) ? (e._zombie === "saboteur" ? -4 : -12) : 0;
+      return a.distance + pref(a) + proie(a) - b.distance - pref(b) - proie(b);
     });
     return choix[0];
   };
@@ -913,7 +932,7 @@ export default function setup(api) {
         if (typeof u.speed === "number") u.speed *= 0.8;
         if (typeof u.damage === "function") { const base = u.damage; u.damage = function (amount, ...a) { return base.call(this, amount * 1.25, ...a); }; }
       }
-      if (t === "lanceflammes") allongerLance(u);
+      if (t === "lanceflammes") { try { allongerLance(u); } catch (err) { console.warn("[zombies] portée lance-flammes", err); } }
       if (MODELE.tenueEnPlace(u)) continue;
       if (u._zTenueMesh) MODELE.retirerSoldat(u);
       try { MODELE.installerSoldat(u, { tenue: t }); } catch (err) { console.warn("[zombies] tenue", err); }
@@ -921,10 +940,36 @@ export default function setup(api) {
   };
   // lance-flammes : portée 20 m au lieu de 12 (copie de l'arme, pour ne pas toucher aux autres unités)
   const PORTEE_LF = 20;
+  const longues = new WeakMap();
+  const longue = (w) => {                                         // copie de l'arme avec la portée allongée (une seule par arme)
+    let c = longues.get(w);
+    if (!c) { c = Object.assign(Object.create(Object.getPrototypeOf(w)), w, { range: PORTEE_LF, eff: Math.max(w.eff || 0, PORTEE_LF - 3) }); longues.set(w, c); }
+    return c;
+  };
+  const getterPrimaire = (u) => {
+    for (let o = Object.getPrototypeOf(u); o; o = Object.getPrototypeOf(o)) {
+      const d = Object.getOwnPropertyDescriptor(o, "primary");
+      if (d) return d.get || null;
+    }
+    return null;
+  };
   const allongerLance = (u) => {
-    for (const k of ["w", "primary"]) {
-      const w = u[k];
-      if (w && typeof w === "object" && w.cls === "flamer" && !(w.range >= PORTEE_LF)) u[k] = Object.assign(Object.create(Object.getPrototypeOf(w)), w, { range: PORTEE_LF, eff: Math.max(w.eff || 0, PORTEE_LF - 3) });
+    // chez un vrai Dropnaut, « primary » est calculé par le jeu (lecture seule) : on le redéfinit sur ce soldat seulement,
+    // sinon le jeu remet la portée à 12 m à chaque réarmement
+    if (!u._zPrimaire && !Object.getOwnPropertyDescriptor(u, "primary")) {
+      const get = getterPrimaire(u);
+      if (get) {
+        try {
+          Object.defineProperty(u, "primary", { configurable: true, get() { const b = get.call(this); return b && typeof b === "object" && b.cls === "flamer" ? longue(b) : b; } });
+        } catch (_) {}
+      }
+      u._zPrimaire = true;
+    }
+    const w = u.w;
+    if (w && typeof w === "object" && w.cls === "flamer" && !(w.range >= PORTEE_LF)) u.w = longue(w);
+    if (!getterPrimaire(u) && !Object.getOwnPropertyDescriptor(u, "primary")?.get) {      // ancienne unité : simple propriété
+      const p = u.primary;
+      if (p && typeof p === "object" && p.cls === "flamer" && !(p.range >= PORTEE_LF)) { try { u.primary = longue(p); } catch (_) {} }
     }
   };
   // anciennes recrues (avant 0.29.1) : remplacées une fois par de vrais Dropnauts au même endroit, avec le même nom et les mêmes PV
@@ -969,6 +1014,27 @@ export default function setup(api) {
       FORGE = Object.values(M).find(v => v && typeof v === "object" && typeof v.propMesh === "function") || null;
       if (!FORGE) console.warn("[zombies] fabrique d'objets introuvable : largages et projecteurs désactivés");
     } catch (err) { console.warn("[zombies] fabrique d'objets", err); }
+  })();
+
+  // Le jeu note les combats sur un site (« coups de feu dans les rues », « dégâts matériels ») : l'autorité locale
+  // (par ex. Uldan-Kesk Holdings) y prête alors « attention » (panneau Menace). Les combats contre les infectés
+  // ne comptent plus : on filtre ces causes tant que des infectés sont en vie sur le site. Tuer des civils compte toujours.
+  const CAUSES_ZOMBIES = new Set(["gunfire in the streets", "property damage", "destroying buildings"]);
+  (async () => {
+    try {
+      const urls = [...performance.getEntriesByType("resource").map(e => e.name), ...[...document.querySelectorAll("script[src],link[href]")].map(n => n.src || n.href)];
+      const url = urls.find(n => /\/assets\/boot-[^/?#]+\.js$/.test(n)); if (!url) return;
+      const M = await import(url);
+      const loi = Object.values(M).find(v => v && typeof v === "object" && !Array.isArray(v) && ["notice", "block", "draw", "tier", "exhausted"].every(k => k in v) && Object.keys(v).length === 5);
+      if (!loi || loi.__zombies) return;
+      const avant = loi.block;
+      loi.block = function (g, why) {
+        if (why && CAUSES_ZOMBIES.has(why) && g && [...vivants].some(e => e.alive)) return true;
+        return avant ? avant.apply(this, arguments) : false;
+      };
+      loi.__zombies = true;
+      offs.push(() => { if (loi.__zombies) { loi.block = avant; delete loi.__zombies; } });
+    } catch (err) { console.warn("[zombies] filtre de la loi", err); }
   })();
   const objet3d = (nom) => { try { return FORGE ? FORGE.propMesh("mickael.zombies:" + nom) : null; } catch (err) { console.warn("[zombies] objet " + nom, err); return null; } };
   // le jeu recentre chaque objet ; POSITIONS.off donne le décalage : on place l'origine du modèle d'origine en (x, y, z)
@@ -2221,7 +2287,7 @@ export default function setup(api) {
   // Compteur de vague toujours visible (en haut au centre)
   const badge = document.createElement("div"); badge.id = "zombies-compteur";
   badge.style.cssText = "position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99998;background:rgba(15,25,15,.88);color:#d8f0cc;border:1px solid #5a8a4a;border-radius:8px;padding:5px 14px;font:600 14px system-ui,sans-serif;pointer-events:none;display:none;white-space:nowrap";
-  document.body.appendChild(badge);
+  // bandeau du haut retiré (0.29.2) : la vague et les infectés restants sont dans le menu F7
   const majBadge = () => {
     const g = g0(); if (!g) return;
     if (S.vague === 0 || !sireneActive(g)) { badge.style.display = "none"; return; }
