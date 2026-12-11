@@ -76,7 +76,7 @@ export const BATIMENTS2 = {
   "cat": "defence",
   "prop": "mickael.zombies:incinerateur",
   "armour": 3,
-  "info": "incinère automatiquement tous les infectés tués : ils ne peuvent plus se relever"
+  "info": "les colons y apportent les corps des infectés tués pour les brûler : ils ne peuvent plus se relever"
  }
 };
 export const POSITIONS = {"socle": [0.9, 6.7700000000000005, 1.35], "rotor": [0, 3.98, 0.35], "queue": [-0.4, 3.6, -11.25], "treuil": [1.95, 2.35, 1.15], "off": {"tour": [0, 0, 0], "projecteur": [0, -0.3, 0], "incinerateur": [0, 0, 0], "caisse": [0, -0.05, 0], "parachute": [0, 0, 0], "helico": [0, -0.05, 0], "rotor": [0, -0.1, 0], "rotor_queue": [0, -0.8, 0], "generateur": [0, 0, 0], "leurre": [0, 0, 0], "mine": [0, 0, 0], "barbeles_zone": [0, 0, 0], "sirene": [0, 0, 0]}, "cheminee": [0.5, -1.0], "echappement": [-0.5, -0.3]};

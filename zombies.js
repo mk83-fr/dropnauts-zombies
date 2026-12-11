@@ -1045,7 +1045,7 @@ export default function setup(api) {
   const enService = (st) => st.built && st.alive && !st.wrecked && !st.removed;
 
   // ============ CADAVRES QUI SE RELÈVENT + INCINÉRATEUR ============
-  // Chaque infecté tué laisse un corps. Sans incinérateur en service, il a 30 % de chances de se relever
+  // Chaque infecté tué laisse un corps. S'il n'est pas emporté à l'incinérateur par les colons, il a 30 % de chances de se relever
   // (en marcheur) 20 à 45 s plus tard. Les corps tués par un lance-flammes sont déjà brûlés.
   const cadavres = [];
   const RAYON_INCINERATEUR = 30;
@@ -1064,19 +1064,54 @@ export default function setup(api) {
     if (cadavres.length > 300) cadavres.splice(0, cadavres.length - 300);
   };
   // corps incinéré : retiré de la liste des corps du jeu (plus personne ne vient l'enterrer) et de la scène
-  const retirerCorps = (g, e) => {
+  const retirerCorps = (g, e, trace = true) => {
     liberer(g, e);
     cacher(e, true);
     e.gone = true; e.buried = true;
     try { const i = (g.corpses || []).indexOf(e); if (i >= 0) g.corpses.splice(i, 1); } catch (_) {}
     try { e.mesh?.parent?.remove(e.mesh); } catch (_) {}
     try { e.ring?.parent?.remove(e.ring); } catch (_) {}
-    try { g.fx?.decal?.(e.pos.x, e.pos.z, "scorch", 1.6); } catch (_) {}
+    if (trace) try { g.fx?.decal?.(e.pos.x, e.pos.z, "scorch", 1.6); } catch (_) {}
   };
   const liberer = (g, e) => {
     const w = e.burialWorker || e.carriedBy;
     if (w && w.order?.body === e) { w.order = null; w.path = null; }
     if (e.burialWorker) e.burialWorker = null;
+  };
+  // Les colons chargés d'enterrer les morts emportent les corps d'infectés à l'incinérateur au lieu de la fosse commune :
+  // on garde l'ordre du jeu (ramassage, corps traîné, porte-armes) et on change seulement sa destination.
+  const porteIncinerateur = (st) => versMonde(st, -0.4, 3.6);       // devant la porte du four
+  const gererTransports = (g) => {
+    const incs = (g.fob?.structures || []).filter(st => st.kind === KI && enService(st));
+    if (!incs.length) return;
+    for (const w of g.units) {
+      const o = w.order;
+      if (!o || o.type !== "colonyBurial" || !o.body?._zombie || !w.alive) continue;
+      const b = o.body;
+      if (!o._zInc || !enService(o._zInc)) {
+        const st = incs.reduce((a, c) => Math.hypot(c.x - b.pos.x, c.z - b.pos.z) < Math.hypot(a.x - b.pos.x, a.z - b.pos.z) ? c : a);
+        let q = porteIncinerateur(st);
+        try { const n = g.nav?.nearestFree?.(q.x, q.z, 6); if (n) q = Array.isArray(n) ? { x: g.nav.minX + n[0] + 0.5, z: g.nav.minZ + n[1] + 0.5 } : n; } catch (_) {}
+        o._zInc = st;
+        // même forme que la fosse commune du jeu, mais placée devant l'incinérateur
+        const fosse = g.fob?.colony?.grave;
+        o._zPorte = fosse && typeof fosse === "object" ? { ...fosse, x: q.x, z: q.z } : { x: q.x, z: q.z };
+        o.path = null; w.path = null;
+      }
+      o.vat = null; o.vatAt = null; o.kind = null; o.plot = null;   // ni « soylent », ni tombe nominative
+      o.grave = o._zPorte;                                            // le jeu le guide vers ce point en traînant le corps
+      if (!o.loaded) continue;
+      if (Math.hypot(w.pos.x - o._zPorte.x, w.pos.z - o._zPorte.z) > 3.6) continue;   // avant les 3 m où le jeu « enterre »
+      // arrivé : le corps entre dans le four
+      const st = o._zInc, porte = versMonde(st, -0.4, 1.2);
+      try { b.pos.set?.(porte.x, 0, porte.z); } catch (_) {}
+      retirerCorps(g, b, false);
+      w.order = null; w.path = null; w.stance = "stand"; w.crouch = 0;
+      st._zBouffee = g.time + 5;                                      // la cheminée crache pendant la crémation
+      try { g.fx?.glow?.spawn({ x: porte.x, y: 1.2, z: porte.z, vx: 0, vy: 0.8, vz: 0, life: 0.9, s0: 1.2, s1: 2.2, a: 0.9, c0: [1, 0.75, 0.3], c1: [0.9, 0.2, 0.03] }); } catch (_) {}
+      for (const c of cadavres) if (c.e === b) c.fini = true;
+      S.brules++;
+    }
   };
   const gererCadavres = (g) => {
     const incs = (g.fob?.structures || []).filter(st => st.kind === KI && enService(st));
@@ -1092,8 +1127,6 @@ export default function setup(api) {
         try { g.fx?.soft?.spawn?.({ x: c.x, y: 11.5, z: c.z, vx: 0, vy: 2, vz: 0, life: 2.5, s0: 1, s1: 3, a: 0.45, c0: [0.15, 0.14, 0.13] }); } catch (_) {}
       }
     }
-    // corps d'infectés déjà au sol (avant le chargement du mod ou d'une sauvegarde) : pris en charge aussi
-    if (incs.length) for (const e of g.corpses || []) if (e && e._zombie && !e.alive && !e.gone && !suivis.has(e) && e.pos) { suivis.add(e); cadavres.push({ e, x: e.pos.x, z: e.pos.z, mort: g.time - 2, reveil: Infinity, fini: false, feu: 0 }); }
     let n = 0;
     for (const c of cadavres) {
       if (c.fini) continue;
@@ -1102,18 +1135,8 @@ export default function setup(api) {
         if (g.time >= c.feu) { c.fini = true; retirerCorps(g, c.e); S.brules++; }
         continue;
       }
-      // avec un incinérateur en service, tout infecté mort est incinéré automatiquement (où qu'il soit sur la carte)
-      if (incs.length && g.time - (c.mort ?? 0) >= 2) {
-        liberer(g, c.e);                                              // un ouvrier qui le traînait vers la fosse le lâche
-        const p = c.e.pos || c;
-        c.x = p.x; c.z = p.z;
-        c.feu = g.time + 4;
-        try { g.fx?.addFire?.(c.x, 0.1, c.z, 0.55, { life: 4.5 }); } catch (_) {}
-        try { teinter(c.e, 0x151310); } catch (_) {}
-        const st = incs.reduce((a, b) => Math.hypot(b.x - c.x, b.z - c.z) < Math.hypot(a.x - c.x, a.z - c.z) ? b : a);
-        st._zBouffee = g.time + 4;                                    // la cheminée crache pendant la crémation
-        continue;
-      }
+      if (c.e.gone || c.e.buried) { c.fini = true; continue; }       // enterré ou incinéré par les colons
+      if (c.e.burialWorker) continue;                                 // un colon l'emporte : il ne se relève pas en route
       if (g.time < c.reveil) continue;
       c.fini = true;
       if (S.reveil !== "oui" || c.e._zReleve || Math.random() > 0.3 || vivants.size >= MAX_VIVANTS || n >= 3) continue;
@@ -2647,6 +2670,7 @@ export default function setup(api) {
       MODELE.poseSoldat(u, tir);
     }
     if (gj && fpsN % 10 === 0) try { gererPanneauRec(gj); } catch (err) { console.warn("[zombies] panneau", err); }
+    try { const gT = g0(); if (gT) gererTransports(gT); } catch (err) { if (!S._errTr) { S._errTr = 1; console.warn("[zombies] transport des corps", err); } }
     if (fpsN % 6 === 0) try { habillerRoles(); } catch (_) {}
     if (fpsN % 20 === 0) try { habillerTuiles(); } catch (err) { console.warn("[zombies] tuiles", err); }
     if (gj && assiegees.size) for (const st of assiegees) {
