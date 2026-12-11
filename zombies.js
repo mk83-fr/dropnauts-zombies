@@ -1,4 +1,4 @@
-// Mod Zombies v0.27.0 : recrues sélectionnables et dirigeables, arme basse au repos
+// Mod Zombies v0.30.0 : rampants, bond des coureurs, mutations et apprentissage de la horde
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -52,16 +52,17 @@ export default function setup(api) {
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
-              butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
+              butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", rampants: "oui", bond: "oui", mutations: "oui", apprentissage: "oui", memoire: {}, themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal"];
+  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
-    for (const k of ["sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    if (r.memoire && typeof r.memoire === "object") for (const [k, v] of Object.entries(r.memoire)) if (Number.isFinite(+v) && +v > 0) S.memoire[k] = Math.round(+v);
+    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (r.projecteurs === "nuit" || r.projecteurs === "toujours") S.projecteurs = r.projecteurs;
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if (["40", "70", "100", "140"].includes(String(r.volume))) S.volume = String(r.volume);
@@ -168,6 +169,7 @@ export default function setup(api) {
         const tenue = src?._zTenue || src?._zRecrue;
         if (tenue === "tireur" && BOSS.has(this._zombie)) coeff *= 2;           // tireur d'élite : dégâts doublés sur les boss
         if (tenue === "lanceflammes" || src?.w?.cls === "flamer") this._zBrule = g.time; // tué par les flammes : le corps est brûlé
+        try { coeff *= evoCoeff(g, this, src); if (evoRampant(g, this, amount * coeff, args[1])) return; } catch (err) { console.warn("[zombies] évolution", err); }
         return damageBase.call(this, amount * coeff, src, ...args);
       };
     }
@@ -179,6 +181,7 @@ export default function setup(api) {
     vivants.add(e);
     if (lot) lot.add(e);
     installerPose(e);
+    try { evoCreer(g, e, lot || null); } catch (err) { console.warn("[zombies] évolution", err); }
     if (BOSS.has(cle)) emettre(g, e, cle);
     return e;
   };
@@ -249,6 +252,7 @@ export default function setup(api) {
       e._zph = Math.random() * 6.28;
       e.stepPose = function (...a) {
         const r = orig.apply(this, a);
+        try { if ((this._zRampant || this._zBond) && evoPose(this)) return r; } catch (_) {}
         if (S.anim !== "oui" || this._tier > 0) return r; // _tier > 0 : unité éloignée, détail réduit par le jeu
         try {
           const b = this.body; if (!b || !b.upper) return r;
@@ -469,7 +473,8 @@ export default function setup(api) {
           : e._zombie === "colosse" ? (x => x.structure && estMur(x.structure) ? -12 : x.structure ? -3 : 0) : (() => 0);
       // un soldat à moins de 10 m qu'il peut atteindre (pas derrière une clôture) passe avant les bâtiments
       const proie = (x) => x.unite && x.distance < 10 && accessible(g, e, x.unite) ? (e._zombie === "saboteur" ? -4 : -12) : 0;
-      return a.distance + pref(a) + proie(a) - b.distance - pref(b) - proie(b);
+      const chasse = (x) => e._zChasse && x.structure && estTourelle(x.structure) ? -15 : 0;
+      return a.distance + pref(a) + proie(a) + chasse(a) - b.distance - pref(b) - proie(b) - chasse(b);
     });
     return choix[0];
   };
@@ -536,21 +541,21 @@ export default function setup(api) {
   // applique donc les coups de contact directement depuis le mod.
   const attaquerAuContact = (g, e) => {
     const t = TYPES[e._zombie];
-    if (!t || !t.degats || g.time < (e._zMeleeAt || 0) || g.time < (e._zEtourdi || 0)) return;
-    const cible = cibleProche(g, e, t.portee || 2.2, true);
+    if (!t || !t.degats || g.time < (e._zMeleeAt || 0) || g.time < (e._zEtourdi || 0) || e._zBond) return;
+    const cible = cibleProche(g, e, e._zRampant ? 1.7 : (t.portee || 2.2), true);
     if (!cible) return;
     let touche = false;
     try {
       if (cible.unite && typeof cible.unite.damage === "function") {
-        cible.unite.damage(t.degats * (cible.unite._zTenue === "emeute" ? 0.6 : 1), e, g, { zone: "torso" }); // armure anti-émeute : -40 %
-        if (DEGRE_SOURCE[e._zombie] && e._zombie !== "cracheur") infecter(cible.unite, g, DEGRE_SOURCE[e._zombie]);
+        cible.unite.damage(t.degats * evoDegatsContact(e) * (cible.unite._zTenue === "emeute" ? 0.6 : 1), e, g, { zone: e._zRampant ? "leg" : "torso" }); // armure anti-émeute : -40 %
+        if (DEGRE_SOURCE[e._zombie] && e._zombie !== "cracheur") infecter(cible.unite, g, evoDegre(e, DEGRE_SOURCE[e._zombie]));
         touche = true;
       } else if (cible.structure && g.fob?.damageStructure) {
         // attaquant null : dégâts de mêlée exacts, sans le calcul d'armure lié à l'arme masquée du soldat de base
         const st = cible.structure, hp0 = st.hp;
         g.fob.damageStructure(st, t.degats * (t.batiment || 1), null);
         st._zHit = g.time; st._zHpMin = Math.min(st._zHpMin ?? st.hp, st.hp); assiegees.add(st);
-        if (estGrillage(st) && e.alive) try { e.damage(3, null, g, { zone: "torso" }); } catch (_) {} // barbelés
+        if (estGrillage(st) && e.alive) try { e._zPar = "barbeles"; e.damage(3, null, g, { zone: "torso" }); } catch (_) {} // barbelés
         if (st.kind === KE && e.alive) electrocuter(g, e, st);
         touche = true;
         if (!st.wrecked && st.hp >= hp0) {
@@ -1171,9 +1176,9 @@ export default function setup(api) {
   const electrocuter = (g, e, st) => {
     if (!e.alive || !sousTension(g, st) || g.time < (e._zChocAt || 0)) return;
     e._zChocAt = g.time + 3;
-    const duree = BOSS.has(e._zombie) ? 0.5 : 2;
+    const duree = (BOSS.has(e._zombie) ? 0.5 : 2) * (e._lotVague?._appris === "electrique" ? 0.4 : 1);
     e._zEtourdi = g.time + duree; e.speed = 0; etourdis.add(e);
-    try { e.damage(8, null, g, { zone: "torso" }); } catch (_) {}
+    try { e._zPar = "electrique"; e.damage(8, null, g, { zone: "torso" }); } catch (_) {}
     for (let i = 0; i < 4; i++) try { g.fx?.glow?.spawn({ x: e.pos.x + (Math.random() - 0.5) * 0.8, y: 0.6 + Math.random() * 1.4, z: e.pos.z + (Math.random() - 0.5) * 0.8, vx: 0, vy: 0, vz: 0, life: 0.35 + Math.random() * 0.3, s0: 0.7, s1: 0.2, a: 1, c0: [0.45, 0.75, 1] }); } catch (_) {}
   };
   const gererClotures = (g) => {
@@ -1872,7 +1877,7 @@ export default function setup(api) {
       if (dedans) {
         e._zBarb = true;
         e.speed = e._zVitBase * (BOSS.has(e._zombie) ? 0.7 : 0.4);
-        if (!BOSS.has(e._zombie)) try { e.damage(3, null, g, { zone: "torso" }); } catch (_) {}
+        if (!BOSS.has(e._zombie)) try { e._zPar = "barbeles"; e.damage(3, null, g, { zone: "torso" }); } catch (_) {}
       } else if (e._zBarb) { e._zBarb = false; e.speed = e._zVitBase; }
     }
   };
@@ -1888,7 +1893,7 @@ export default function setup(api) {
       retirerMesh(p.mesh);
       try { g.fx?.explosion?.(p.x, p.z, 1); g.fx?.decal?.(p.x, p.z, "crater", 2.5); } catch (_) {}
       for (const e of [...vivants]) if (e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= 4.5) {
-        try { e.damage(e._zombie === "colosse" || BOSS.has(e._zombie) ? 100 : 180, null, g, { zone: "torso" }); } catch (_) {}
+        try { e._zPar = "mine"; evoSouffle(p.x, p.z, 1); e.damage(e._zombie === "colosse" || BOSS.has(e._zombie) ? 100 : 180, null, g, { zone: "torso" }); } catch (_) {}
       }
       try { g.alert?.("Une mine improvisée a explosé !", "warn", 3); } catch (_) {}
       return false;
@@ -1956,6 +1961,8 @@ export default function setup(api) {
       specs.push({ cle: tirer(S.vague, theme), lot, dist, ancre: a, cap, centre: centres.length ? centres[i % centres.length] : null });
     }
     if (boss) specs.push({ cle: cleBoss, lot, ancre: a, cap, centre: centres.length ? centres[Math.floor(Math.random() * centres.length)] : null, grand: true });
+    let evoTextes = "";
+    try { const m0 = S.msg; S.msg = ""; evoVague(g, lot, specs); evoTextes = S.msg; S.msg = m0; } catch (err) { console.warn("[zombies] évolution", err); }
     lot._attente = specs.length;
     file.push(...specs);
     S.derniere = g.time;
@@ -1963,6 +1970,7 @@ export default function setup(api) {
     const nomBoss = boss ? TYPES[cleBoss].nom : "";
     S.msg = "Vague " + S.vague + (theme ? " (" + theme.nom + ")" : "") + (sanglante ? " (NUIT SANGLANTE)" : "") + " : " + specs.length + " infectés arrivent " + lieu + (boss ? ", menés par : " + nomBoss.toUpperCase() + " !" : " !");
     if (theme === THEMES.silencieuse) S.msg += " Aucune alerte : restez attentifs.";
+    if (evoTextes) S.msg += evoTextes;
     else if (!annoncer(g, (boss ? nomBoss + " mène la horde ! " : sanglante ? "NUIT SANGLANTE : horde double, prime double ! " : theme ? theme.nom + " ! " : "Une horde approche ! ") + "Vague " + S.vague + " · " + specs.length + " infectés " + lieu + ".", 7))
       S.msg = "Aucune sirène d'alerte : les hordes arrivent sans prévenir. Construisez une sirène (Défense › Zombie).";
   };
@@ -2012,7 +2020,7 @@ export default function setup(api) {
     S.msg = "Vagues arrêtées ; " + n + " infectés supprimés.";
   };
 
-  const raz = () => { S.vague = 0; S.tues = 0; S.survecues = 0; S.msg = "Compteurs remis à zéro."; };
+  const raz = () => { S.vague = 0; S.tues = 0; S.survecues = 0; S.memoire = {}; S._sale = true; S.msg = "Compteurs (et mémoire de la horde) remis à zéro."; };
 
   // --- tick 1 fois/seconde : morts, explosions, hurleurs, vagues auto ---
   // ============ LANCE-FLAMMES : grande traînée de feu du canon jusqu'à la cible ============
@@ -2073,6 +2081,219 @@ export default function setup(api) {
   };
   const debrancherJet = () => { const P = JET.patch; if (P && P.son.flameLoop === P.wrapper) P.son.flameLoop = P.original; JET.patch = null; };
 
+  // ============ ÉVOLUTION (0.30) : rampants, bond des coureurs, mutations, apprentissage ============
+  // --- souffles d'explosion récents (pour les rampants) ---
+  const SOUFFLES = [];
+  const evoSouffle = (x, z, p) => {
+    const g = g0(); if (!g || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    SOUFFLES.push({ x, z, r: 5 + 3 * Math.max(0.5, Math.min(2, p ?? 1)), t: g.time });
+    while (SOUFFLES.length > 20) SOUFFLES.shift();
+  };
+  const souffleRecent = (g, e) => SOUFFLES.some(s => g.time - s.t < 0.4 && Math.hypot(e.pos.x - s.x, e.pos.z - s.z) < s.r);
+
+  // --- catégorie de ce qui a tué l'infecté (apprentissage) ---
+  const estTourelle = (s) => !!s && !s.body && !s.isVehicle && (!!(s.def?.weapon || s.def?.gun || s.def?.turret) || /turret|gun|mortar|mg|tourelle|cannon/i.test(String(s.kind || s.name || "")));
+  const categorie = (src) => {
+    if (!src) return null;
+    if (src.isVehicle) return "vehicules";
+    if (src.body && src.side === "friendly") return "soldats";
+    if (src.isAir || src.role === "air") return "aerien";
+    if (src.side === "friendly" || src.kind || src.def) return "tourelles";
+    return null;
+  };
+  const APPRIS = {
+    tourelles: { nom: "vos tourelles", effet: "plus de saboteurs et d'explosifs, une partie de la horde vise les tourelles", poids: { saboteur: 3, explosif: 2, colosse: 1.5 } },
+    soldats:   { nom: "vos tireurs", effet: "plus de coureurs, de dérivants et d'infectés blindés", poids: { coureur: 2, derive: 2, combinaison: 1.5 } },
+    barbeles:  { nom: "les barbelés et clôtures", effet: "les barbelés les blessent deux fois moins, plus de colosses et de briseurs", poids: { colosse: 2, combinaison: 2 } },
+    electrique:{ nom: "les clôtures électriques", effet: "les décharges les blessent et les étourdissent moins", poids: { combinaison: 2, colosse: 1 } },
+    mine:      { nom: "les mines", effet: "les mines leur font deux fois moins de dégâts", poids: { coureur: 1.5, colosse: 1 } },
+    vehicules: { nom: "vos véhicules", effet: "plus d'explosifs et de colosses", poids: { explosif: 2.5, colosse: 1.5 } },
+  };
+
+  // --- mutations (dès la vague 6, deux mutations dès la vague 15) ---
+  const MUTATIONS = {
+    enrages:   { nom: "Enragés", effet: "vitesse +30 %" },
+    carapace:  { nom: "Carapace", effet: "dégâts subis -30 %" },
+    regen:     { nom: "Régénération", effet: "regagnent 3 % de vie par seconde hors combat" },
+    ignifuges: { nom: "Ignifugés", effet: "le feu leur fait 70 % de dégâts en moins" },
+    venimeux:  { nom: "Venimeux", effet: "coups +30 % et infections plus graves" },
+  };
+  const MUT_MIN = 6, MUT_DOUBLE = 15;
+  const aMut = (e, k) => !!e._zMut && e._zMut.includes(k);
+
+  const evoVague = (g, lot, specs) => {
+    const textes = [];
+    // mutations
+    if (S.mutations === "oui" && S.vague >= MUT_MIN) {
+      const cles = Object.keys(MUTATIONS).sort(() => Math.random() - 0.5);
+      lot._mutations = cles.slice(0, S.vague >= MUT_DOUBLE ? 2 : 1);
+      textes.push("MUTATION : " + lot._mutations.map(k => MUTATIONS[k].nom + " (" + MUTATIONS[k].effet + ")").join(" + "));
+    }
+    // apprentissage : la défense qui a le plus tué ces dernières vagues
+    if (S.apprentissage === "oui") {
+      const m = S.memoire || {}, tot = Object.values(m).reduce((a, b) => a + b, 0);
+      const top = Object.entries(m).filter(([k]) => APPRIS[k]).sort((a, b) => b[1] - a[1])[0];
+      if (top && tot >= 20 && top[1] / tot >= 0.4) {
+        lot._appris = top[0];
+        const A = APPRIS[top[0]], tp = Object.values(A.poids).reduce((a, b) => a + b, 0);
+        for (const sp of specs) {
+          if (sp.grand || Math.random() > 0.35) continue;
+          let r = Math.random() * tp;
+          for (const [k, p] of Object.entries(A.poids)) { r -= p; if (r < 0) { sp.cle = k; break; } }
+        }
+        textes.push("La horde a appris à se méfier de " + A.nom + " : " + A.effet + ".");
+      }
+    }
+    lot._tueurs = {};
+    if (textes.length) {
+      S.msg += " " + textes.join(" ");
+      try { g.alert?.(textes.join(" "), "warn", 8); } catch (_) {}
+    }
+  };
+  // fin de vague : la mémoire de la horde s'estompe de moitié puis retient les tués de la vague
+  const evoFinVague = (lot) => {
+    if (!lot || !lot._tueurs) return;
+    const m = S.memoire || (S.memoire = {});
+    for (const k of Object.keys(m)) { m[k] = Math.round(m[k] * 0.5); if (!m[k]) delete m[k]; }
+    for (const [k, v] of Object.entries(lot._tueurs)) m[k] = (m[k] || 0) + v;
+    S._sale = true;
+  };
+
+  const evoCreer = (g, e, lot) => {
+    if (lot?._mutations) {
+      e._zMut = lot._mutations;
+      if (aMut(e, "enrages")) { e._zVitBase *= 1.3; e.speed = e._zVitBase; }
+    }
+    if (lot?._appris === "tourelles" && Math.random() < 0.4) e._zChasse = true;
+  };
+
+  // coefficient de dégâts subis (mutations, apprentissage) ; note aussi la cause des dégâts
+  const evoCoeff = (g, e, src) => {
+    let k = 1;
+    const cat = src ? categorie(src) : (e._zPar || null);
+    e._zTueur = cat; e._zPar = null; e._zCoupT = g.time;
+    if (aMut(e, "carapace")) k *= 0.7;
+    if (aMut(e, "ignifuges") && (src?.w?.cls === "flamer" || src?._zTenue === "lanceflammes" || src?._zRecrue === "lanceflammes")) k *= 0.3;
+    const ap = e._lotVague?._appris;
+    if (ap && cat === ap && (ap === "barbeles" || ap === "electrique" || ap === "mine")) k *= 0.5;
+    return k;
+  };
+
+  // un coup mortel peut laisser l'infecté en rampant (jambes arrachées) au lieu de le tuer
+  const evoRampant = (g, e, degats, opts) => {
+    if (S.rampants !== "oui" || e._zRampant || BOSS.has(e._zombie) || e._zombie === "explosif" || !e.alive) return false;
+    if (e.hp - degats > 0) return false;
+    const gros = degats >= 0.5 * (e.maxHp || 1), jambe = opts?.zone === "leg", souffle = souffleRecent(g, e);
+    const chance = souffle ? 0.6 : jambe ? 0.45 : gros ? 0.3 : 0;
+    if (Math.random() >= chance) return false;
+    e._zRampant = true;
+    e.hp = Math.max(8, Math.round((e.maxHp || 40) * 0.3));
+    e._zVitBase *= 0.3; e.speed = e._zVitBase;
+    e._zMeleeAt = g.time + 1.2; e._zBond = null;
+    try { g.fx?.decal?.(e.pos.x, e.pos.z, "blood", 1.2); } catch (_) {}
+    if (g.time - (S._alerteRamp || -99) > 20) { S._alerteRamp = g.time; try { g.alert?.("Des infectés mutilés rampent encore : achevez-les !", "warn", 3); } catch (_) {} }
+    return true;
+  };
+
+  // pose : rampant (couché, bras qui tirent le corps) et saut (arc) ; renvoie true si la démarche normale est remplacée
+  const evoPose = (e) => {
+    const b = e.body; if (!b || !b.upper) return false;
+    const g = g0();
+    if (e._zBond) {
+      const B = e._zBond, k = g ? (g.time - B.t0) / B.dur : 1;
+      if (k >= 1 || !g) { finirBond(g, e); }
+      else {
+        const prep = 0.18, s = Math.max(0, (k - prep) / (1 - prep));
+        if (k < prep) { b.upper.rotation.x = 1.15; if (b.position) b.position.y = -0.12; }
+        else {
+          e.pos.x = B.x0 + (B.x1 - B.x0) * s; e.pos.z = B.z0 + (B.z1 - B.z0) * s;
+          if (b.position) b.position.y = 4 * B.h * s * (1 - s);
+          b.upper.rotation.x = 1.0;
+          if (b.legL) b.legL.rotation.x = -0.9; if (b.legR) b.legR.rotation.x = -0.6;
+        }
+        if (e._zm) { e._zm.brasG.rotation.x = -2.9; e._zm.brasD.rotation.x = -2.9; }
+        return true;
+      }
+    }
+    if (e._zRampant) {
+      const T = (g?.time || performance.now() / 1000) + (e._zph || 0);
+      b.upper.position.y = 0.16;
+      b.upper.rotation.x = 1.42 + 0.05 * Math.sin(T * 3.1);
+      b.upper.rotation.z = 0.12 * Math.sin(T * 1.6);
+      b.upper.rotation.y = 0;
+      if (b.legL) b.legL.visible = false; if (b.legR) b.legR.visible = false;
+      if (e._zm) {
+        const v = e.speed > 0.05 ? 1 : 0.3;
+        e._zm.brasG.rotation.x = -2.75 + 0.55 * v * Math.sin(T * 3.4);
+        e._zm.brasD.rotation.x = -2.75 - 0.55 * v * Math.sin(T * 3.4);
+        e._zm.brasG.rotation.z = 0.25; e._zm.brasD.rotation.z = -0.25;
+      }
+      return true;
+    }
+    return false;
+  };
+
+  // --- bond des coureurs ---
+  const ligneLibre = (g, x0, z0, x1, z1) => {
+    const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(2, Math.ceil(d / 0.6));
+    try { for (let i = 1; i <= n; i++) { const k = i / n; if (g.nav.at(x0 + (x1 - x0) * k, z0 + (z1 - z0) * k) !== 0) return false; } } catch (_) { return false; }
+    return true;
+  };
+  const tenterBond = (g, e) => {
+    if (S.bond !== "oui" || e._zRampant || e._zBond || (e._zombie !== "coureur" && e._zombie !== "derive")) return;
+    if (g.time < (e._zBondAt || 0) || g.time < (e._zEtourdi || 0) || e._zBarb) return;
+    const c = cibleProche(g, e, 7.5, false);
+    const u = c?.unite;
+    if (!u || c.distance < 3 || !accessible(g, e, u)) return;
+    const dx = u.pos.x - e.pos.x, dz = u.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
+    const x1 = u.pos.x - dx / d * 1.0, z1 = u.pos.z - dz / d * 1.0;
+    if (!ligneLibre(g, e.pos.x, e.pos.z, x1, z1)) { e._zBondAt = g.time + 2; return; }
+    e._zBondAt = g.time + 7 + Math.random() * 4;
+    e._zBond = { x0: e.pos.x, z0: e.pos.z, x1, z1, t0: g.time, dur: 0.55 + d * 0.04, h: 0.6 + d * 0.06, cible: u, vit: e.speed };
+    e.speed = 0.01; e.path = null; e._pq = null;
+    e.yaw = Math.atan2(dx, dz);
+    emettre(g, e, e._zombie);
+  };
+  function finirBond(g, e) {
+    const B = e._zBond; if (!B) return;
+    e._zBond = null;
+    e.pos.x = B.x1; e.pos.z = B.z1; e.path = null; e._pq = null; e._stk = null;
+    e.speed = e._zRampant ? e._zVitBase : (B.vit > 0.05 ? B.vit : e._zVitBase);
+    try { if (e.body?.position) e.body.position.y = 0; } catch (_) {}
+    if (!g || !e.alive) return;
+    const u = B.cible, t = TYPES[e._zombie];
+    if (u && u.alive && Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z) < 2.3 && typeof u.damage === "function") {
+      try { u.damage((t?.degats || 7) * 1.6 * (u._zTenue === "emeute" ? 0.6 : 1), e, g, { zone: "torso" }); } catch (_) {}
+      if (DEGRE_SOURCE[e._zombie]) infecter(u, g, DEGRE_SOURCE[e._zombie]);
+      appliquerRalentissement(u, g, "bond", 1.5, 0.3);
+      e._zTouche = g.time; e._zMeleeAt = g.time + (t?.delai || 1);
+      try { g.fx?.impact?.(u.pos.x, 1, u.pos.z, "flesh"); } catch (_) {}
+    }
+  }
+
+  // appelé chaque seconde pour chaque infecté vivant
+  const evoTick = (g, e) => {
+    if (e._zBond && g.time - e._zBond.t0 > e._zBond.dur + 0.6) finirBond(g, e);   // unité hors écran : le saut se termine quand même
+    tenterBond(g, e);
+    if (aMut(e, "regen") && e.hp < e.maxHp && g.time - (e._zCoupT || -99) > 3) {
+      e.hp = Math.min(e.maxHp, e.hp + 0.03 * e.maxHp);
+      if (Math.random() < 0.3) try { g.fx?.glow?.spawn({ x: e.pos.x, y: 1.2, z: e.pos.z, vx: 0, vy: 0.5, vz: 0, life: 0.7, s0: 0.5, s1: 0.2, a: 0.7, c0: [0.3, 1, 0.3] }); } catch (_) {}
+    }
+  };
+  const evoMort = (e) => {
+    const lot = e._lotVague, cat = e._zTueur;
+    if (lot?._tueurs && cat) lot._tueurs[cat] = (lot._tueurs[cat] || 0) + (cat === "soldats" ? 0.5 : 1); // les soldats comptent à moitié : la horde apprend surtout à craindre les défenses
+  };
+  const evoDegatsContact = (e) => (e._zRampant ? 0.6 : 1) * (aMut(e, "venimeux") ? 1.3 : 1);
+  const evoDegre = (e, d) => aMut(e, "venimeux") && d < 3 ? d + 1 : d;
+  const evoTexte = () => {
+    const l = vagueEnCours; if (!l) return "";
+    let t = "";
+    if (l._mutations) t += " · mutation : " + l._mutations.map(k => MUTATIONS[k].nom).join(" + ");
+    if (l._appris) t += " · adaptée à " + APPRIS[l._appris].nom;
+    return t;
+  };
+
   const tick = () => {
     const g = g0(); if (!g || !g.enemies) return;
     if (!S._pret) { S._pret = true; S.derniere = g.time; }
@@ -2097,6 +2318,7 @@ export default function setup(api) {
       if (e.alive) {
         capaciteSpeciale(g, e);
         if (!e.alive) continue;
+        try { evoTick(g, e); } catch (err) { console.warn("[zombies] évolution", err); }
         if (e._zHowlUntil && g.time < e._zHowlUntil) {
           try { g.fx?.glow?.spawn({ x: e.pos.x, y: 1.2, z: e.pos.z, vx: 0, vy: 0, vz: 0, life: 0.9, s0: 1.1, s1: 0.55, a: 0.8, c0: [1, 0.82, 0.25] }); } catch (_) {}
         }
@@ -2125,6 +2347,7 @@ export default function setup(api) {
         detonnerExplosif(g, e);
       }
       try { noterCadavre(g, e); } catch (err) { console.warn("[zombies] cadavre", err); }
+      try { evoMort(e); } catch (_) {}
       vivants.delete(e);
       if (S.bilan) S.bilan.types[e._zombie] = (S.bilan.types[e._zombie] || 0) + 1;
       if (e._zombieExplose && !e.alive) { S.tues++; S.tuesTotal++; S._sale = true; butin(g, e); continue; }
@@ -2146,6 +2369,7 @@ export default function setup(api) {
           try { g.alert?.(bilan, "warn", 8); } catch (_) {}
           S.bilan = null;
         }
+        try { evoFinVague(vagueEnCours); } catch (_) {}
         if (S.survecues > S.record) { S.record = S.survecues; sauver(); } vagueEnCours = null; }
     }
     // vagues automatiques
@@ -2332,6 +2556,11 @@ export default function setup(api) {
   inter(pV, "Vagues thématiques", "themes", null, "meute, nuée, blindée, silencieuse");
   inter(pV, "Les morts se relèvent", "reveil", null, "30 % des corps non brûlés, après 20 à 45 s");
   inter(pV, "Butin de ravitaillement", "butin", null, "kills et fin de vague");
+  section(pV, "Évolution de la horde");
+  inter(pV, "Rampants", "rampants", null, "un coup mortel peut arracher les jambes : l'infecté continue en rampant");
+  inter(pV, "Bond des coureurs", "bond", null, "coureurs et dérivants sautent sur leur cible (3 à 7 m)");
+  inter(pV, "Mutations", "mutations", null, "dès la vague " + MUT_MIN + ", deux dès la vague " + MUT_DOUBLE);
+  inter(pV, "Apprentissage", "apprentissage", null, "la horde s'adapte à la défense qui la tue le plus");
   section(pV, "Zone dangereuse");
   duo(pV, bouton("Effacer les infectés", supprimer, "danger"), bouton("Compteurs à zéro", raz, "danger"));
 
@@ -2430,7 +2659,7 @@ export default function setup(api) {
     badge.style.display = "block";
     const prochaine = S.taille > 0 ? S.taille : 50 * (S.vague + 1);
     const theme = vagueEnCours?._theme;
-    let txt = "VAGUE " + S.vague + (theme ? " · " + theme.nom : "") + " · " + vivantsN + " infectés restants" + (file.length ? " (+" + file.length + " en approche)" : "") + " · prochaine : " + prochaine;
+    let txt = "VAGUE " + S.vague + (theme ? " · " + theme.nom : "") + evoTexte() + " · " + vivantsN + " infectés restants" + (file.length ? " (+" + file.length + " en approche)" : "") + " · prochaine : " + prochaine;
     const titan = g.enemies.find(e => BOSS.has(e._zombie) && e.alive);
     if (titan) txt += " · " + TYPES[titan._zombie].nom.toUpperCase() + " " + Math.max(0, Math.round(100 * titan.hp / (titan.maxHp || 1))) + " %";
     if (vivantsN === 0 && S.auto !== "non" && !S.arretVagues) {
@@ -2454,6 +2683,7 @@ export default function setup(api) {
       if (tireur && tireur.side === "friendly" && tireur.pos && !tireur._zombie) noter(tireur.pos.x, tireur.pos.z, 45);
     }));
     offs.push(api.on("blast", (x, z, puissance, jeu, source) => {
+      try { evoSouffle(x, z, puissance); } catch (_) {}
       if (source?._zombie || !Number.isFinite(x) || !Number.isFinite(z)) return;
       for (const z2 of vivants) if (z2.alive && Math.hypot(z2.pos.x - x, z2.pos.z - z) < 15) return; // tir sur les infectés eux-mêmes
       noter(x, z, 90 * Math.max(0.5, Math.min(2, puissance ?? 1)));
