@@ -2570,6 +2570,27 @@ export default function setup(api) {
     sirene: ["Sirène", "M12 22V11M9 22h6M10 11h4M8 6L3 4v6l5-2zM16 6l5-2v6l-5-2zM8 5h8v3H8zM12 5V3"],
     incinerateur: ["Incinérat.", "M3 21V11h11v10zM10 11V3h3.5v8M6 18.5c0-2 2-2.6 2-4.6 1.2 1 2.5 2.1 2.5 4.6a2.25 2.25 0 0 1-4.5 0zM16 21h5M18.5 21V16"],
   };
+  // fiche d'une recrue : le jeu affiche le rôle de base (Rifleman, Recon…) ; on affiche le type de la caserne biohazard
+  const habillerRoles = () => {
+    const g = g0(); if (!g?.units) return;
+    const recrueDe = (el) => {
+      const pt = el.closest(".dz, .hud-card, .ui-panel")?.querySelector("[data-portrait]");
+      const m = pt && /^u(\d+)$/.exec(pt.dataset.portrait || "");
+      if (!m) return null;
+      const id = Number(m[1]);
+      const u = g.units.find(x => x.id === id) || g.squad?.find(x => x.id === id);
+      const t = u ? typeRecrue(u) : null;
+      if (!t) return null;
+      // le nom affiché juste à côté doit être celui de la recrue (évite l'en-tête d'un autre panneau)
+      const nomAff = (el.classList.contains("dz-role") ? el.closest(".dz-id")?.querySelector(".dz-name") : el.parentElement?.querySelector(".ui-panel__title"))?.textContent || "";
+      const fin = String(u.name || "").split(" ").pop();
+      return fin && nomAff.includes(fin) ? RECRUES[t] : null;
+    };
+    for (const el of document.querySelectorAll(".dz-role, .ui-panel__sub")) {
+      const R = recrueDe(el);
+      if (R && el.textContent !== R.nom) { el.textContent = R.nom; el.title = "Recrue de la caserne biohazard"; }
+    }
+  };
   const habillerTuiles = () => {
     for (const b of document.querySelectorAll('button.hud-tile[data-k^="mickael.zombies:"]')) {
       const T = TUILES[b.dataset.k.slice(16)]; if (!T) continue;
@@ -2594,6 +2615,7 @@ export default function setup(api) {
       MODELE.poseSoldat(u, tir);
     }
     if (gj && fpsN % 10 === 0) try { gererPanneauRec(gj); } catch (err) { console.warn("[zombies] panneau", err); }
+    if (fpsN % 6 === 0) try { habillerRoles(); } catch (_) {}
     if (fpsN % 20 === 0) try { habillerTuiles(); } catch (err) { console.warn("[zombies] tuiles", err); }
     if (gj && assiegees.size) for (const st of assiegees) {
       if (st.wrecked || !st.alive || st.removed || gj.time - (st._zHit ?? -99) > 4) { assiegees.delete(st); st._zHpMin = undefined; continue; }
