@@ -155,6 +155,7 @@ function piecesBoss(o) {
 // ---- construction des pièces (repère du soldat : origine = hanche, +z = devant, +y = haut) ----
 function pieces(o) {
   if (o.boss) return piecesBoss(o);
+  if (o.realiste) return piecesMarcheurRealiste(o);
   const { peau, tissu, pantalon, sang, large, grosseTete, machoire, bosses, pointes,
     massif, sacsAcide, boucheBeante, gorge, ventreExplosif, couronne,
     maigre, cotes, brasLongs, jambesLongues, haillons,
@@ -352,6 +353,270 @@ function pieces(o) {
   };
   return { corps, lueur, brasG: bras(-1), brasD: bras(1), jambeG: jambe(-1), jambeD: jambe(1) };
 }
+
+
+// ---- infectés réalistes : silhouette humaine arrondie, vêtements, plaies, visage creusé ----
+// Un seul constructeur pour tous les infectés à taille humaine : les options de MODELES (zombies.js)
+// choisissent la carrure et les signes distinctifs (débardeur, combinaison, béret, côtes, tresses…).
+// Repère : hanche à l'origine, +y haut, +z devant ; bras avec pivot à l'épaule, jambes avec pivot à la hanche.
+export function epauleRealiste(o) {
+  const w = o.large || 1, fin = o.maigre ? 0.82 : 1, F = o.minceFeminin ? 0.9 : 1, mus = (o.musculaire || o.massif) ? 1.15 : 1, g = o.gros ? 1.3 : 1;
+  return 0.205 * w * fin * F * mus * g;
+}
+function piecesMarcheurRealiste(o) {
+  const peau = o.peau, tissu = o.tissu, pantalon = o.pantalon, sang = 0x3e1410;
+  const sombre = 0x240a0a, plaie = 0x4e1916, os = 0xd6ccb4, veine = 0x4a5a58, cheveux = o.cheveux || 0x2a2018, dentsC = o.dents || 0xcfc39a, crasse = 0x4a4436;
+  const corps = nouveau(), lueur = nouveau();
+  const b = (c, sz, r, hex) => boite(corps, c, sz, r || null, hex);
+  const c = (a, z, r, hex, seg = 12, rb) => cylindre(corps, a, z, r, hex, seg, rb ?? r);
+  const sp = (ce, r, hex, demi = false, seg = 12, an = 7) => sphere(corps, ce, r, hex, demi, seg, an);
+  const sl = (ce, r, hex) => sphere(lueur, ce, r, hex, false, 10, 6);
+  const h = (i) => { const x = Math.sin(i * 12.9898 + (o.graine || 1) * 7.13) * 43758.5453; return x - Math.floor(x); };
+  const w = o.large || 1, fin = o.maigre ? 0.82 : 1, F = !!o.minceFeminin, mus = !!(o.musculaire || o.massif);
+  const G = o.gros ? 1.35 : 1;                                                          // obèse (Explosif)
+  const kx = w * fin * (F ? 0.9 : 1) * G, dz = (mus ? 1.15 : fin < 1 ? 0.9 : 1) * G, mx = mus ? 1.15 : 1;
+  const combi = o.combinaison || null, nu = !!(o.torseNu || o.cotes || o.musculaire);
+  const haut = combi || (nu ? peau : tissu);
+  const ep = epauleRealiste(o);
+  const defaut = !combi && !nu && !o.debardeur && !o.gilet && !o.vesteDechiree && !o.ventreExplosif;
+
+  // --- bassin et ceinture
+  sp([0, 0.02, 0], [0.165 * kx * (F ? 1.1 : 1), 0.11, 0.115 * dz], combi || pantalon);
+  if (!combi) { sp([0, 0.088, 0], [0.166 * kx * (F ? 1.1 : 1), 0.024, 0.117 * dz], 0x2b2118, false, 18, 6); b([0.02, 0.09, 0.116 * dz], [0.045, 0.032, 0.012], null, 0x8a8170); }
+  // --- ventre, poitrine, épaules
+  const ventre = o.cotes ? 0x7d8474 : haut;
+  sp([0, 0.21, 0.004], [0.156 * kx * (o.cotes ? 0.9 : 1), 0.16 * (o.gros ? 1.2 : 1), 0.106 * dz * (o.cotes ? 0.85 : 1) * (o.gros ? 1.25 : 1)], ventre, false, 16, 9);
+  if (o.gros) { sp([0, 0.13, 0.05], [0.2 * kx / G * 1.25, 0.15, 0.16 * dz / G * 1.3], ventre, false, 16, 9); for (const s of [-1, 1]) sp([s * 0.14 * kx, 0.06, 0.02], [0.09 * kx, 0.08, 0.11 * dz], peau); } // bourrelets et hanches
+  sp([0, 0.12, 0.002], [0.16 * kx, 0.075, 0.11 * dz], combi || (o.torseNu ? (o.treillis ? pantalon : peau) : nu ? peau : tissu), false, 16, 6);
+  sp([0, 0.37, 0], [0.182 * kx * mx, 0.175, 0.118 * dz], haut, false, 16, 9);
+  const coulEpaule = combi || ((nu || o.brasNus || o.debardeur || o.vesteDechiree) ? peau : tissu);
+  for (const s of [-1, 1]) sp([s * ep * 0.92, 0.485, 0], [0.064 * fin * (mus ? 1.45 : 1), 0.058 * (mus ? 1.3 : 1), 0.066 * fin * (mus ? 1.35 : 1)], coulEpaule);
+  if (defaut) {
+    // chemise déchirée sur le ventre : peau, plaie, bords effilochés collés au tissu
+    sp([0.035, 0.215, 0.083 * dz], [0.07 * kx, 0.058, 0.026], peau);
+    sp([0.04, 0.21, 0.098 * dz], [0.034, 0.026, 0.011], plaie);
+    sp([0.043, 0.208, 0.104 * dz], [0.016, 0.012, 0.006], sombre);
+    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; b([0.035 + Math.cos(a) * 0.072 * kx, 0.215 + Math.sin(a) * 0.058, (0.1 - Math.abs(Math.cos(a)) * 0.012) * dz], [0.026, 0.01, 0.008], [0, 0, a + 1.57], tissu); }
+    for (const s of [-1, 1]) b([s * 0.05, 0.515, 0.095 * dz], [0.07, 0.05, 0.02], [0.3, 0, s * -0.4], tissu);   // col ouvert
+    sp([0.06, 0.45, 0.11 * dz], [0.045, 0.06, 0.012], sang);
+    sp([-0.09, 0.33, 0.112 * dz], [0.025, 0.02, 0.008], sang);
+  }
+  sp([0.03, 0.42, -0.112 * dz], [0.045, 0.035, 0.01], crasse);
+  if (mus) {
+    // pectoraux, abdominaux et trapèzes
+    for (const s of [-1, 1]) {
+      sp([s * 0.085 * kx, 0.42, 0.098 * dz], [0.1 * kx, 0.075, 0.045], peau);
+      sp([s * 0.1 * kx, 0.53, -0.02], [0.09 * kx, 0.05, 0.075], peau);
+      for (let i = 0; i < 3; i++) sp([s * 0.038, 0.29 - i * 0.055, 0.096 * dz], [0.034, 0.024, 0.012], 0x6c6e6b);
+    }
+  }
+  if (o.cotes) {
+    // cage thoracique en relief sous la peau, sternum et ventre creusé
+    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) sp([s * 0.072 * kx, 0.46 - i * 0.045, 0.108 * dz], [0.075 * kx, 0.01, 0.014], 0xbdb4a0);
+    sp([0, 0.4, 0.114 * dz], [0.014, 0.08, 0.008], 0xbdb4a0);
+  }
+  if (o.debardeur) {
+    // débardeur : plus étroit que le torse (les côtés montrent la peau), bretelles sur les épaules
+    sp([0, 0.36, 0.006], [0.165 * kx * mx, 0.16, 0.124 * dz], o.debardeur, false, 16, 9);
+    sp([0, 0.22, 0.006], [0.145 * kx, 0.12, 0.112 * dz], o.debardeur, false, 16, 8);
+    for (const s of [-1, 1]) b([s * 0.085 * kx, 0.515, 0.0], [0.04, 0.02, 0.23 * dz], null, o.debardeur);
+    if (o.debardeurDechire) { sp([-0.07, 0.2, 0.108 * dz], [0.045, 0.04, 0.012], peau); sp([0.08, 0.31, 0.118 * dz], [0.03, 0.04, 0.01], peau); }
+  }
+  if (o.vesteDechiree) for (const s of [-1, 1]) {
+    // chemise sans manches ouverte : deux pans qui laissent voir le torse
+    sp([s * 0.14 * kx * mx, 0.37, 0.006], [0.075 * kx, 0.17, 0.126 * dz], o.vesteDechiree, false, 12, 8);
+    sp([s * 0.13 * kx, 0.2, 0.006], [0.07 * kx, 0.13, 0.114 * dz], o.vesteDechiree, false, 12, 7);
+  }
+  if (o.gilet) {
+    // gilet de travail à poches
+    for (const s of [-1, 1]) {
+      sp([s * 0.1 * kx, 0.32, 0.01], [0.095 * kx, 0.2, 0.124 * dz], o.gilet, false, 12, 8);
+      b([s * 0.1, 0.25, 0.127 * dz], [0.075, 0.065, 0.02], null, 0x766846);
+      b([s * 0.1, 0.4, 0.13 * dz], [0.06, 0.05, 0.018], null, 0x766846);
+    }
+    sp([0, 0.33, -0.012], [0.172 * kx, 0.19, 0.122 * dz], o.gilet, false, 14, 8);
+  }
+  if (combi) {
+    // combinaison étanche : fermeture, plastron, col étanche
+    b([0, 0.32, 0.122 * dz], [0.016, 0.34, 0.01], null, 0x2d3438);
+    b([0.07, 0.4, 0.125 * dz], [0.07, 0.07, 0.012], null, 0x9aa6a6);
+    for (const s of [-1, 1]) b([s * 0.12, 0.46, 0.118 * dz], [0.04, 0.03, 0.01], null, 0xd5a64a);
+    c([0, 0.53, 0.01], [0, 0.57, 0.015], 0.075, 0x39464b, 14);
+  }
+  if (o.bouteilles) for (const s of [-1, 1]) {
+    c([s * 0.08, 0.12, -0.17 * dz], [s * 0.08, 0.5, -0.17 * dz], 0.06, 0x45535b, 12);
+    sp([s * 0.08, 0.5, -0.17 * dz], [0.06, 0.035, 0.06], 0x9ca5a3);
+    c([s * 0.08, 0.53, -0.17 * dz], [s * 0.03, 0.6, -0.08], 0.012, 0x1e2224, 6);
+  }
+  if (o.sacDos) {
+    sp([0, 0.33, -0.17 * dz], [0.15 * kx, 0.17, 0.075], 0x353a30, false, 12, 7);
+    c([-0.13, 0.13, -0.17 * dz], [0.13, 0.13, -0.17 * dz], 0.05, 0x564c38, 12);
+  }
+  if (o.outils) {
+    c([0.19 * kx, 0.08, 0.04], [0.2 * kx, -0.16, 0.05], 0.014, 0x6a5030, 6); b([0.2 * kx, -0.17, 0.05], [0.09, 0.035, 0.035], null, 0x5a5e5c); // marteau
+    b([-0.19 * kx, -0.02, 0.05], [0.025, 0.2, 0.012], [0, 0, -0.12], 0x89908d);                                                   // clé
+    b([-0.17 * kx, 0.05, -0.06], [0.08, 0.09, 0.05], null, 0x534633);                                                             // sacoche
+  }
+  if (o.sacsAcide) {
+    // poches d'acide translucides sur la poitrine
+    sp([0, 0.42, 0.112 * dz], [0.06, 0.055, 0.03], o.sacsAcide);
+    for (const s of [-1, 1]) sp([s * 0.09, 0.32, 0.108 * dz], [0.04, 0.045, 0.025], o.sacsAcide);
+  }
+  if (o.ventreExplosif) {
+    // ventre gonflé et lumineux, pustules
+    const vz = o.gros ? 0.1 : 0;
+    sl([0, 0.15, 0.05 + vz], [o.gros ? 0.23 * w : 0.2 * kx, o.gros ? 0.16 : 0.18, o.gros ? 0.2 : 0.15], o.ventreExplosif);
+    sl([0.02, 0.17, 0.18 + vz * 1.6], [0.09 * G, 0.08 * G, 0.03], 0xffa51e);
+    sl([0.03, 0.18, 0.205 + vz * 1.6], [0.04 * G, 0.035 * G, 0.012], 0xffe568);
+    for (let i = 0; i < 6; i++) { const a = h(i + 60) * 6.28; sl([Math.cos(a) * 0.14, 0.32 + h(i + 61) * 0.16, 0.09 + Math.abs(Math.sin(a)) * 0.03], [0.025, 0.025, 0.02], i % 2 ? 0xffbc2c : (o.pustules || 0xef6815)); }
+  }
+  if (o.gorge) {
+    sp([0, 0.6, 0.055], [0.05, 0.055, 0.04], o.gorge);
+    for (let i = 0; i < 3; i++) sp([0, 0.585 - i * 0.03, 0.085], [0.045 - i * 0.008, 0.007, 0.01], 0xcaa7a2);
+  }
+  if (o.cicatrices) for (let i = 0; i < 4; i++) b([-0.12 + i * 0.075, 0.42 - (i % 2) * 0.16, 0.125 * dz], [0.09, 0.012, 0.01], [0, 0, 0.42], o.cicatrices);
+  if (o.tachesSombres) for (let i = 0; i < 6; i++) sp([-0.12 + (i % 3) * 0.12, 0.45 - Math.floor(i / 3) * 0.16, 0.115 * dz], [0.022, 0.018, 0.008], o.tachesSombres);
+  if (o.derives) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) // éclats d'os qui percent le dos
+    c([s * (0.06 + i * 0.04), 0.48 - i * 0.07, -0.09 * dz], [s * (0.09 + i * 0.05), 0.56 - i * 0.06, -0.19 * dz], 0.022, os, 6, 0.004);
+  if (o.haillons) for (let i = 0; i < 6; i++) { const a = -0.6 + i * 0.24 + (h(i + 70) - 0.5) * 0.1; b([Math.sin(a) * 0.15 * kx, 0.0 - h(i + 71) * 0.06, Math.cos(a) * 0.1 * dz], [0.05, 0.12 + h(i + 72) * 0.08, 0.01], [0.05, a, (h(i + 73) - 0.5) * 0.3], i % 2 ? tissu : pantalon); }
+
+  // --- cou et tête
+  const lng = o.couLong ? 0.1 : 0, kc = (mus ? 1.5 : fin < 1 ? 0.9 : 1) * (o.gros ? 1.6 : 1);
+  c([0, 0.53, 0.01], [0.01, 0.63 + lng, 0.05 + lng * 0.4], 0.052 * kc, combi ? 0x39464b : peau, 12, 0.046 * kc);
+  if (!combi) { sp([0.045 * kc, 0.585, 0.035], [0.02, 0.028, 0.024], plaie); sp([0.05 * kc, 0.57, 0.03], [0.016, 0.035, 0.016], sang); }
+  const hs = mus ? 1.06 : 1, H = [0.012, 0.715 + lng, 0.075 + lng * 0.4];
+  sp(H, [0.09 * hs, 0.108 * hs, 0.1 * hs], peau, false, 14, 8);
+  const ouv = o.boucheBeante ? 0.025 : 0;
+  sp([H[0], H[1] - 0.075 - ouv, H[2] + 0.035], [0.07 * hs, 0.045, 0.07 * hs], peau);                  // mâchoire
+  if (o.gros) { sp([H[0], H[1] - 0.12, H[2] + 0.02], [0.085, 0.04, 0.075], peau); for (const s of [-1, 1]) sp([H[0] + s * 0.065, H[1] - 0.04, H[2] + 0.05], [0.04, 0.045, 0.04], peau); } // double menton, joues
+  b([H[0], H[1] + 0.032, H[2] + 0.088 * hs], [0.14 * hs, 0.028, 0.03], null, peau);                  // arcade
+  for (const s of [-1, 1]) {
+    sp([H[0] + s * 0.036, H[1] + 0.01, H[2] + 0.086 * hs], [0.024, 0.02, 0.012], 0x1a1210);
+    sp([H[0] + s * 0.036, H[1] + 0.01, H[2] + 0.094 * hs], [0.011, 0.011, 0.006], o.yeuxPales ? 0xeef0e6 : 0xd8dccc);
+    sp([H[0] + s * 0.06, H[1] - 0.025, H[2] + 0.075 * hs], [0.022, 0.018, 0.015], 0x6a7466);
+    b([H[0] + s * 0.092 * hs, H[1], H[2]], [0.018, 0.045, 0.03], null, peau);
+  }
+  b([H[0], H[1] - 0.012, H[2] + 0.1 * hs], [0.024, 0.04, 0.025], [0.25, 0, 0], peau);
+  // bouche : entrouverte, ou grande ouverte (Hurleur, Colosse, Cracheuse…)
+  b([H[0], H[1] - 0.06 - ouv / 2, H[2] + 0.092 * hs], [0.06, 0.03 + ouv * 1.6, 0.012], null, 0x1a0c0c);
+  const nd = o.dents ? 6 : 5, ld = o.dents ? 0.024 : 0.014;
+  for (let i = 0; i < nd; i++) b([H[0] - 0.026 + i * (0.052 / (nd - 1)), H[1] - 0.048, H[2] + 0.097 * hs], [0.008, ld, 0.006], null, dentsC);
+  for (let i = 0; i < 4; i++) b([H[0] - 0.018 + i * 0.012, H[1] - 0.073 - ouv * 1.2, H[2] + 0.095 * hs], [0.009, ld * 0.85, 0.006], null, dentsC);
+  if (o.commissures) for (const s of [-1, 1]) b([H[0] + s * 0.045, H[1] - 0.058, H[2] + 0.085 * hs], [0.04, 0.012, 0.008], [0, s * 0.5, s * 0.25], o.commissures);
+  else b([H[0] + 0.03, H[1] - 0.062, H[2] + 0.096 * hs], [0.022, 0.035, 0.008], [0, 0, 0.3], plaie);
+  if (o.baveAcide) { c([H[0] + 0.01, H[1] - 0.09 - ouv, H[2] + 0.095], [H[0] + 0.015, H[1] - 0.17, H[2] + 0.1], 0.008, o.baveAcide, 6, 0.004); sp([H[0] + 0.015, H[1] - 0.175, H[2] + 0.1], [0.012, 0.016, 0.012], 0xb9ffd2); }
+  else sp([H[0] + 0.01, H[1] - 0.1 - ouv, H[2] + 0.085], [0.018, 0.022, 0.008], sang);
+  // couvre-chef ou chevelure
+  if (o.casque) {
+    sp([H[0], H[1] + 0.01, H[2] - 0.005], [0.13, 0.14, 0.135], o.casque, false, 16, 9);
+    sp([H[0], H[1] - 0.005, H[2] + 0.1], [0.09, 0.07, 0.045], o.visiere || 0x55b9c9, false, 14, 7);
+    c([H[0] - 0.13, H[1] - 0.04, H[2]], [H[0] - 0.08, 0.5, -0.12], 0.014, 0x1e2224, 6);
+  } else if (o.beret) {
+    sp([H[0] - 0.012, H[1] + 0.075, H[2] - 0.01], [0.105, 0.04, 0.1], o.beret, false, 14, 6);
+    sp([H[0] + 0.03, H[1] + 0.07, H[2] + 0.03], [0.07, 0.03, 0.07], o.beret);
+    if (o.insigne) b([H[0] + 0.03, H[1] + 0.07, H[2] + 0.095], [0.03, 0.03, 0.012], null, o.insigne);
+    for (const s of [-1, 1]) sp([H[0] + s * 0.07, H[1] + 0.02, H[2] - 0.03], [0.025, 0.035, 0.05], cheveux);
+  } else if (o.tresses) {
+    sp([H[0] - 0.005, H[1] + 0.03, H[2] - 0.02], [0.096, 0.092, 0.098], o.tresses, true, 14, 6);
+    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) sp([H[0] + s * (0.085 + (i % 2) * 0.008), H[1] - 0.01 - i * 0.05, H[2] - 0.03 - i * 0.012], [0.022, 0.03, 0.022], o.tresses);
+  } else if (mus || o.cotes) {
+    sp([H[0] + 0.02, H[1] + 0.09, H[2] + 0.02], [0.03, 0.008, 0.025], o.cicatrices || plaie);       // crâne chauve, cicatrice
+    sp([H[0] - 0.03, H[1] + 0.06, H[2] - 0.06], [0.02, 0.008, 0.02], crasse);
+  } else {
+    sp([H[0] - 0.01, H[1] + 0.035, H[2] - 0.025], [0.092, 0.085, 0.09], cheveux, true, 14, 6);
+    for (let i = 0; i < 5; i++) { const a = h(i) * 6.28; sp([H[0] + Math.cos(a) * 0.06, H[1] + 0.06 + h(i + 3) * 0.02, H[2] - 0.01 + Math.sin(a) * 0.05], [0.03, 0.022, 0.03], cheveux); }
+    sp([H[0] + 0.04, H[1] + 0.085, H[2] + 0.03], [0.026, 0.01, 0.022], plaie);
+  }
+  for (let i = 0; i < 4; i++) if (!combi) b([-0.1 + i * 0.065, 0.17 + h(i + 20) * 0.06, 0.104 * dz], [0.025, 0.006, 0.006], [0, 0, h(i + 30) * 2], veine);
+
+  // --- bras
+  const L = o.brasLongs ? 1.28 : 1, k = (mus ? 1.55 : 1) * (o.massif ? 1.15 : 1) * fin * (o.gros ? 1.55 : 1);
+  const manche = combi ? "combi" : (nu || o.brasNus || o.debardeur || o.vesteDechiree) ? "nu" : o.gilet ? "longue" : "dechiree";
+  const lueurBras = nouveau();
+  const bras = (cote) => {
+    const m = nouveau(), mc = (a, z, r, hex, seg = 10, rb) => cylindre(m, a, z, r, hex, seg, rb ?? r), ms = (ce, r, hex) => sphere(m, ce, r, hex, false, 10, 6), mb = (ce, sz, r, hex) => boite(m, ce, sz, r || null, hex);
+    const ec = o.brasEcartes ? 0.06 : 0;
+    const coude = [cote * (0.012 + ec), -0.29 * L, 0.01], poignet = [cote * (0.02 + ec * 2), -0.53 * L, 0.03];
+    const tissuBras = combi || tissu;
+    if (manche === "nu") {
+      ms([0, -0.01, 0], [0.066 * k, 0.066 * k, 0.066 * k], peau);
+      mc([0, -0.01, 0], coude, 0.058 * k, peau, 12, 0.046 * k);
+      if (mus) ms([cote * 0.005, -0.14 * L, 0.03 * k], [0.06 * k, 0.08 * L, 0.05 * k], peau);           // biceps
+    } else if (manche === "dechiree") {
+      const haut2 = cote < 0;
+      ms([0, -0.01, 0], [0.07, 0.07, 0.07], tissu);
+      mc([0, -0.01, 0], haut2 ? [cote * 0.006, -0.17 * L, 0.005] : coude, 0.062, tissu, 12, 0.055);
+      if (haut2) { mc([cote * 0.006, -0.16 * L, 0.005], coude, 0.045, peau, 10, 0.042); ms([cote * 0.03, -0.22 * L, 0.03], [0.016, 0.022, 0.012], plaie); }
+      for (let i = 0; i < 4; i++) mb([(h(i + cote * 5) - 0.5) * 0.08, (haut2 ? -0.17 : -0.29) * L - 0.02 - h(i + 9) * 0.03, (h(i + 11) - 0.5) * 0.06], [0.035, 0.05, 0.01], [0, h(i) * 3, 0], tissu);
+    } else {
+      ms([0, -0.01, 0], [0.07 * k, 0.07 * k, 0.07 * k], tissuBras);
+      mc([0, -0.01, 0], coude, 0.062 * k, tissuBras, 12, 0.055 * k);
+    }
+    ms(coude, [0.045 * k, 0.045 * k, 0.045 * k], manche === "combi" || manche === "longue" ? tissuBras : peau);
+    if (manche === "combi" || manche === "longue") {
+      mc(coude, poignet, 0.048 * k, tissuBras, 10, 0.038 * k);
+      if (manche === "longue") mc([coude[0] + (poignet[0] - coude[0]) * 0.4, coude[1] + (poignet[1] - coude[1]) * 0.4, coude[2]], [coude[0] + (poignet[0] - coude[0]) * 0.55, coude[1] + (poignet[1] - coude[1]) * 0.55, coude[2] + 0.01], 0.052 * k, tissuBras, 10); // manche retroussée
+    } else {
+      mc(coude, poignet, 0.042 * k, peau, 10, 0.03 * k);
+      for (let i = 0; i < 2; i++) mc([coude[0] + 0.02 - i * 0.03, coude[1] - 0.05, coude[2] + 0.035 * k], [poignet[0] + 0.015 - i * 0.025, poignet[1] + 0.04, poignet[2] + 0.028 * k], 0.005, veine, 4);
+      if (!combi) ms([coude[0], coude[1] - 0.12 * L, coude[2] + 0.03 * k], [0.012, 0.025, 0.009], sang);
+      if (o.tachesSombres) ms([coude[0] + cote * 0.02, coude[1] - 0.06, coude[2] + 0.035 * k], [0.016, 0.02, 0.008], o.tachesSombres);
+    }
+    if (o.pustules && cote < 0) for (let i = 0; i < 3; i++) sphere(lueurBras, [cote * 0.02, -0.12 - i * 0.12, 0.05 * k], [0.028, 0.028, 0.022], i === 1 ? 0xffc33a : o.pustules, false, 8, 5);
+    // main crochue (gant pour la combinaison, mitaines pour l'Explosif)
+    const main = combi ? 0x2d3a40 : o.mitaines ? 0x171719 : peau, kk = Math.max(1, k * 0.8);
+    mb([poignet[0], poignet[1] - 0.045, poignet[2] + 0.005], [0.075 * kk, 0.08, 0.03 * kk], null, main);
+    for (let i = 0; i < 4; i++) {
+      const x = poignet[0] - 0.027 * kk + i * 0.018 * kk, y0 = poignet[1] - 0.085;
+      mc([x, y0, poignet[2] + 0.01], [x, y0 - 0.045, poignet[2] + 0.03], 0.0085 * kk, o.mitaines ? peau : main, 5);
+      mc([x, y0 - 0.045, poignet[2] + 0.03], [x, y0 - 0.07, poignet[2] + 0.05], 0.0075 * kk, combi ? main : (o.griffesSang || 0x2a2320), 5);
+    }
+    mc([poignet[0] + cote * 0.04 * kk, poignet[1] - 0.04, poignet[2] + 0.015], [poignet[0] + cote * 0.045 * kk, poignet[1] - 0.08, poignet[2] + 0.04], 0.009 * kk, main, 5);
+    return m;
+  };
+  // --- jambes
+  const kj = (mus ? 1.3 : fin < 1 ? 0.84 : 1) * (o.gros ? 1.5 : 1), J = o.jambesLongues ? 1.05 : 1, pant = combi || pantalon;
+  const jambe = (cote) => {
+    const j = nouveau(), jc = (a, z, r, hex, seg = 12, rb) => cylindre(j, a, z, r, hex, seg, rb ?? r), js = (ce, r, hex) => sphere(j, ce, r, hex, false, 10, 6), jb = (ce, sz, r, hex) => boite(j, ce, sz, r || null, hex);
+    jc([0, -0.02, 0], [0, -0.41 * J, 0.02], 0.085 * kj, pant, 12, 0.064 * kj);
+    js([0, -0.15, 0.01], [0.082 * kj, 0.13, 0.082 * kj], pant);
+    if (o.treillis) for (let i = 0; i < 4; i++) js([(h(i + 80 + cote) - 0.5) * 0.08, -0.08 - i * 0.12, 0.068 * kj], [0.035, 0.03, 0.02], i % 2 ? 0x77734b : 0x343b2e);
+    else if (!combi) js([cote * 0.03, -0.22, 0.07 * kj], [0.04, 0.06, 0.015], crasse);
+    const genouNu = defaut && cote > 0;
+    if (o.genouilleres) js([0, -0.42 * J, 0.05 * kj], [0.06 * kj, 0.065, 0.045], o.genouilleres);
+    else if (genouNu) {
+      js([0, -0.42 * J, 0.04], [0.05, 0.055, 0.04], peau); js([0, -0.42 * J, 0.075], [0.02, 0.022, 0.008], plaie);
+      for (let i = 0; i < 3; i++) jb([(h(i + 40) - 0.5) * 0.1, -0.37 * J - h(i + 41) * 0.03, 0.07], [0.04, 0.05, 0.01], [0, 0, h(i) * 2], pant);
+    } else js([0, -0.42 * J, 0.03], [0.06 * kj, 0.06, 0.05 * kj], pant);
+    jc([0, -0.43 * J, 0.02], [0, -0.7, 0.0], 0.06 * kj, pant, 12, 0.052 * kj);
+    js([0, -0.52, -0.012], [0.056 * kj, 0.085, 0.056 * kj], pant);
+    if (o.bottes || combi) {                                                       // bottes (ou bottes de la combinaison)
+      const bc = combi ? 0x2d3438 : 0x34302c;
+      jc([0, -0.6, 0], [0, -0.78, 0.01], 0.062 * kj, bc, 12, 0.058 * kj);
+      js([0, -0.79, 0.055], [0.06 * kj, 0.045, 0.125], bc);
+      jb([0, -0.825, 0.05], [0.12 * kj, 0.025, 0.25], null, 0x161514);
+    } else if (o.piedsNus) {                                                       // pied nu sale
+      jc([0, -0.7, 0], [0, -0.78, 0.01], 0.045 * kj, peau, 12);
+      js([0, -0.795, 0.045], [0.045 * kj, 0.03, 0.1], peau);
+      for (let i = -2; i <= 2; i++) js([i * 0.018, -0.8, 0.14 - Math.abs(i) * 0.008], [0.01, 0.011, 0.015], peau);
+      js([0.01, -0.792, 0.02], [0.03, 0.012, 0.04], crasse);
+    } else if (cote < 0 || !defaut) {                                               // chaussure usée
+      jc([0, -0.7, 0], [0, -0.77, 0.01], 0.05 * kj, 0x3a2a20, 12);
+      js([0, -0.785, 0.05], [0.052 * kj, 0.04, 0.115], 0x3a2a20);
+      jb([0, -0.82, 0.045], [0.1 * kj, 0.022, 0.23], null, 0x1a1512);
+    } else {                                                                       // chaussette trouée
+      for (let i = 0; i < 3; i++) jb([(h(i + 50 + cote) - 0.5) * 0.09, -0.71, (h(i + 52) - 0.5) * 0.09], [0.035, 0.05, 0.01], [0, h(i + 53) * 3, 0], pant);
+      jc([0, -0.7, 0], [0, -0.78, 0.01], 0.046, 0x6a6458, 12);
+      js([0, -0.795, 0.045], [0.046, 0.032, 0.1], 0x6a6458);
+      for (let i = -1; i <= 1; i++) js([i * 0.022, -0.8, 0.14], [0.012, 0.012, 0.016], peau);
+    }
+    return j;
+  };
+  const res = { corps, lueur, brasG: bras(-1), brasD: bras(1), jambeG: jambe(-1), jambeD: jambe(1) };
+  if (lueurBras.pos.length) res.brasGL = lueurBras;
+  return res;
+}
+export const piecesZombie = (o) => pieces(o);
 
 const cache = new Map();
 
@@ -1015,8 +1280,9 @@ export function installerModele(e, opts) {
   }
   b.upper.add(z.corps);
   if (z.lueur) b.upper.add(z.lueur);
-  z.brasG.position.set(-0.3 * (opts.large || 1) * (opts.maigre ? 0.78 : 1), 0.54, 0.02);
-  z.brasD.position.set(0.3 * (opts.large || 1) * (opts.maigre ? 0.78 : 1), 0.54, 0.02);
+  const ep = opts.realiste ? epauleRealiste(opts) : 0.3 * (opts.large || 1) * (opts.maigre ? 0.78 : 1), hy = opts.realiste ? 0.5 : 0.54;
+  z.brasG.position.set(-ep, hy, 0.02);
+  z.brasD.position.set(ep, hy, 0.02);
   b.upper.add(z.brasG); b.upper.add(z.brasD);
   // pustules lumineuses qui suivent le bras
   if (geo.brasGL) { const m = mk(geo.brasGL, matLueur); z.brasG.add(m); nouveaux.add(m); }

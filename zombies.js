@@ -1,4 +1,4 @@
-// Mod Zombies v0.30.0 : rampants, bond des coureurs, mutations et apprentissage de la horde
+// Mod Zombies v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -199,15 +199,15 @@ export default function setup(api) {
   let MODELE = null;
   try { import(new URL("modele.js", import.meta.url).href + "?v=" + Date.now()).then(m => { MODELE = m; }).catch(err => console.warn("[zombies] modèle", err)); } catch (err) { console.warn("[zombies] modèle", err); }
   const MODELES = {
-    marcheur: { peau: 0x7fa070, tissu: 0x4a5a48, pantalon: 0x2e3440, sang: 0x6a1a1a, machoire: true },
-    coureur:  { peau: 0x9cb060, tissu: 0x6a5a3a, pantalon: 0x3a3a2a, sang: 0x7a2020, machoire: true },
-    colosse:  { peau: 0x777977, tissu: 0x514e4a, pantalon: 0x292827, sang: 0x5a3838, large: 1.3, massif: true, musculaire: true, debardeur: 0x77716b, vesteDechiree: 0x514e4a, cicatrices: 0x4c3b39, bottes: true, boucheBeante: true, yeuxPales: true },
-    cracheur: { peau: 0xb4aca3, tissu: 0xaaa087, pantalon: 0x242326, sang: 0x642f2c, maigre: true, minceFeminin: true, brasLongs: true, jambesLongues: true, brasNus: true, debardeur: 0xb7aa8d, debardeurDechire: true, haillons: true, couLong: true, tresses: 0x171719, boucheBeante: true, dents: 0xe9ddd1, commissures: 0x73383b, baveAcide: 0x65ce72, yeuxPales: true, cicatrices: 0x684d49, tachesSombres: 0x4d4643, griffesSang: 0x6e3430, sacsAcide: 0x7ae49c, piedsNus: true },
-    hurleur:  { peau: 0xcbb9b4, tissu: 0x51474a, pantalon: 0x252328, sang: 0x713b40, maigre: true, cotes: true, brasLongs: true, jambesLongues: true, haillons: true, boucheBeante: true, gorge: 0x8e494c },
-    explosif: { peau: 0x85817c, tissu: 0x3e4035, pantalon: 0x565940, sang: 0x70423a, large: 1.12, torseNu: true, beret: 0x941b24, insigne: 0xd8b84d, treillis: true, genouilleres: 0x292a27, mitaines: true, bottes: true, boucheBeante: true, yeuxPales: true, ventreExplosif: 0xf05a12, pustules: 0xef6815, brasEcartes: true },
-    combinaison: { peau: 0x8a9295, tissu: 0x59636a, pantalon: 0x303940, sang: 0x5c3030, large: 1.08, casque: 0x45535b, visiere: 0x55b9c9, combinaison: 0x58656c, bouteilles: true },
-    derive: { peau: 0x9ca9a2, tissu: 0x4c5a58, pantalon: 0x282e31, sang: 0x613638, maigre: true, haillons: true, brasLongs: true, jambesLongues: true, derives: true },
-    saboteur: { peau: 0x8f8b79, tissu: 0x55503e, pantalon: 0x34362e, sang: 0x693b2c, gilet: 0x55503e, outils: true, sacDos: true },
+    marcheur: { peau: 0x8f9a86, tissu: 0x4a5a48, pantalon: 0x2e3440, sang: 0x6a1a1a, machoire: true, realiste: true },
+    coureur:  { peau: 0x9aa58a, tissu: 0x6a5a3a, pantalon: 0x3a3a2a, sang: 0x7a2020, machoire: true, realiste: true },
+    colosse:  { peau: 0x777977, tissu: 0x514e4a, pantalon: 0x292827, sang: 0x5a3838, large: 1.3, massif: true, musculaire: true, debardeur: 0x77716b, vesteDechiree: 0x514e4a, cicatrices: 0x4c3b39, bottes: true, boucheBeante: true, yeuxPales: true, realiste: true },
+    cracheur: { peau: 0xb4aca3, tissu: 0xaaa087, pantalon: 0x242326, sang: 0x642f2c, maigre: true, minceFeminin: true, brasLongs: true, jambesLongues: true, brasNus: true, debardeur: 0xb7aa8d, debardeurDechire: true, haillons: true, couLong: true, tresses: 0x171719, boucheBeante: true, dents: 0xe9ddd1, commissures: 0x73383b, baveAcide: 0x65ce72, yeuxPales: true, cicatrices: 0x684d49, tachesSombres: 0x4d4643, griffesSang: 0x6e3430, sacsAcide: 0x7ae49c, piedsNus: true, realiste: true },
+    hurleur:  { peau: 0xcbb9b4, tissu: 0x51474a, pantalon: 0x252328, sang: 0x713b40, maigre: true, cotes: true, brasLongs: true, jambesLongues: true, haillons: true, boucheBeante: true, gorge: 0x8e494c, realiste: true },
+    explosif: { gros: true, peau: 0x85817c, tissu: 0x3e4035, pantalon: 0x565940, sang: 0x70423a, large: 1.12, torseNu: true, beret: 0x941b24, insigne: 0xd8b84d, treillis: true, genouilleres: 0x292a27, mitaines: true, bottes: true, boucheBeante: true, yeuxPales: true, ventreExplosif: 0xf05a12, pustules: 0xef6815, brasEcartes: true, realiste: true },
+    combinaison: { peau: 0x8a9295, tissu: 0x59636a, pantalon: 0x303940, sang: 0x5c3030, large: 1.08, casque: 0x45535b, visiere: 0x55b9c9, combinaison: 0x58656c, bouteilles: true, realiste: true },
+    derive: { peau: 0x9ca9a2, tissu: 0x4c5a58, pantalon: 0x282e31, sang: 0x613638, maigre: true, haillons: true, brasLongs: true, jambesLongues: true, derives: true, realiste: true },
+    saboteur: { peau: 0x8f8b79, tissu: 0x55503e, pantalon: 0x34362e, sang: 0x693b2c, gilet: 0x55503e, outils: true, sacDos: true, realiste: true },
     // boss géants (modèle dédié, voir piecesBoss dans modele.js)
     reine:    { boss: "reine", large: 1.15, armure: 0x5b6b45, armure2: 0x48543a, chair: 0x6a2d38, os: 0xd9cfb4, peau: 0x7d9468, pustule: 0xf2c21a, lueurEmissive: 0xffc400, yeux: 0xffe040 },
     boss:     { boss: "titan", large: 1.3, armure: 0x34412f, armure2: 0x262e22, chair: 0x5a2228, os: 0xcfc6ac, peau: 0x5f7356, pustule: 0x8ef03a, lueurEmissive: 0x7cff20, yeux: 0xb6ff4a },
@@ -216,7 +216,7 @@ export default function setup(api) {
 
   // Variantes de tenue pour le marcheur et le coureur (évite l'effet clones)
   const PALETTES = [{ tissu: 0x5a3a3a, pantalon: 0x2c3038 }, { tissu: 0x3f4f63, pantalon: 0x23262b }, { tissu: 0x6b6248, pantalon: 0x3a3328 }, { tissu: 0x4a5a48, pantalon: 0x2e3440 }, { tissu: 0x7a7a74, pantalon: 0x303236 }];
-  const PEAUX = [0x7fa070, 0x8aa07a, 0x9a9a80, 0x7a8f78];
+  const PEAUX = [0x8f9a86, 0x9a9c8a, 0x87907c, 0xa29e8e, 0x8c8a7a];
   const varier = (cle) => {
     const base = MODELES[cle] || MODELES[{ porteur: "marcheur" }[cle]] || MODELES.marcheur;
     if (cle === "porteur") return { ...base, tissu: 0xc9a227, pantalon: 0x4a3a20 }; // sacoche dorée : bien visible
