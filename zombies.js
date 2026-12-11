@@ -1939,10 +1939,69 @@ export default function setup(api) {
   const raz = () => { S.vague = 0; S.tues = 0; S.survecues = 0; S.msg = "Compteurs remis à zéro."; };
 
   // --- tick 1 fois/seconde : morts, explosions, hurleurs, vagues auto ---
+  // ============ LANCE-FLAMMES : grande traînée de feu du canon jusqu'à la cible ============
+  // Le jeu appelle sound.flameLoop(true, pos, id) à chaque jet : on y accroche notre traînée,
+  // en plus du petit jet d'origine. Visuel seulement (les dégâts restent ceux du jeu).
+  const JET = { vitesse: 24, dernier: new WeakMap(), patch: null };
+  const jetFlamme = (g, u) => {
+    const fx = g.fx; if (!fx?.glow?.spawn || !u?.pos) return;
+    const now = performance.now();
+    if (now - (JET.dernier.get(u) || 0) < 55) return;
+    JET.dernier.set(u, now);
+    const yaw = Number.isFinite(u.yaw) ? u.yaw : (u.mesh?.rotation?.y || 0);
+    let dx = Math.sin(yaw), dz = Math.cos(yaw);
+    const portee = Math.max(8, (u.w && u.w.range) || PORTEE_LF);
+    let d = portee;
+    const c = u.target?.pos;
+    if (c && Number.isFinite(c.x)) {
+      const tx = c.x - u.pos.x, tz = c.z - u.pos.z, D = Math.hypot(tx, tz);
+      if (D > 0.5) { dx = tx / D; dz = tz / D; d = Math.min(portee, D + 0.6); }
+    }
+    const mx = u.pos.x + dx * 0.75, mz = u.pos.z + dz * 0.75, y0 = (u.prone ? 0.35 : u.ducked ? 0.8 : 1.15);
+    const N = Math.max(8, Math.round(d * 1.1));
+    for (let i = 0; i < N; i++) {
+      const f = (i + Math.random()) / N;                         // 0 = canon, 1 = cible
+      const ecart = 0.08 + f * 0.85;                             // le jet s'élargit en avançant
+      const x = mx + dx * d * f + (Math.random() - 0.5) * ecart;
+      const z = mz + dz * d * f + (Math.random() - 0.5) * ecart;
+      const y = y0 - 0.45 * f * f + (Math.random() - 0.3) * ecart * 0.5;   // légère retombée du gel enflammé
+      const chaud = f < 0.22;
+      try {
+        fx.glow.spawn({ x, y, z, vx: dx * JET.vitesse * (1 - f) * 0.45, vy: 0.3 + f * 1.4, vz: dz * JET.vitesse * (1 - f) * 0.45,
+          life: 0.13 + 0.14 * f + Math.random() * 0.06, s0: 0.22 + 0.95 * f, s1: 0.55 + 1.7 * f, a: 0.95, drag: 2,
+          c0: chaud ? [1, 0.95, 0.62] : [1, 0.6 + Math.random() * 0.1, 0.14], c1: [0.95, 0.2, 0.03], fadePow: 1.5 });
+      } catch (_) { return; }
+    }
+    // embrasement au point d'impact + fumée noire
+    const ex = mx + dx * d, ez = mz + dz * d;
+    for (let k = 0; k < 3; k++) {
+      try { fx.glow.spawn({ x: ex + (Math.random() - 0.5) * 1.4, y: 0.4 + Math.random() * 0.9, z: ez + (Math.random() - 0.5) * 1.4, vx: 0, vy: 1.6, vz: 0, life: 0.35 + Math.random() * 0.25, s0: 1, s1: 2.3, a: 0.9, c0: [1, 0.72, 0.22], c1: [0.8, 0.15, 0.02] }); } catch (_) {}
+    }
+    if (Math.random() < 0.45) { try { fx.soft?.spawn?.({ x: ex, y: 1.3, z: ez, vx: (Math.random() - 0.5) * 0.8, vy: 1.7, vz: (Math.random() - 0.5) * 0.8, life: 1.5, s0: 1.1, s1: 3.2, a: 0.32, c0: [0.13, 0.11, 0.1] }); } catch (_) {} }
+  };
+  const brancherJet = (g) => {
+    const son = g?.sound;
+    if (!son || typeof son.flameLoop !== "function" || son.flameLoop === JET.patch?.wrapper) return;
+    const original = son.flameLoop;
+    const wrapper = function (actif, pos, id, ...rest) {
+      if (actif) {
+        try {
+          const gg = g0();
+          const u = id && typeof id === "object" ? id : gg?.units?.find(x => x.id === id && x.alive);
+          if (u && u.w && (u.w.cls === "flamer" || u.w.special === "flame")) jetFlamme(gg, u);
+        } catch (_) {}
+      }
+      return original.call(this, actif, pos, id, ...rest);
+    };
+    try { son.flameLoop = wrapper; if (son.flameLoop === wrapper) JET.patch = { son, original, wrapper }; } catch (_) {}
+  };
+  const debrancherJet = () => { const P = JET.patch; if (P && P.son.flameLoop === P.wrapper) P.son.flameLoop = P.original; JET.patch = null; };
+
   const tick = () => {
     const g = g0(); if (!g || !g.enemies) return;
     if (!S._pret) { S._pret = true; S.derniere = g.time; }
     restaurerRalentis(g);
+    brancherJet(g);
     gererInfection(g);
     gererBarbeles(g);
     try { gererBatiments(g); } catch (err) { console.warn("[zombies] bâtiments", err); }
@@ -2556,5 +2615,5 @@ export default function setup(api) {
   };
   requestAnimationFrame(boucleFps);
 
-  return () => { try { arreterSirene(); } catch (_) {} try { nettoyerLargage(); } catch (_) {} try { nettoyerPose(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; delete window.__zombiesLargage; delete window.__zombiesPoser; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
+  return () => { try { debrancherJet(); } catch (_) {} try { arreterSirene(); } catch (_) {} try { nettoyerLargage(); } catch (_) {} try { nettoyerPose(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; delete window.__zombiesLargage; delete window.__zombiesPoser; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
 }
