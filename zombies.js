@@ -1045,20 +1045,38 @@ export default function setup(api) {
   const enService = (st) => st.built && st.alive && !st.wrecked && !st.removed;
 
   // ============ CADAVRES QUI SE RELÈVENT + INCINÉRATEUR ============
-  // Chaque infecté tué laisse un corps. Sans incinérateur à 30 m, il a 30 % de chances de se relever
+  // Chaque infecté tué laisse un corps. Sans incinérateur en service, il a 30 % de chances de se relever
   // (en marcheur) 20 à 45 s plus tard. Les corps tués par un lance-flammes sont déjà brûlés.
   const cadavres = [];
   const RAYON_INCINERATEUR = 30;
+  const suivis = new WeakSet();
   const noterCadavre = (g, e) => {
-    if (BOSS.has(e._zombie) || e._zombie === "explosif" || e._silence || !e.pos) return;
-    if (e._zBrule != null && g.time - e._zBrule < 2.5) {           // carbonisé : ne se relèvera jamais
+    if (e._silence || !e.pos) return;
+    // boss, explosifs et corps carbonisés ne se relèvent jamais, mais passent quand même à l'incinérateur
+    let jamais = BOSS.has(e._zombie) || e._zombie === "explosif";
+    if (e._zBrule != null && g.time - e._zBrule < 2.5) {           // carbonisé par un lance-flammes
       try { g.fx?.addFire?.(e.pos.x, 0.1, e.pos.z, 0.5, { life: 5 }); } catch (_) {}
       try { teinter(e, 0x151310); } catch (_) {}
-      S.brules++;
-      return;
+      jamais = true;
     }
-    cadavres.push({ e, x: e.pos.x, z: e.pos.z, reveil: g.time + 20 + Math.random() * 25, fini: false, feu: 0 });
+    suivis.add(e);
+    cadavres.push({ e, x: e.pos.x, z: e.pos.z, mort: g.time, reveil: jamais ? Infinity : g.time + 20 + Math.random() * 25, fini: false, feu: 0 });
     if (cadavres.length > 300) cadavres.splice(0, cadavres.length - 300);
+  };
+  // corps incinéré : retiré de la liste des corps du jeu (plus personne ne vient l'enterrer) et de la scène
+  const retirerCorps = (g, e) => {
+    liberer(g, e);
+    cacher(e, true);
+    e.gone = true; e.buried = true;
+    try { const i = (g.corpses || []).indexOf(e); if (i >= 0) g.corpses.splice(i, 1); } catch (_) {}
+    try { e.mesh?.parent?.remove(e.mesh); } catch (_) {}
+    try { e.ring?.parent?.remove(e.ring); } catch (_) {}
+    try { g.fx?.decal?.(e.pos.x, e.pos.z, "scorch", 1.6); } catch (_) {}
+  };
+  const liberer = (g, e) => {
+    const w = e.burialWorker || e.carriedBy;
+    if (w && w.order?.body === e) { w.order = null; w.path = null; }
+    if (e.burialWorker) e.burialWorker = null;
   };
   const gererCadavres = (g) => {
     const incs = (g.fob?.structures || []).filter(st => st.kind === KI && enService(st));
@@ -1068,18 +1086,32 @@ export default function setup(api) {
       const ok = enService(st) && st.g;
       if (ok && !st._zFumee) { const c = versMonde(st, POSITIONS.cheminee[0], POSITIONS.cheminee[1]); try { st._zFumee = g.fx?.addSmokeStack?.(c.x, 11, c.z, 1.1, 0x4a4743) || null; } catch (_) {} }
       if (!ok && st._zFumee) { try { g.fx?.removeEmitter?.(st._zFumee); } catch (_) {} st._zFumee = null; }
+      if (ok && st._zBouffee > g.time && Math.random() < 0.35) {
+        const c = versMonde(st, POSITIONS.cheminee[0], POSITIONS.cheminee[1]);
+        try { g.fx?.glow?.spawn({ x: c.x, y: 11.2, z: c.z, vx: 0, vy: 1.2, vz: 0, life: 0.6, s0: 0.6, s1: 1.2, a: 0.8, c0: [1, 0.55, 0.12], c1: [0.6, 0.1, 0.02] }); } catch (_) {}
+        try { g.fx?.soft?.spawn?.({ x: c.x, y: 11.5, z: c.z, vx: 0, vy: 2, vz: 0, life: 2.5, s0: 1, s1: 3, a: 0.45, c0: [0.15, 0.14, 0.13] }); } catch (_) {}
+      }
     }
+    // corps d'infectés déjà au sol (avant le chargement du mod ou d'une sauvegarde) : pris en charge aussi
+    if (incs.length) for (const e of g.corpses || []) if (e && e._zombie && !e.alive && !e.gone && !suivis.has(e) && e.pos) { suivis.add(e); cadavres.push({ e, x: e.pos.x, z: e.pos.z, mort: g.time - 2, reveil: Infinity, fini: false, feu: 0 }); }
     let n = 0;
     for (const c of cadavres) {
       if (c.fini) continue;
       if (!c.e || c.e.alive) { c.fini = true; continue; }
       if (c.feu) {                                                    // en train de brûler
-        if (g.time >= c.feu) { c.fini = true; cacher(c.e, true); S.brules++; }
+        if (g.time >= c.feu) { c.fini = true; retirerCorps(g, c.e); S.brules++; }
         continue;
       }
-      if (incs.some(st => Math.hypot(st.x - c.x, st.z - c.z) < RAYON_INCINERATEUR)) {
+      // avec un incinérateur en service, tout infecté mort est incinéré automatiquement (où qu'il soit sur la carte)
+      if (incs.length && g.time - (c.mort ?? 0) >= 2) {
+        liberer(g, c.e);                                              // un ouvrier qui le traînait vers la fosse le lâche
+        const p = c.e.pos || c;
+        c.x = p.x; c.z = p.z;
         c.feu = g.time + 4;
         try { g.fx?.addFire?.(c.x, 0.1, c.z, 0.55, { life: 4.5 }); } catch (_) {}
+        try { teinter(c.e, 0x151310); } catch (_) {}
+        const st = incs.reduce((a, b) => Math.hypot(b.x - c.x, b.z - c.z) < Math.hypot(a.x - c.x, a.z - c.z) ? b : a);
+        st._zBouffee = g.time + 4;                                    // la cheminée crache pendant la crémation
         continue;
       }
       if (g.time < c.reveil) continue;
