@@ -939,11 +939,12 @@ export default function setup(api) {
     }
   };
   // lance-flammes : portée 20 m au lieu de 12 (copie de l'arme, pour ne pas toucher aux autres unités)
-  const PORTEE_LF = 20;
+  const PORTEE_LF = 20, RESERVOIR_LF = 30, RECHARGE_LF = 8;
   const longues = new WeakMap();
   const longue = (w) => {                                         // copie de l'arme avec la portée allongée (une seule par arme)
     let c = longues.get(w);
-    if (!c) { c = Object.assign(Object.create(Object.getPrototypeOf(w)), w, { range: PORTEE_LF, eff: Math.max(w.eff || 0, PORTEE_LF - 3) }); longues.set(w, c); }
+    // réservoir : ~4 s de jet continu (30 doses), puis 8 s pour changer de bouteille de gel
+    if (!c) { c = Object.assign(Object.create(Object.getPrototypeOf(w)), w, { range: PORTEE_LF, eff: Math.max(w.eff || 0, PORTEE_LF - 3), mag: RESERVOIR_LF, mags: Math.max(w.mags || 0, 4), reload: RECHARGE_LF }); longues.set(w, c); }
     return c;
   };
   const getterPrimaire = (u) => {
@@ -967,6 +968,7 @@ export default function setup(api) {
     }
     const w = u.w;
     if (w && typeof w === "object" && w.cls === "flamer" && !(w.range >= PORTEE_LF)) u.w = longue(w);
+    if (u.ammo && u.ammo.rounds > RESERVOIR_LF) u.ammo.rounds = RESERVOIR_LF;
     if (!getterPrimaire(u) && !Object.getOwnPropertyDescriptor(u, "primary")?.get) {      // ancienne unité : simple propriété
       const p = u.primary;
       if (p && typeof p === "object" && p.cls === "flamer" && !(p.range >= PORTEE_LF)) { try { u.primary = longue(p); } catch (_) {} }
@@ -1514,7 +1516,26 @@ export default function setup(api) {
     if (hors) { const a = Math.atan2(y - cy, x - cx); ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9); ctx.lineTo(cx + Math.cos(a + 2.4) * 5, cy + Math.sin(a + 2.4) * 5); ctx.lineTo(cx + Math.cos(a - 2.4) * 5, cy + Math.sin(a - 2.4) * 5); ctx.closePath(); ctx.fill(); }
     ctx.restore();
   };
-  try { api.registerSystem({ name: "reperes-largage", hud: (ctx, game) => { try { dessinerReperes(ctx, game); } catch (_) {} }, minimap: (ctx, versMini, game) => { try { dessinerMiniCarte(ctx, versMini, game); } catch (_) {} } }); } catch (err) { console.warn("[zombies] repères du largage", err); }
+  // barre « Rechargement » au-dessus d'un lance-flammes qui change de réservoir
+  const dessinerRecharges = (ctx, g) => {
+    if (!g?.pr?.worldToScreen) return;
+    for (const u of g.units) {
+      if (!u.alive || u._zRecrue !== "lanceflammes" || !(u.reloading > 0) || !u.mesh) continue;
+      const V = u.mesh.position.constructor;
+      const p = g.pr.worldToScreen(new V(u.pos.x, 2.6, u.pos.z));
+      if (p.z > 1) continue;
+      const total = (u.primary?.reload || RECHARGE_LF), k = Math.max(0, Math.min(1, 1 - u.reloading / total));
+      ctx.save();
+      ctx.font = "600 11px 'Barlow Condensed','Arial Narrow',sans-serif"; ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(10,12,14,0.8)"; ctx.fillRect(p.x - 34, p.y - 22, 68, 20);
+      ctx.fillStyle = "#ffb347"; ctx.fillText("RECHARGEMENT", p.x, p.y - 11);
+      ctx.fillStyle = "rgba(255,255,255,0.18)"; ctx.fillRect(p.x - 30, p.y - 8, 60, 4);
+      ctx.fillStyle = "#ff7a1a"; ctx.fillRect(p.x - 30, p.y - 8, 60 * k, 4);
+      ctx.restore();
+      if (Math.random() < 0.15) try { g.fx?.soft?.spawn?.({ x: u.pos.x - Math.sin(u.yaw || 0) * 0.35, y: 1.3, z: u.pos.z - Math.cos(u.yaw || 0) * 0.35, vx: 0, vy: 0.6, vz: 0, life: 0.9, s0: 0.2, s1: 0.6, a: 0.3, c0: [0.85, 0.85, 0.82] }); } catch (_) {}
+    }
+  };
+  try { api.registerSystem({ name: "reperes-largage", hud: (ctx, game) => { try { dessinerReperes(ctx, game); } catch (_) {} try { dessinerRecharges(ctx, game); } catch (_) {} }, minimap: (ctx, versMini, game) => { try { dessinerMiniCarte(ctx, versMini, game); } catch (_) {} } }); } catch (err) { console.warn("[zombies] repères du largage", err); }
 
   // --- effets des bâtiments « Zombie » (appelé toutes les secondes) ---
   const gererBatiments = (g) => {
