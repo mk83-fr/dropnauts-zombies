@@ -1,4 +1,4 @@
-// Mod Zombies v0.32.1 : vagues gardées par partie, cris coupés à la mort ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
+// Mod Zombies v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -54,17 +54,17 @@ export default function setup(api) {
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
               butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", rampants: "oui", bond: "oui", mutations: "oui", apprentissage: "oui", memoire: {}, themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false,
-              agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", _hordeAt: 0 };
+              agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", agBreche: "oui", _hordeAt: 0 };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde"];
+  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
     if (r.memoire && typeof r.memoire === "object") for (const [k, v] of Object.entries(r.memoire)) if (Number.isFinite(+v) && +v > 0) S.memoire[k] = Math.round(+v);
-    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (r.projecteurs === "nuit" || r.projecteurs === "toujours") S.projecteurs = r.projecteurs;
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if (["40", "70", "100", "140"].includes(String(r.volume))) S.volume = String(r.volume);
@@ -461,7 +461,36 @@ export default function setup(api) {
     return Math.max(0, c * 0.5);
   };
   const DECOR = new Set(["lampPost", "graveyard"]);
-  const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => s.alive && s.built && !s.wrecked && !s.removed && !(s.hp <= 0) && !s.def?.laid && !DECOR.has(s.kind) && (!s.def?.drag || estGrillage(s) || (e?._zombie === "colosse" && estMur(s))));
+  // ============ UNE SEULE BRÈCHE (0.32.1) ============
+  // Les infectés s'acharnent sur un seul pan de mur (ou de clôture) jusqu'à l'ouvrir, puis passent par là :
+  // tant que cette brèche reste ouverte, aucun autre mur n'est attaqué. Si le joueur la referme, ils en font une nouvelle.
+  const murDebout = (s) => s && s.alive !== false && s.built !== false && !s.wrecked && !s.removed && !(s.hp <= 0);
+  const brecheOuverte = (g) => {
+    const B = S._breche; if (!B) return false;
+    if (S._brecheT === g.time) return S._brecheEtat;      // calcul une fois par instant de jeu
+    S._brecheT = g.time; S._brecheEtat = true;
+    // un mur reconstruit au même endroit referme la brèche
+    for (const s of g.fob?.structures || []) {
+      if (!estMur(s) || !murDebout(s)) continue;
+      const p = positionStructure(s);
+      if (p && Math.hypot(p.x - B.x, p.z - B.z) < 1.2) { S._breche = null; S._brecheEtat = false; return false; }
+    }
+    return true;
+  };
+  const murAutorise = (g, s) => {
+    if (!s || !estMur(s) || S.agBreche !== "oui") return true;
+    if (brecheOuverte(g)) return false;                     // brèche déjà faite : on ne casse plus rien
+    const M = S._murCible;
+    if (M && murDebout(M) && M !== s) return false;          // un seul pan visé à la fois
+    return true;
+  };
+  const murTouche = (g, st) => {
+    if (!st || !estMur(st) || S.agBreche !== "oui") return;
+    if (murDebout(st)) { if (!murDebout(S._murCible)) S._murCible = st; return; }
+    const p = positionStructure(st);
+    if (p) { S._breche = { x: p.x, z: p.z }; S._brecheT = null; S._murCible = null; if (g.time - (S._brecheMsg || -99) > 30) { S._brecheMsg = g.time; try { g.alert?.("Les infectés ont ouvert une brèche dans le mur !", "warn", 4); } catch (_) {} } }
+  };
+  const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => murAutorise(g, s) && s.alive && s.built && !s.wrecked && !s.removed && !(s.hp <= 0) && !s.def?.laid && !DECOR.has(s.kind) && (!s.def?.drag || estGrillage(s) || (e?._zombie === "colosse" && estMur(s))));
   const positionStructure = (s) => s.pos || (Number.isFinite(s.x) && Number.isFinite(s.z) ? { x: s.x, z: s.z } : null);
   // Cibles à ignorer un temps (détruites, inaccessibles ou impossibles à endommager)
   const ignorer = (g, e, c, secondes = 25) => { if (c) (e._zIgn ||= new Map()).set(c, g.time + secondes); };
@@ -685,7 +714,9 @@ export default function setup(api) {
         // attaquant null : dégâts de mêlée exacts, sans le calcul d'armure lié à l'arme masquée du soldat de base
         const st = cible.structure, hp0 = st.hp;
         if (franchir(g, e, st)) { e._zMeleeAt = g.time + 0.5; return; }
+        if (!murAutorise(g, st)) { ignorer(g, e, st, 30); e._zCible = null; e._zNextTag = 0; return; }
         g.fob.damageStructure(st, t.degats * (t.batiment || 1), null);
+        murTouche(g, st);
         st._zHit = g.time; st._zHpMin = Math.min(st._zHpMin ?? st.hp, st.hp); assiegees.add(st);
         if (estGrillage(st) && e.alive) try { e._zPar = "barbeles"; e.damage(3, null, g, { zone: "torso" }); } catch (_) {} // barbelés
         if (st.kind === KE && e.alive) electrocuter(g, e, st);
@@ -839,6 +870,7 @@ export default function setup(api) {
     if (e._zApresRuine && g.time >= e._zApresRuine) { e._zApresRuine = 0; if (debloquer(g, e)) e._zDebloque = (e._zDebloque || 0) + 1; }
     // cible détruite ou disparue : on en cherche tout de suite une autre
     if (e._zCible && cibleInvalide(e._zCible)) { e._zCible = null; e._zNextTag = 0; e._zLast = null; }
+    if (e._zCible && e._zCible.kind && !murAutorise(g, e._zCible)) { e._zCible = null; e._zNextTag = 0; }
     // --- IA anti-blocage à paliers : un infecté qui ne progresse plus et ne frappe rien est débloqué par étapes ---
     const L = e._zLast;
     if (!L || Math.hypot(e.pos.x - L.x, e.pos.z - L.z) > 1.2) { e._zLast = { x: e.pos.x, z: e.pos.z, t: g.time }; if (L) e._zBloc = 0; }
@@ -918,7 +950,7 @@ export default function setup(api) {
       if (st || g.time > e._zCharge) {
         e._zCharge = 0; e.speed = e._zVitBase;
         if (st) {
-          try { g.fob.damageStructure(st, 120, null); st._zHit = g.time; st._zHpMin = Math.min(st._zHpMin ?? st.hp, st.hp); assiegees.add(st); } catch (_) {}
+          try { g.fob.damageStructure(st, 120, null); murTouche(g, st); st._zHit = g.time; st._zHpMin = Math.min(st._zHpMin ?? st.hp, st.hp); assiegees.add(st); } catch (_) {}
           try { g.fx?.explosion?.(st.x, st.z, 6); } catch (_) {}
           e._zTouche = g.time;
         }
@@ -970,9 +1002,9 @@ export default function setup(api) {
     }
     if (e._zombie === "colosse") {
       const cible = cibleProche(g, e, 5, true);
-      if (!cible?.structure || !estMur(cible.structure)) return;
+      if (!cible?.structure || !estMur(cible.structure) || !murAutorise(g, cible.structure)) return;
       e._zActionAt = g.time + 8.5;
-      try { g.fob?.damageStructure?.(cible.structure, 55, e); } catch (err) { console.warn("[zombies] coup du Colosse sur un mur", err); }
+      try { g.fob?.damageStructure?.(cible.structure, 55, e); murTouche(g, cible.structure); } catch (err) { console.warn("[zombies] coup du Colosse sur un mur", err); }
       try { g.fx?.explosion?.(cible.pos.x, cible.pos.z, 5); } catch (_) {}
       try { g.alert?.("Le Colosse frappe un mur !", "warn", 2); } catch (_) {}
       return;
@@ -2815,6 +2847,7 @@ export default function setup(api) {
   section(pA, "Attaques");
   inter(pA, "Agrippement", "agAgrippe", null, "un marcheur au contact peut ralentir fortement un soldat 3 s");
   inter(pA, "Attaque des véhicules", "agVehicules", null, "les infectés s'en prennent aussi aux véhicules");
+  inter(pA, "Une seule brèche", "agBreche", () => { S._breche = null; S._murCible = null; }, "ils ouvrent un seul pan de mur ou de clôture, puis passent par là");
   inter(pA, "Grimpeurs", "agGrimpe", null, "franchissent murs bas et sacs de sable au lieu de les casser");
   section(pA, "Vagues");
   inter(pA, "Attaques de nuit renforcées", "agNuit", null, "vagues de nuit +30 %, infectés +15 % plus rapides la nuit");
