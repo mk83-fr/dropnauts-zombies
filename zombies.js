@@ -1,4 +1,4 @@
-// Mod Zombies v0.35.0 : soldat antichar, file d'attente de recrutement ; v0.34.0 : caserne militaire (soldats de base, ligne façon Motor Pool) ; v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
+// Mod Zombies v0.36.0 : modèles low-poly de Jungle Jim (CC BY 4.0) ; v0.35.0 : soldat antichar, file d'attente de recrutement ; v0.34.0 : caserne militaire (soldats de base, ligne façon Motor Pool) ; v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -55,17 +55,17 @@ export default function setup(api) {
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
               butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", rampants: "oui", bond: "oui", mutations: "oui", apprentissage: "oui", memoire: {}, themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false,
-              agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", agBreche: "oui", ragdoll: "oui", _hordeAt: 0 };
+              agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", agBreche: "oui", ragdoll: "oui", modeleJJ: "oui", _hordeAt: 0 };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll"];
+  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
     if (r.memoire && typeof r.memoire === "object") for (const [k, v] of Object.entries(r.memoire)) if (Number.isFinite(+v) && +v > 0) S.memoire[k] = Math.round(+v);
-    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (r.projecteurs === "nuit" || r.projecteurs === "toujours") S.projecteurs = r.projecteurs;
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if (["40", "70", "100", "140"].includes(String(r.volume))) S.volume = String(r.volume);
@@ -180,7 +180,7 @@ export default function setup(api) {
     }
     try { if (e.mesh && t.taille !== 1) e.mesh.scale.multiplyScalar(t.taille); } catch (_) {}
     let modeleOk = false;
-    try { modeleOk = S.modele === "oui" && !!MODELE && MODELE.installerModele(e, varier(cle)); } catch (err) { console.warn("[zombies] modèle", err); }
+    try { modeleOk = S.modele === "oui" && !!MODELE && (installerJJ(g, e, cle) || MODELE.installerModele(e, varier(cle))); } catch (err) { console.warn("[zombies] modèle", err); }
     if (!modeleOk) teinter(e, t.teinte);
     try { const a = ancre(g); if (a) e._zFlanc = Math.atan2(z - a.pos.z, x - a.pos.x) + (Math.random() - 0.5) * 1.2; } catch (_) {}
     e._lotVague = lot; e._hurlerT = g.time; e._zActionAt = g.time + 2 + Math.random() * 3; e._zombieExplose = false;
@@ -203,7 +203,22 @@ export default function setup(api) {
 
   // ============ MODÈLE 3D (modele.js) ============
   let MODELE = null;
-  try { import(new URL("modele.js", import.meta.url).href + "?v=" + Date.now()).then(m => { MODELE = m; }).catch(err => console.warn("[zombies] modèle", err)); } catch (err) { console.warn("[zombies] modèle", err); }
+  // modèles low-poly de Jungle Jim (CC BY 4.0) : 13 zombies, chargés en arrière-plan
+  let JJ = null, TEXTURE = null;
+  const JJ_TYPES = { marcheur: [0, 1, 2, 3, 4, 5, 6, 7, 10, 12], coureur: [0, 1, 2, 3, 4, 5, 10, 12], derive: [0, 1, 2, 3, 4, 10, 12], porteur: [6, 7], colosse: [8, 9, 11] };
+  try { import(new URL("modele.js", import.meta.url).href + "?v=" + Date.now()).then(m => { MODELE = m; m.chargerJJ?.(import.meta.url).then(d => { JJ = d; }).catch(err => console.warn("[zombies] modèles Jungle Jim", err)); }).catch(err => console.warn("[zombies] modèle", err)); } catch (err) { console.warn("[zombies] modèle", err); }
+  const trouverTexture = (g) => {
+    if (TEXTURE) return TEXTURE;
+    try { g.scene.traverse(o => { if (!TEXTURE && o.material && !Array.isArray(o.material) && o.material.map?.isTexture) TEXTURE = o.material.map.constructor; }); } catch (_) {}
+    return TEXTURE;
+  };
+  const installerJJ = (g, e, cle) => {
+    const liste = JJ_TYPES[cle];
+    if (!liste || S.modeleJJ !== "oui" || !JJ || !MODELE?.installerModeleJJ) return false;
+    const T = trouverTexture(g); if (!T) return false;
+    const Z = JJ.zombies[liste[Math.floor(Math.random() * liste.length)]];
+    return MODELE.installerModeleJJ(e, Z, T);
+  };
   const MODELES = {
     marcheur: { peau: 0x8f9a86, tissu: 0x4a5a48, pantalon: 0x2e3440, sang: 0x6a1a1a, machoire: true, realiste: true },
     coureur:  { peau: 0x9aa58a, tissu: 0x6a5a3a, pantalon: 0x3a3a2a, sang: 0x7a2020, machoire: true, realiste: true },
@@ -3276,6 +3291,7 @@ export default function setup(api) {
 
   const pG = page("reglages", "Réglages");
   section(pG, "Son");
+  inter(pG, "Modèles low-poly (Jungle Jim)", "modeleJJ", null, "13 zombies low-poly pour les marcheurs, coureurs, dérivants, porteurs et colosses (nouveaux infectés) · « Super Low-poly Stylized Zombies » par Jungle Jim, CC BY 4.0");
   inter(pG, "Chutes réalistes", "ragdoll", null, "à la mort, les infectés s'effondrent comme des pantins (genoux, rebond, membres)");
   inter(pG, "Sons des infectés", "sons", () => { if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } });
   liste(pG, "Volume", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; });

@@ -1342,3 +1342,69 @@ export function creerCable(refObj) {
   const cable = new Mesh(geo, m); cable.castShadow = false; cable.frustumCulled = false;
   return cable;
 }
+
+// ============ MODÈLES « JUNGLE JIM » (0.36) ============
+// « Super Low-poly Stylized Zombies (animated) » par Jungle Jim, CC BY 4.0 :
+// https://sketchfab.com/3d-models/super-low-poly-stylized-zombies-animated-6c112bed707b4444864b606299f8b85a
+// Les 13 zombies ont été découpés hors ligne en corps / bras / jambes (bras pendants, avant = +z,
+// 1,75 m) pour être animés par le squelette simplifié du jeu comme les autres modèles du mod.
+const b64 = (s) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
+export async function chargerJJ(base) {
+  const r = await fetch(new URL("modeles/jj/zombies.json", base).href);
+  if (!r.ok) throw new Error("modèles JJ : " + r.status);
+  const d = await r.json();
+  const zombies = await Promise.all(d.zombies.map(async (z) => {
+    const img = new Image(); img.crossOrigin = "anonymous"; img.src = new URL("modeles/jj/" + z.tex, base).href;
+    await img.decode().catch(() => {});
+    const parties = {};
+    for (const [k, p] of Object.entries(z.parties)) {
+      const n8 = new Int8Array(b64(p.nor)), nor = new Float32Array(n8.length);
+      for (let i = 0; i < n8.length; i++) nor[i] = n8[i] / 127;
+      parties[k] = { pos: new Float32Array(b64(p.pos)), nor, uv: new Float32Array(b64(p.uv)), idx: new Uint16Array(b64(p.idx)), pivot: p.pivot };
+    }
+    return { nom: z.nom, img, parties, cache: null };
+  }));
+  return { credit: d.credit, zombies };
+}
+export function installerModeleJJ(e, Z, Texture) {
+  const b = e.body;
+  if (!b || !b.upper || !b.legL || !b.legR || !Z || !Texture) return false;
+  const ref = b.upper.children.find(o => o.isMesh && o.geometry && o.material) || b.upper.children[0];
+  if (!ref || !ref.geometry || !ref.material) return false;
+  const Mesh = ref.constructor, G = ref.geometry.constructor, A = ref.geometry.attributes.position.constructor;
+  const up = b.upper.position, lL = b.legL.position, lR = b.legR.position;
+  const cle = [up.x, up.y, up.z, lL.x, lL.y, lL.z, lR.x, lR.y, lR.z].map(v => v.toFixed(3)).join(",");
+  if (!Z.cache || Z.cache.cle !== cle) {
+    const geo = (p, dx, dy, dz) => {
+      const pos = new Float32Array(p.pos.length);
+      for (let i = 0; i < pos.length; i += 3) { pos[i] = p.pos[i] - dx; pos[i + 1] = p.pos[i + 1] - dy; pos[i + 2] = p.pos[i + 2] - dz; }
+      const g = new G();
+      g.setAttribute("position", new A(pos, 3)); g.setAttribute("normal", new A(p.nor, 3)); g.setAttribute("uv", new A(p.uv, 2));
+      g.setIndex(new A(p.idx, 1)); g.computeBoundingSphere?.(); g.computeBoundingBox?.();
+      return g;
+    };
+    const P = Z.parties;
+    const tex = new Texture(Z.img); tex.flipY = false; tex.colorSpace = "srgb"; tex.needsUpdate = true;
+    const base = Array.isArray(ref.material) ? ref.material[0] : ref.material;
+    const mat = base.clone(); mat.vertexColors = false; mat.map = tex; if (mat.color) mat.color.setHex(0xffffff); if (mat.emissive) mat.emissive.setHex(0x000000); mat.needsUpdate = true;
+    Z.cache = { cle, mat,
+      corps: geo(P.corps, up.x, up.y, up.z),
+      jambeG: geo(P.jambeG, lL.x, lL.y, lL.z), jambeD: geo(P.jambeD, lR.x, lR.y, lR.z),
+      brasG: geo(P.brasG, 0, 0, 0), brasD: geo(P.brasD, 0, 0, 0),
+      pivG: P.brasG.pivot, pivD: P.brasD.pivot };
+  }
+  const C = Z.cache;
+  const mk = (g) => { const m = new Mesh(g, C.mat); m.castShadow = false; m.receiveShadow = false; m.frustumCulled = true; return m; };
+  const z = { corps: mk(C.corps), lueur: null, brasG: mk(C.brasG), brasD: mk(C.brasD), jambeG: mk(C.jambeG), jambeD: mk(C.jambeD) };
+  const nouveaux = new Set(Object.values(z).filter(Boolean));
+  const racine = e.mesh || b.upper;
+  if (typeof racine.traverse === "function") racine.traverse(o => { if (o.isMesh && !nouveaux.has(o)) o.visible = false; });
+  b.upper.add(z.corps);
+  z.brasG.position.set(C.pivG[0] - up.x, C.pivG[1] - up.y, C.pivG[2] - up.z);
+  z.brasD.position.set(C.pivD[0] - up.x, C.pivD[1] - up.y, C.pivD[2] - up.z);
+  b.upper.add(z.brasG); b.upper.add(z.brasD);
+  b.legL.add(z.jambeG); b.legR.add(z.jambeD);
+  z.jj = Z.nom;
+  e._zm = z;
+  return true;
+}
