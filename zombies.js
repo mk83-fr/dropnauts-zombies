@@ -1,4 +1,4 @@
-// Mod Zombies v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
+// Mod Zombies v0.34.0 : caserne militaire (soldats de base, ligne façon Motor Pool) ; v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -32,6 +32,7 @@ const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
 import { RECETTES, BATIMENTS } from "./batiments.js?v=0.26.0";
 import { RECETTES2, BATIMENTS2, POSITIONS } from "./nouveautes.js?v=0.28.0";
+import { RECETTE_CASERNE, BATIMENT_CASERNE } from "./caserne.js?v=0.34.0";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -40,10 +41,10 @@ export default function setup(api) {
   const g0 = () => window.__game;
   // --- bâtiments « Zombie » : modèles 3D + fiches ajoutées à la table BUILDABLES du jeu (API officielle des mods) ---
   const etatBat = window.__zombiesBatiments = { recettes: 0, ajoutes: 0, erreurs: [] };
-  for (const [id, r] of Object.entries({ ...RECETTES, ...RECETTES2 })) {
+  for (const [id, r] of Object.entries({ ...RECETTES, ...RECETTES2, ...RECETTE_CASERNE })) {
     try { api.registerRecipe(id, r); etatBat.recettes++; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
   }
-  try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: { ...BATIMENTS, ...BATIMENTS2 } }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
+  try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: { ...BATIMENTS, ...BATIMENTS2, ...BATIMENT_CASERNE } }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
   try { api.define({ "ui.buildsub.other": "Zombie" }); } catch (_) {}
   if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
   // les recrues du mod se sélectionnent et se dirigent comme l'escouade (hook « selectables » des systèmes du jeu)
@@ -2509,6 +2510,7 @@ export default function setup(api) {
     if (!S._pret) { S._pret = true; S.derniere = g.time; }
     suivrePartie(g);
     try { brancherRagdoll(g); } catch (_) {}
+    try { const dtc = Math.max(0, Math.min(5, g.time - (S._cmT ?? g.time))); S._cmT = g.time; if (dtc > 0) gererCasernes(g, dtc); } catch (err) { if (!S._errCM2) { S._errCM2 = 1; console.warn("[zombies] caserne militaire", err); } }
     { const sig = CHAMPS_PROG.map(k => S[k]).join(","); if (sig !== S._progSig) { S._progSig = sig; ecrireProg(); } }
     restaurerRalentis(g);
     brancherJet(g);
@@ -2652,6 +2654,311 @@ export default function setup(api) {
       try { g.fx?.glow?.spawn({ x: st.x + Math.cos(a) * 0.25, y: sol(g, st.x, st.z) + 7.6, z: st.z + Math.sin(a) * 0.25, vx: 0, vy: 0, vz: 0, life: 0.35, s0: 1.4, s1: 0.5, a: 1, c0: [1, 0.55, 0.1] }); } catch (_) {}
     }
   };
+  // ============ CASERNE MILITAIRE (0.34) : soldats de base du jeu, ligne de recrutement façon Motor Pool ============
+  const KM = "mickael.zombies:caserne_militaire";
+  const SOLDATS = {
+    rifleman: { nom: "Fusilier", groupe: "infanterie", cout: 15, duree: 20, desc: "Soldat polyvalent au fusil d'assaut : tient une position et suit l'escouade." },
+    gunner:   { nom: "Mitrailleur", groupe: "infanterie", cout: 25, duree: 30, desc: "Mitrailleuse : tir de suppression, idéal pour faucher les hordes." },
+    recon:    { nom: "Éclaireur", groupe: "infanterie", cout: 25, duree: 30, desc: "Fusil de précision : longue portée, repère les menaces de loin." },
+    medic:    { nom: "Infirmier", groupe: "soutien", cout: 20, duree: 25, desc: "Pistolet-mitrailleur : soigne et relève les blessés de l'escouade." },
+    engineer: { nom: "Ingénieur", groupe: "soutien", cout: 20, duree: 25, desc: "Fusil à pompe : construit et répare. Près de la caserne, il divise par deux le temps de formation." },
+    leader:   { nom: "Chef d'escouade", groupe: "commandement", cout: 30, duree: 35, desc: "Fusil d'assaut, grade caporal : mène et motive l'escouade." },
+  };
+  const GROUPES_CM = { infanterie: "Infanterie", soutien: "Soutien", commandement: "Commandement" };
+  const ARMES_FR = { rifle: "Fusil d'assaut", mg: "Mitrailleuse", smg: "Pistolet-mitrailleur", shotgun: "Fusil à pompe", marksman: "Fusil de précision" };
+  const MAX_PAR_CASERNE = 6;
+  // tables du jeu (trouvées par leur forme, les noms changent à chaque version du jeu)
+  const JEU = { roles: null, armes: null, generer: null, three: null, pret: false };
+  const chargerJeu = async () => {
+    if (JEU.pret) return; JEU.pret = true;
+    try {
+      const url = performance.getEntriesByType("resource").map(r => r.name).find(n => /\/assets\/boot-[^/]+\.js/.test(n));
+      if (url) {
+        const M = await import(url);
+        for (const v of Object.values(M)) {
+          if (!v) continue;
+          if (typeof v === "object" && v.rifleman?.label && v.gunner?.weapon) JEU.roles = v;
+          else if (typeof v === "object" && v.rifle?.dmg != null && v.mg?.dmg != null && v.shotgun) JEU.armes = v;
+          else if (typeof v === "function" && !JEU.generer) { const s = Function.prototype.toString.call(v); if (s.includes("recruit:") && s.includes('"Pvt."') && s.length < 900) JEU.generer = v; }
+        }
+      }
+    } catch (err) { console.warn("[zombies] caserne : tables du jeu", err); }
+    try {
+      const url = performance.getEntriesByType("resource").map(r => r.name).find(n => /\/assets\/three-[^/]+\.js/.test(n));
+      if (url) {
+        const M = await import(url);
+        for (const v of Object.values(M)) {
+          if (typeof v !== "function" || !v.prototype) continue;
+          const p = v.prototype;
+          if (typeof p.setSize === "function" && typeof p.dispose === "function" && !p.render && !JEU.RT) { try { const o = new v(1, 1); if (o.isWebGLRenderTarget) JEU.RT = v; o.dispose?.(); } catch (_) {} }
+          else if (typeof p.setFocalLength === "function" && !JEU.Cam) { try { if (new v(30, 1, 0.1, 10).isPerspectiveCamera) JEU.Cam = v; } catch (_) {} }
+          else if (typeof p.setFromObject === "function" && typeof p.getSize === "function" && !JEU.Box) { try { if (new v().isBox3) JEU.Box = v; } catch (_) {} }
+        }
+      }
+    } catch (err) { console.warn("[zombies] caserne : aperçu 3D", err); }
+  };
+  const armeDe = (role) => JEU.roles?.[role]?.weapon || { rifleman: "rifle", gunner: "mg", recon: "marksman", medic: "smg", engineer: "shotgun", leader: "rifle" }[role];
+  const dpsArme = (w) => { const a = JEU.armes?.[w]; if (!a) return 0; const b = a.burst || 1, cyc = b * (a.cd || 0.1) + (a.burstGap || 0); return a.dmg * b / Math.max(0.1, cyc); };
+  const casernes = (g) => (g.fob?.structures || []).filter(st => st.kind === KM && st.built && st.alive !== false && !st.wrecked && !st.removed);
+  const soldatsCaserne = (g) => [...(g.squad || []), ...(g.units || [])].filter((u, i, a) => a.indexOf(u) === i && u.recruitedVia === "caserne" && !u.dead && u.alive !== false);
+  const placesLibres = (g) => casernes(g).length * MAX_PAR_CASERNE - soldatsCaserne(g).length - casernes(g).filter(st => st._zForm).length;
+  // pourquoi ne peut-on pas former ce soldat ici ? (null = possible)
+  const blocageCM = (g, st, type) => {
+    if (!st || !casernes(g).includes(st)) return "Cette caserne n'existe plus";
+    if (st._zForm) return "Formation en cours : attendez la fin ou annulez";
+    if (placesLibres(g) <= 0) return "Effectif complet : " + MAX_PAR_CASERNE + " soldats par caserne";
+    const c = SOLDATS[type]?.cout || 0;
+    if ((g.fob?.supply || 0) < c) return "Il faut " + c + " de ravitaillement (" + Math.floor(g.fob?.supply || 0) + " disponible)";
+    return null;
+  };
+  const ingenieurProche = (g, st) => (g.units || []).some(u => u.alive && u.side === "friendly" && u.role === "engineer" && !u.mounted && Math.hypot(u.pos.x - st.x, u.pos.z - st.z) < 14);
+  const lancerFormation = (g, st, type) => {
+    const b = blocageCM(g, st, type); if (b) { try { g.alert?.(b, "info", 2.5); } catch (_) {} return false; }
+    const T = SOLDATS[type];
+    g.fob.supply -= T.cout;
+    st._zForm = { type, reste: T.duree, total: T.duree, cout: T.cout };
+    try { g.sound?.click?.(); } catch (_) {}
+    return true;
+  };
+  const annulerFormation = (g, st) => {
+    if (!st?._zForm) return;
+    g.fob.supply = (g.fob.supply || 0) + st._zForm.cout;   // tout le ravitaillement est rendu, comme au Motor Pool
+    st._zForm = null;
+  };
+  const sortirSoldat = (g, st, type) => {
+    const y = st.yaw || 0, lx = -1.2 + (Math.random() - 0.5) * 1.0, lz = 5.6;
+    const ex = st.x + lx * Math.cos(y) + lz * Math.sin(y), ez = st.z - lx * Math.sin(y) + lz * Math.cos(y);
+    let q = null; try { q = g.nav.nearestFree(ex, ez, 8); } catch (_) {}
+    const p = q ? (Array.isArray(q) ? { x: g.nav.minX + q[0] + 0.5, z: g.nav.minZ + q[1] + 0.5 } : q) : { x: ex, z: ez };
+    let data = null;
+    try { if (JEU.generer) data = JEU.generer(`${g.campaign?.seed ?? 0}:caserne:${g.time.toFixed(2)}:${Math.random()}`, type, new Set((g.squad || []).map(u => u.name))); } catch (_) { data = null; }
+    if (!data) data = { name: SOLDATS[type].nom + " " + PRENOMS[Math.floor(Math.random() * PRENOMS.length)], role: type, rank: type === "leader" ? "Cpl." : "Pvt." };
+    data = { ...data, role: type, weapon: armeDe(type), recruitedVia: "caserne", history: (data.history ? data.history + " " : "") + "Formé à la caserne militaire du camp." };
+    const u = deployerDropnaut(g, data, p.x, p.z);
+    if (!u) { try { g.alert?.("Le jeu a refusé ce soldat (effectif maximum atteint ?)", "warn", 3); } catch (_) {} return null; }
+    u.recruitedVia = "caserne";
+    try { g.invalidateTargets?.(); } catch (_) {}
+    S.msg = u.name + " (" + SOLDATS[type].nom.toLowerCase() + ") sort de la caserne militaire.";
+    try { g.alert?.(S.msg, "info", 4); } catch (_) {}
+    return u;
+  };
+  // progression des formations (appelée chaque seconde)
+  const gererCasernes = (g, dt) => {
+    for (const st of casernes(g)) {
+      const F = st._zForm; if (!F) continue;
+      F.reste -= dt * (ingenieurProche(g, st) ? 2 : 1);
+      if (F.reste <= 0) { st._zForm = null; sortirSoldat(g, st, F.type); }
+    }
+  };
+
+  // --- aperçu 3D (même principe que le Motor Pool : rendu du vrai soldat du jeu dans une image) ---
+  const AP = { cache: new Map(), scene: null, cam: null, rts: new Map() };
+  const soldatApercu = (g, type) => {
+    if (AP.cache.has(type)) return AP.cache.get(type);
+    const U = classeSoldat(g); if (!U || !AP.scene) return null;
+    let u = null;
+    try { u = new U(AP.scene, { name: "Aperçu", role: type, weapon: armeDe(type), x: 0, z: 0, mode: "auto" }, "friendly"); } catch (err) { console.warn("[zombies] aperçu soldat", err); return null; }
+    try { AP.scene.remove(u.ring); } catch (_) {}
+    const m = u.mesh; if (!m) return null;
+    AP.scene.remove(m); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0);
+    // cadrage d'après la taille réelle du soldat (comme le Motor Pool pour les véhicules)
+    let cad = { taille: 1.9, cy: 0.8 };
+    try { m.updateMatrixWorld(true); const bb = new JEU.Box().setFromObject(m); const t = bb.getSize(new (g.sun.position.constructor)()); if (t.y > 0.3) cad = { taille: t.y * 1.15, cy: (bb.min.y + bb.max.y) * 0.47 }; } catch (_) {}
+    const o = { m, ...cad };
+    AP.cache.set(type, o); return o;
+  };
+  const preparerScene = (g) => {
+    if (AP.scene) return true;
+    const S0 = g.scene?.constructor, sun = g.sun;
+    if (!S0 || !JEU.Cam || !JEU.Box || !sun) return false;
+    AP.scene = new S0();
+    const amb = g.scene.children.find(o => o.isHemisphereLight || o.isAmbientLight);
+    // éclairage fixe (le même de jour comme de nuit)
+    if (amb) { const a = amb.clone(); a.intensity = 2.2; a.color?.setHex?.(0xe8eef4); a.groundColor?.setHex?.(0x4a4238); AP.scene.add(a); }
+    const d1 = sun.clone(); d1.intensity = 2.6; d1.color.setHex(0xfff1d8); d1.position.set(3, 6, 4); d1.castShadow = false; AP.scene.add(d1); if (d1.target) { AP.scene.add(d1.target); d1.target.position.set(0, 0.9, 0); }
+    const d2 = sun.clone(); d2.intensity = 1.0; d2.color.setHex(0x9fb4c8); d2.position.set(-4, 2, -3); d2.castShadow = false; AP.scene.add(d2); if (d2.target) { AP.scene.add(d2.target); d2.target.position.set(0, 0.9, 0); }
+    AP.cam = new JEU.Cam(30, 1.7, 0.1, 50);
+    return true;
+  };
+  const SRGB = new Uint8ClampedArray(256);
+  for (let i = 0; i < 256; i++) { const e = i / 255; SRGB[i] = Math.round(255 * (e <= 0.0031308 ? e * 12.92 : 1.055 * e ** (1 / 2.4) - 0.055)); }
+  const rendreSoldat = (g, type, w, h, vue) => {
+    const R = g.pr?.renderer; if (!R || !JEU.RT || !preparerScene(g)) return null;
+    const o = soldatApercu(g, type); if (!o) return null;
+    const m = o.m;
+    const k = w + "x" + h; let rt = AP.rts.get(k); if (!rt) AP.rts.set(k, rt = new JEU.RT(w, h, { depthBuffer: true }));
+    const cam = AP.cam, large = w / h > 2.2, cy = o.cy;
+    cam.aspect = w / h; cam.fov = large ? 18 : 30;
+    const d = o.taille * 0.5 / Math.sin(cam.fov * Math.PI / 360) * (large ? 0.62 : 1.05) * vue.zoom;
+    cam.near = Math.max(0.05, d * 0.05); cam.far = d * 4;
+    cam.position.set(d * Math.cos(vue.pitch) * Math.sin(vue.yaw), cy + d * Math.sin(vue.pitch), d * Math.cos(vue.pitch) * Math.cos(vue.yaw));
+    cam.updateProjectionMatrix(); cam.lookAt(0, cy, 0);
+    AP.scene.add(m);
+    const px = new Uint8Array(w * h * 4);
+    const rt0 = R.getRenderTarget(), ac0 = R.autoClear, cc = R.getClearColor(new (sun0(g).color.constructor)()), ca = R.getClearAlpha();
+    try { R.setRenderTarget(rt); R.setClearColor(0, 0); R.autoClear = true; R.clear(); R.render(AP.scene, cam); R.readRenderTargetPixels(rt, 0, 0, w, h, px); }
+    finally { R.setRenderTarget(rt0); R.autoClear = ac0; R.setClearColor(cc, ca); AP.scene.remove(m); }
+    const img = new ImageData(w, h), D = img.data;
+    for (let y = 0; y < h; y++) { let a = (h - 1 - y) * w * 4, b = y * w * 4; for (let x = 0; x < w; x++, a += 4, b += 4) { D[b] = SRGB[px[a]]; D[b + 1] = SRGB[px[a + 1]]; D[b + 2] = SRGB[px[a + 2]]; D[b + 3] = px[a + 3]; } }
+    return img;
+  };
+  const sun0 = (g) => g.sun;
+  const vignettes = new Map();
+  const vignette = (g, type) => {
+    if (vignettes.has(type)) return vignettes.get(type);
+    let url = null;
+    try { const img = rendreSoldat(g, type, 240, 88, { yaw: 0.95, pitch: 0.18, zoom: 1 }); if (img) { const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; c.getContext("2d").putImageData(img, 0, 0); url = c.toDataURL("image/png"); } } catch (err) { console.warn("[zombies] vignette", err); }
+    if (url) vignettes.set(type, url);
+    return url;
+  };
+
+  // --- panneau façon Motor Pool (reprend les styles du jeu : .parm, .vb, .parm-tile, .wi-bars…) ---
+  const echap = (t) => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const ICO_SOLDAT = '<svg class="ui-icon ui-icon--26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM7 22l1.5-8L6 11l3-3h6l3 3-2.5 3L17 22M9.5 14h5"></path></svg>';
+  const ICO_CLE = '<svg class="ui-icon" style="width:13px;height:13px" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"></path></svg>';
+  const ICO_X = '<svg class="ui-icon" style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>';
+  const ICO_CADENAS = '<svg class="ui-icon" style="width:11px;height:11px" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg>';
+  let CM = null;   // panneau ouvert
+  const tempsTxt = (s) => { s = Math.max(0, Math.ceil(s)); return s >= 60 ? Math.floor(s / 60) + " min " + String(s % 60).padStart(2, "0") + " s" : s + " s"; };
+  const barresCM = (type) => {
+    const roles = Object.keys(SOLDATS), w = armeDe(type), a = JEU.armes?.[w] || {};
+    const val = { portee: a.range || 0, dps: Math.round(dpsArme(w)), duree: SOLDATS[type].duree, cout: SOLDATS[type].cout };
+    const max = { portee: 1, dps: 1, duree: 1, cout: 1 };
+    for (const r of roles) { const b = JEU.armes?.[armeDe(r)] || {}; max.portee = Math.max(max.portee, b.range || 0); max.dps = Math.max(max.dps, Math.round(dpsArme(armeDe(r)))); max.duree = Math.max(max.duree, SOLDATS[r].duree); max.cout = Math.max(max.cout, SOLDATS[r].cout); }
+    const lib = { portee: "Portée", dps: "Puissance de feu", duree: "Formation", cout: "Coût" };
+    const aff = { portee: val.portee ? val.portee + " m" : "—", dps: val.dps ? val.dps + "/s" : "—", duree: tempsTxt(val.duree), cout: val.cout };
+    return '<div class="wi-bars">' + Object.keys(lib).map(k => '<div class="wi-bar" data-k="' + k + '"><span>' + lib[k] + '</span><div class="ui-meter ui-meter--info" style="--v:' + Math.max(0.03, Math.min(1, val[k] / max[k])).toFixed(3) + '"><i></i></div><b>' + echap(aff[k]) + '</b></div>').join("") + "</div>";
+  };
+  const tuileCM = (g, type, i) => {
+    const T = SOLDATS[type], why = blocageCM(g, CM.st, type), sel = CM.sel === type, img = vignette(g, type);
+    const tag = why && !CM.st._zForm && placesLibres(g) <= 0 ? '<span class="parm-tile__tag is-lock">' + ICO_CADENAS + "Complet</span>" : '<span class="parm-tile__tag">' + echap(ARMES_FR[armeDe(type)] || armeDe(type)) + "</span>";
+    return '<button type="button" class="parm-tile vb-tile' + (sel ? " is-sel" : "") + '" data-zc-tile="' + type + '" style="--i:' + i + '" aria-pressed="' + sel + '"><span class="parm-tile__glyph vb-tile__glyph">' + (img ? '<img src="' + img + '" alt="" width="120" height="44">' : ICO_SOLDAT) + '</span><b class="parm-tile__name">' + echap(T.nom) + '</b><small class="parm-tile__cls">' + GROUPES_CM[T.groupe] + '</small><span class="parm-tile__cost">' + T.cout + "</span>" + tag + "</button>";
+  };
+  const detailCM = (g, type) => {
+    if (!type) return '<div class="parm__empty">Choisissez un soldat</div>';
+    const T = SOLDATS[type], why = blocageCM(g, CM.st, type), w = armeDe(type), a = JEU.armes?.[w];
+    const ban = why ? '<div class="parm__banner is-lock">' + ICO_CADENAS + echap(why) + "</div>" : '<div class="parm__banner v-up">Prêt à être formé dans cette caserne</div>';
+    const arme = '<div class="vb-w"><b>' + echap(ARMES_FR[w] || w) + "</b><small>" + (a ? echap((a.range || "?") + " m · " + (a.dmg || "?") + " dégâts × " + (a.burst || 1) + " · perforation " + (a.ap || 0)) : "") + "</small></div>";
+    const role = echap(JEU.roles?.[type]?.label || type);
+    return ban + '<div class="vb-stage"><canvas class="vb-cv" data-zc3d width="448" height="260"></canvas><span class="vb-hint">Glisser pour tourner · molette pour zoomer</span></div>'
+      + '<div class="wi-panel wi-panel--compact"><div class="wi-head">' + ICO_SOLDAT + "<b>" + echap(T.nom) + "</b><span>" + GROUPES_CM[T.groupe] + '</span></div><div class="wi-meta">' + echap(T.desc) + "</div>" + barresCM(type) + "</div>"
+      + '<div class="vb-grp">Arme</div>' + arme
+      + '<div class="vb-grp">Rôle du jeu</div><div class="vb-chips"><span class="vb-chip">' + role + "</span>" + (type === "leader" ? '<span class="vb-chip">Caporal</span>' : '<span class="vb-chip">Soldat</span>') + "</div>"
+      + '<p class="vb-note">Formation ' + tempsTxt(T.duree) + " (un ingénieur à proximité la divise par deux) · " + MAX_PAR_CASERNE + " soldats par caserne · rejoint l'escouade des Dropnauts</p>";
+  };
+  const piedCM = (g) => {
+    const st = CM.st, F = st?._zForm, type = CM.sel, T = type && SOLDATS[type], why = type ? blocageCM(g, st, type) : "Choisissez un soldat";
+    const ligne = !casernes(g).includes(st) ? '<span class="parm__route vb-line is-bad">' + ICO_CLE + "Cette caserne n'existe plus</span>"
+      : F ? '<span class="parm__route vb-line is-busy">' + ICO_CLE + "Formation : " + echap(SOLDATS[F.type].nom) + " · " + tempsTxt(F.reste / (ingenieurProche(g, st) ? 2 : 1)) + '<button type="button" class="ui-btn ui-btn--sm ui-btn--danger" data-zc-cancel data-tip="Arrêter la formation : tout le ravitaillement est rendu"><span>Annuler</span></button></span>'
+        : '<span class="parm__route vb-line">' + ICO_CLE + "Caserne libre · " + Math.max(0, placesLibres(g)) + " place" + (placesLibres(g) > 1 ? "s" : "") + "</span>";
+    const sup = Math.floor(g.fob?.supply || 0);
+    return ligne + '<span class="parm__supply"><small>Ravitaillement</small><b>' + sup + "</b>" + (!why && T ? '<i>→</i><b class="is-after">' + (sup - T.cout) + "</b>" : "") + "</span>"
+      + '<button type="button" class="ui-btn ui-btn--go parm__go" data-zc-go' + (why ? ' aria-disabled="true" data-tip="' + echap(why) + '"' : "") + ">" + echap(why ? why : "Former le " + T.nom.toLowerCase() + " · " + T.cout) + "</button>";
+  };
+  const htmlCM = (g) => {
+    const types = Object.keys(SOLDATS), cls = CM.cls;
+    const liste = cls === "all" ? types : types.filter(t => SOLDATS[t].groupe === cls);
+    const onglets = [["all", "Tous", types.length], ...Object.entries(GROUPES_CM).map(([k, v]) => [k, v, types.filter(t => SOLDATS[t].groupe === k).length])]
+      .map(([k, v, n]) => '<button type="button" class="parm__tab' + (k === cls ? " is-on" : "") + '" data-zc-cls="' + k + '" role="tab" aria-selected="' + (k === cls) + '">' + v + "<small>" + n + "</small></button>").join("");
+    const F = CM.st?._zForm;
+    return '<header class="parm__head"><div><div class="parm__kicker">Caserne militaire · formation</div><h3 class="parm__title">Recruter un soldat</h3></div><div class="parm__now"><small>En formation</small>' + ICO_SOLDAT.replace("ui-icon--26", "") + "<b>" + echap(F ? SOLDATS[F.type].nom : "Personne") + '</b></div><button type="button" class="parm__x" data-zc-x aria-label="Fermer">' + ICO_X + "</button></header>"
+      + '<nav class="parm__tabs" role="tablist">' + onglets + "</nav>"
+      + '<div class="parm__body vb-body"><div class="parm__grid" role="listbox">' + liste.map((t, i) => tuileCM(g, t, i)).join("") + '</div><aside class="parm__detail" data-zc-detail>' + detailCM(g, CM.hover || CM.sel) + "</aside></div>"
+      + '<footer class="parm__foot" data-zc-foot>' + piedCM(g) + "</footer>";
+  };
+  const sigCM = (g) => { const F = CM.st?._zForm; return Math.floor(g.fob?.supply || 0) + "|" + (F ? F.type + ":" + Math.ceil(F.reste) : "") + "|" + placesLibres(g) + "|" + casernes(g).includes(CM.st) + "|" + vignettes.size; };
+  const brancherScene3D = (g) => {
+    const cv = CM?.el.querySelector("canvas[data-zc3d]"); if (!cv) return;
+    const type = CM.hover || CM.sel; if (!type) return;
+    CM.cv = cv; CM.cvType = type;
+    const dessiner = () => { try { const img = rendreSoldat(g, CM.cvType, cv.width, cv.height, CM.vue); if (img) cv.getContext("2d").putImageData(img, 0, 0); } catch (err) { if (!S._errAp) { S._errAp = 1; console.warn("[zombies] aperçu 3D", err); } } };
+    CM.dessiner = dessiner; dessiner();
+    if (cv._zc) return; cv._zc = true;
+    let tir = null;
+    cv.addEventListener("pointerdown", e => { if (e.button === 0) { tir = { x: e.clientX, y: e.clientY }; cv.setPointerCapture?.(e.pointerId); } });
+    cv.addEventListener("pointermove", e => { if (!tir || !(e.buttons & 1)) return; CM.vue.yaw -= (e.clientX - tir.x) * 0.015; CM.vue.pitch = Math.max(-0.1, Math.min(1.2, CM.vue.pitch + (e.clientY - tir.y) * 0.01)); tir = { x: e.clientX, y: e.clientY }; CM.dessiner?.(); });
+    cv.addEventListener("pointerup", e => { tir = null; cv.releasePointerCapture?.(e.pointerId); });
+    cv.addEventListener("wheel", e => { e.preventDefault(); e.stopPropagation(); CM.vue.zoom = Math.max(0.45, Math.min(2.2, CM.vue.zoom * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); CM.dessiner?.(); }, { passive: false });
+  };
+  const redessinerCM = (g) => { if (!CM) return; CM.el.innerHTML = htmlCM(g); CM.sig = sigCM(g); brancherScene3D(g); };
+  const majDetailCM = (g) => {
+    if (!CM) return;
+    const d = CM.el.querySelector("[data-zc-detail]"), f = CM.el.querySelector("[data-zc-foot]");
+    if (d) d.innerHTML = detailCM(g, CM.hover || CM.sel);
+    if (f) f.innerHTML = piedCM(g);
+    brancherScene3D(g);
+  };
+  const choisirCM = (g, type) => {
+    CM.sel = type; CM.hover = null;
+    CM.el.querySelectorAll("[data-zc-tile]").forEach(b => { const on = b.dataset.zcTile === type; b.classList.toggle("is-sel", on); b.setAttribute("aria-pressed", String(on)); });
+    majDetailCM(g);
+  };
+  const fermerCM = () => {
+    if (!CM) return;
+    const el = CM.el; clearInterval(CM.timer); CM = null;
+    el.classList.add("is-out"); setTimeout(() => el.remove(), 140);
+  };
+  const ouvrirCM = (g, st) => {
+    if (CM) { const meme = CM.st === st; fermerCM(); if (meme) return; }
+    chargerJeu().then(() => { if (CM?.st === st) redessinerCM(g); });
+    const el = document.createElement("div");
+    el.className = "ui-panel parm vb zc-caserne"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Recruter un soldat");
+    CM = { el, st, cls: "all", sel: st._zForm?.type || "rifleman", hover: null, vue: { yaw: 0.8, pitch: 0.3, zoom: 1 }, sig: "" };
+    document.body.appendChild(el);
+    redessinerCM(g);
+    // placement au centre, comme les fenêtres du jeu
+    const zoom = parseFloat(getComputedStyle(el).zoom) || 1, W = innerWidth / zoom, H = innerHeight / zoom;
+    el.style.left = Math.max(8, (W - el.offsetWidth) / 2) + "px"; el.style.top = Math.max(8, (H - el.offsetHeight) / 2) + "px";
+    el.addEventListener("pointerover", e => { const t = e.target.closest?.("[data-zc-tile]"); if (t && CM?.el === el && t.dataset.zcTile !== (CM.hover || CM.sel)) { CM.hover = t.dataset.zcTile; majDetailCM(g); } });
+    el.addEventListener("pointerleave", () => { if (CM?.el === el && CM.hover) { CM.hover = null; majDetailCM(g); } });
+    el.addEventListener("dblclick", e => { const t = e.target.closest?.("[data-zc-tile]"); if (t && CM?.el === el) { choisirCM(g, t.dataset.zcTile); actionCM(g, "go"); } });
+    CM.timer = setInterval(() => { if (CM?.el !== el) return; if (!el.isConnected) return fermerCM(); const gg = g0(); if (gg && !CM.hover && sigCM(gg) !== CM.sig) redessinerCM(gg); }, 400);
+  };
+  const actionCM = (g, quoi, val) => {
+    if (!CM) return;
+    if (quoi === "x") return fermerCM();
+    if (quoi === "go") { const t = CM.sel; if (!t) return; const why = blocageCM(g, CM.st, t); if (why) { try { g.alert?.(why, "info", 2); } catch (_) {} return; } lancerFormation(g, CM.st, t); redessinerCM(g); return; }
+    if (quoi === "cancel") { annulerFormation(g, CM.st); try { g.sound?.click?.(); } catch (_) {} redessinerCM(g); return; }
+    if (quoi === "cls") { CM.cls = val; try { g.sound?.click?.(); } catch (_) {} redessinerCM(g); return; }
+    if (quoi === "tile") { try { g.sound?.click?.(); } catch (_) {} choisirCM(g, val); }
+  };
+  const SEL_CM = "[data-zc-tile],[data-zc-cls],[data-zc-go],[data-zc-x],[data-zc-cancel]";
+  const cliqueCM = (cible) => {
+    const g = g0(); if (!g || !CM) return;
+    const d = cible.dataset;
+    if (d.zcX != null) actionCM(g, "x"); else if (d.zcGo != null) actionCM(g, "go"); else if (d.zcCancel != null) actionCM(g, "cancel");
+    else if (d.zcCls) actionCM(g, "cls", d.zcCls); else if (d.zcTile) actionCM(g, "tile", d.zcTile);
+  };
+  const pointerCM = (e) => {
+    if (!CM) return;
+    if (!CM.el.contains(e.target)) { if (!e.target.closest?.(".zm-ouvrir-cm")) fermerCM(); return; }
+    e.stopPropagation();                                     // le clic reste dans la fenêtre (pas d'ordre donné sur la carte)
+    if (e.target.closest?.("canvas[data-zc3d]")) return;
+    const t = e.target.closest?.(SEL_CM); if (t) cliqueCM(t);
+  };
+  const clavierCM = (e) => {
+    if (!CM) return;
+    if (e.target?.closest?.('input,textarea,select,[contenteditable="true"]')) return;
+    const g = g0(); if (!g) return;
+    const types = [...CM.el.querySelectorAll("[data-zc-tile]")].map(b => b.dataset.zcTile), i = types.indexOf(CM.sel);
+    const pas = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[e.key];
+    if (e.key === "Escape") fermerCM(); else if (e.key === "Enter") actionCM(g, "go");
+    else if (pas && types.length) choisirCM(g, types[Math.max(0, Math.min(types.length - 1, i < 0 ? 0 : i + pas))]);
+    else return;
+    e.stopPropagation(); e.preventDefault();
+  };
+  window.addEventListener("pointerdown", pointerCM, true);
+  window.addEventListener("keydown", clavierCM, true);
+  window.__zombiesCaserne = { SOLDATS, lancerFormation, annulerFormation, gererCasernes, blocageCM, placesLibres, casernes, ouvrir: (st) => ouvrirCM(g0(), st), fermer: () => fermerCM(), jeu: JEU };
+  // ouverture quand le joueur sélectionne une caserne militaire (comme le Motor Pool)
+  let selCM = null;
+  const surveillerSelectionCM = (g) => {
+    const sel = g.fob?.sel;
+    const ok = sel && sel.kind === KM && sel.built && !sel.wrecked ? sel : null;
+    if (ok && ok !== selCM && (!CM || CM.st !== ok)) ouvrirCM(g, ok);
+    selCM = ok;
+    if (CM && !casernes(g).includes(CM.st) && CM.st?.wrecked) fermerCM();
+  };
   // --- panneau (F7) : en-tête d'état, onglets Vagues / Défense / Recrues / Réglages ---
   const p = document.createElement("div"); p.id = "zombies-menu";
   p.style.display = "none";
@@ -2715,6 +3022,7 @@ export default function setup(api) {
   p.appendChild(style);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const ICO = {
+    soldat: "M12 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM7 22l1.5-8L6 11l3-3h6l3 3-2.5 3L17 22M9.5 14h5",
     vague: "M3 17c2-3 4-3 6 0s4 3 6 0 4-3 6 0M3 11c2-3 4-3 6 0s4 3 6 0 4-3 6 0",
     leurre: "M5 9v6h3l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11",
     mine: "M5 16h14l-2-5H7zM12 11V7M9 5l3 2 3-2M4 19h16",
@@ -2835,6 +3143,22 @@ export default function setup(api) {
                  lanceflammes: "Brûle les corps. Lent et fragile.", tireur: "Portée 54 m. ×2 sur les boss." };
   const cartesRec = {};
   for (const [type, R] of Object.entries(RECRUES)) { const c = carte(gR, type, R.nom, DESC[type] || "", () => recruter(type)); c.cout.textContent = R.cout + " ravit."; cartesRec[type] = c; }
+
+  section(pR, "Caserne militaire · soldats de base · " + MAX_PAR_CASERNE + " par caserne");
+  const infoCM = el("div", "zm-msg", "Sélectionnez une caserne militaire sur le terrain pour ouvrir sa ligne de recrutement (comme le Motor Pool), ou formez directement ici :");
+  pR.append(infoCM);
+  const gCM = el("div", "zm-cartes"); pR.append(gCM);
+  for (const [type, T] of Object.entries(SOLDATS)) {
+    const c = carte(gCM, "soldat", T.nom, T.desc.split(" : ")[0] + ".", () => {
+      const g = g0(); if (!g) return;
+      const libres = casernes(g).filter(st => !st._zForm);
+      if (!casernes(g).length) { S.msg = "Il faut d'abord construire une caserne militaire (onglet Défense, groupe Zombie)."; return; }
+      if (!libres.length) { S.msg = "Toutes les casernes militaires forment déjà un soldat."; return; }
+      const why = blocageCM(g, libres[0], type); if (why) { S.msg = why + "."; return; }
+      if (lancerFormation(g, libres[0], type)) S.msg = T.nom + " en formation à la caserne militaire (" + T.duree + " s).";
+    });
+    c.cout.textContent = T.cout + " ravit.";
+  }
 
   // — Réglages
   const pA = page("agressivite", "Agressivité");
@@ -3129,6 +3453,7 @@ export default function setup(api) {
     grillage: ["Clôture", "M4 21V8M12 21V8M20 21V8M4 10l8 8M12 10l-8 8M12 10l8 8M20 10l-8 8M3 5.5l1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5"],
     grillage_elec: ["Clôture élec.", "M4 21V5M20 21V5M4 9h4M4 13h3M4 17h4M16 9h4M17 13h3M16 17h4M13 4l-3.5 7.5h4L10 20"],
     portail: ["Portail", "M3 21V4M21 21V4M3 6l7 2.5v10L3 21M21 6l-7 2.5v10L21 21M6 12l2 1M18 12l-2 1"],
+    caserne_militaire: ["Caserne mil.", "M3 21V10l9-6 9 6v11M3 21h18M9 21v-6h6v6M12 4v-2.5M12 1.5h3.5v2H12M7.5 12.5h2M14.5 12.5h2"],
     recrutement: ["Caserne", "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 20c0-3.3 2.5-6 5.5-6s5.5 2.7 5.5 6M18.5 6v7M15 9.5h7"],
     tour: ["Mirador", "M8 21l1.5-10h5L16 21M7 11h10M8.5 7.5h7V11h-7zM8.5 7.5L12 4l3.5 3.5M9.3 16h5.4M17 8.5l4.5-3M17 9.5l4.5 1.5"],
     generateur: ["Générateur", "M2.5 9h15v11h-15zM5 9V7.5M14 9V5h2.5M11 11l-2.5 4h3.5L9.5 19M17.5 12.5h3v5h-3M2.5 20h18"],
@@ -3323,6 +3648,7 @@ export default function setup(api) {
       const tir = !!(u.target && u.target.alive !== false) || (gj.time - (u.lastShot ?? -99) < 2.5);
       MODELE.poseSoldat(u, tir);
     }
+    if (gj && fpsN % 10 === 0) try { surveillerSelectionCM(gj); } catch (err) { if (!S._errCM) { S._errCM = 1; console.warn("[zombies] caserne militaire", err); } }
     if (gj && fpsN % 10 === 0) try { gererPanneauRec(gj); } catch (err) { console.warn("[zombies] panneau", err); }
     try { const gT = g0(); if (gT) gererTransports(gT); } catch (err) { if (!S._errTr) { S._errTr = 1; console.warn("[zombies] transport des corps", err); } }
     if (fpsN % 6 === 0) try { habillerRoles(); } catch (_) {}
@@ -3347,5 +3673,5 @@ export default function setup(api) {
   };
   requestAnimationFrame(boucleFps);
 
-  return () => { try { debrancherJet(); } catch (_) {} try { arreterSirene(); } catch (_) {} try { nettoyerLargage(); } catch (_) {} try { nettoyerPose(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; delete window.__zombiesLargage; delete window.__zombiesPoser; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
+  return () => { try { debrancherJet(); } catch (_) {} try { arreterSirene(); } catch (_) {} try { nettoyerLargage(); } catch (_) {} try { nettoyerPose(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; delete window.__zombiesLargage; delete window.__zombiesPoser; delete window.__zombiesCaserne; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); window.removeEventListener("pointerdown", pointerCM, true); window.removeEventListener("keydown", clavierCM, true); try { fermerCM(); } catch (_) {} p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
 }
