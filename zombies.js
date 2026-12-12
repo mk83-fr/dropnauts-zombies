@@ -2830,7 +2830,7 @@ export default function setup(api) {
     return '<div class="wi-bars">' + Object.keys(lib).map(k => '<div class="wi-bar" data-k="' + k + '"><span>' + lib[k] + '</span><div class="ui-meter ui-meter--info" style="--v:' + Math.max(0.03, Math.min(1, val[k] / max[k])).toFixed(3) + '"><i></i></div><b>' + echap(aff[k]) + '</b></div>').join("") + "</div>";
   };
   const tuileCM = (g, type, i) => {
-    const T = SOLDATS[type], why = blocageCM(g, CM.st, type), sel = CM.sel === type, img = vignette(g, type);
+    const T = SOLDATS[type], why = blocageCM(g, CM.st, type), sel = CM.sel === type, img = vignettes.get(type);
     const tag = why && !CM.st._zForm && placesLibres(g) <= 0 ? '<span class="parm-tile__tag is-lock">' + ICO_CADENAS + "Complet</span>" : '<span class="parm-tile__tag">' + echap(ARMES_FR[armeDe(type)] || armeDe(type)) + "</span>";
     return '<button type="button" class="parm-tile vb-tile' + (sel ? " is-sel" : "") + '" data-zc-tile="' + type + '" style="--i:' + i + '" aria-pressed="' + sel + '"><span class="parm-tile__glyph vb-tile__glyph">' + (img ? '<img src="' + img + '" alt="" width="120" height="44">' : ICO_SOLDAT) + '</span><b class="parm-tile__name">' + echap(T.nom) + '</b><small class="parm-tile__cls">' + GROUPES_CM[T.groupe] + '</small><span class="parm-tile__cost">' + T.cout + "</span>" + tag + "</button>";
   };
@@ -2866,13 +2866,26 @@ export default function setup(api) {
       + '<div class="parm__body vb-body"><div class="parm__grid" role="listbox">' + liste.map((t, i) => tuileCM(g, t, i)).join("") + '</div><aside class="parm__detail" data-zc-detail>' + detailCM(g, CM.hover || CM.sel) + "</aside></div>"
       + '<footer class="parm__foot" data-zc-foot>' + piedCM(g) + "</footer>";
   };
-  const sigCM = (g) => { const F = CM.st?._zForm; return Math.floor(g.fob?.supply || 0) + "|" + (F ? F.type + ":" + Math.ceil(F.reste) : "") + "|" + placesLibres(g) + "|" + casernes(g).includes(CM.st) + "|" + vignettes.size; };
+  // deux signatures : ce qui change la structure (reconstruction) et ce qui ne change que le pied (texte seulement)
+  const sigCM = (g) => { const F = CM.st?._zForm; return (F ? F.type : "") + "|" + placesLibres(g) + "|" + casernes(g).includes(CM.st) + "|" + (CM.vignOk ? 1 : 0) + "|" + Object.keys(SOLDATS).map(t => (g.fob?.supply || 0) >= SOLDATS[t].cout ? 1 : 0).join(""); };
+  const sigPied = (g) => { const F = CM.st?._zForm; return Math.floor(g.fob?.supply || 0) + "|" + (F ? Math.ceil(F.reste / (ingenieurProche(g, CM.st) ? 2 : 1)) : ""); };
+  // images 3D gardées en mémoire : on ne refait le rendu que si le soldat ou l'angle de vue change
+  const imagesCM = new Map();
   const brancherScene3D = (g) => {
     const cv = CM?.el.querySelector("canvas[data-zc3d]"); if (!cv) return;
     const type = CM.hover || CM.sel; if (!type) return;
     CM.cv = cv; CM.cvType = type;
-    const dessiner = () => { try { const img = rendreSoldat(g, CM.cvType, cv.width, cv.height, CM.vue); if (img) cv.getContext("2d").putImageData(img, 0, 0); } catch (err) { if (!S._errAp) { S._errAp = 1; console.warn("[zombies] aperçu 3D", err); } } };
-    CM.dessiner = dessiner; dessiner();
+    const dessiner = () => {
+      try {
+        const v = CM.vue, cle = CM.cvType + "|" + v.yaw.toFixed(3) + "|" + v.pitch.toFixed(3) + "|" + v.zoom.toFixed(3);
+        let img = imagesCM.get(cle);
+        if (!img) { img = rendreSoldat(g, CM.cvType, cv.width, cv.height, v); if (img) { if (imagesCM.size > 40) imagesCM.clear(); imagesCM.set(cle, img); } }
+        if (img) cv.getContext("2d").putImageData(img, 0, 0);
+      } catch (err) { if (!S._errAp) { S._errAp = 1; console.warn("[zombies] aperçu 3D", err); } }
+    };
+    // pendant qu'on tourne le soldat : un seul rendu par image d'écran
+    CM.dessiner = () => { if (CM.raf) return; CM.raf = requestAnimationFrame(() => { if (CM) { CM.raf = 0; dessiner(); } }); };
+    dessiner();
     if (cv._zc) return; cv._zc = true;
     let tir = null;
     cv.addEventListener("pointerdown", e => { if (e.button === 0) { tir = { x: e.clientX, y: e.clientY }; cv.setPointerCapture?.(e.pointerId); } });
@@ -2880,7 +2893,12 @@ export default function setup(api) {
     cv.addEventListener("pointerup", e => { tir = null; cv.releasePointerCapture?.(e.pointerId); });
     cv.addEventListener("wheel", e => { e.preventDefault(); e.stopPropagation(); CM.vue.zoom = Math.max(0.45, Math.min(2.2, CM.vue.zoom * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); CM.dessiner?.(); }, { passive: false });
   };
-  const redessinerCM = (g) => { if (!CM) return; CM.el.innerHTML = htmlCM(g); CM.sig = sigCM(g); brancherScene3D(g); };
+  const redessinerCM = (g) => { if (!CM) return; CM.el.innerHTML = htmlCM(g); CM.sig = sigCM(g); CM.sigP = sigPied(g); brancherScene3D(g); };
+  const majPiedCM = (g) => {
+    if (!CM) return;
+    const f = CM.el.querySelector("[data-zc-foot]"); if (f) f.innerHTML = piedCM(g);
+    CM.sigP = sigPied(g);
+  };
   const majDetailCM = (g) => {
     if (!CM) return;
     const d = CM.el.querySelector("[data-zc-detail]"), f = CM.el.querySelector("[data-zc-foot]");
@@ -2895,12 +2913,23 @@ export default function setup(api) {
   };
   const fermerCM = () => {
     if (!CM) return;
-    const el = CM.el; clearInterval(CM.timer); CM = null;
+    const el = CM.el; clearInterval(CM.timer); if (CM.raf) cancelAnimationFrame(CM.raf); CM = null;
     el.classList.add("is-out"); setTimeout(() => el.remove(), 140);
+  };
+  // vignettes des tuiles : une par image d'écran (évite un à-coup à l'ouverture), puis un seul redessin
+  const prechargerVignettes = (g, st) => {
+    const reste = Object.keys(SOLDATS).filter(t => !vignettes.has(t));
+    if (!reste.length) { if (CM?.st === st) { CM.vignOk = true; redessinerCM(g); } return; }
+    const pas = () => {
+      if (CM?.st !== st) return;
+      const t = reste.shift(); if (t) vignette(g, t);
+      if (reste.length) requestAnimationFrame(pas); else { CM.vignOk = true; redessinerCM(g); }
+    };
+    requestAnimationFrame(pas);
   };
   const ouvrirCM = (g, st) => {
     if (CM) { const meme = CM.st === st; fermerCM(); if (meme) return; }
-    chargerJeu().then(() => { if (CM?.st === st) redessinerCM(g); });
+    chargerJeu().then(() => { if (CM?.st === st) { redessinerCM(g); prechargerVignettes(g, st); } });
     const el = document.createElement("div");
     el.className = "ui-panel parm vb zc-caserne"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Recruter un soldat");
     CM = { el, st, cls: "all", sel: st._zForm?.type || "rifleman", hover: null, vue: { yaw: 0.8, pitch: 0.3, zoom: 1 }, sig: "" };
@@ -2912,7 +2941,12 @@ export default function setup(api) {
     el.addEventListener("pointerover", e => { const t = e.target.closest?.("[data-zc-tile]"); if (t && CM?.el === el && t.dataset.zcTile !== (CM.hover || CM.sel)) { CM.hover = t.dataset.zcTile; majDetailCM(g); } });
     el.addEventListener("pointerleave", () => { if (CM?.el === el && CM.hover) { CM.hover = null; majDetailCM(g); } });
     el.addEventListener("dblclick", e => { const t = e.target.closest?.("[data-zc-tile]"); if (t && CM?.el === el) { choisirCM(g, t.dataset.zcTile); actionCM(g, "go"); } });
-    CM.timer = setInterval(() => { if (CM?.el !== el) return; if (!el.isConnected) return fermerCM(); const gg = g0(); if (gg && !CM.hover && sigCM(gg) !== CM.sig) redessinerCM(gg); }, 400);
+    CM.timer = setInterval(() => {
+      if (CM?.el !== el) return; if (!el.isConnected) return fermerCM();
+      const gg = g0(); if (!gg) return;
+      if (!CM.hover && sigCM(gg) !== CM.sig) redessinerCM(gg);       // formation lancée / finie, places, ravitaillement suffisant ou non
+      else if (sigPied(gg) !== CM.sigP) majPiedCM(gg);                // compte à rebours et ravitaillement : le pied seulement
+    }, 500);
   };
   const actionCM = (g, quoi, val) => {
     if (!CM) return;
