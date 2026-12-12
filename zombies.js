@@ -1,4 +1,4 @@
-// Mod Zombies v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
+// Mod Zombies v0.32.1 : vagues gardées par partie ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -2144,7 +2144,7 @@ export default function setup(api) {
     S.msg = "Vagues arrêtées ; " + n + " infectés supprimés.";
   };
 
-  const raz = () => { S.vague = 0; S.tues = 0; S.survecues = 0; S.memoire = {}; S._sale = true; S.msg = "Compteurs (et mémoire de la horde) remis à zéro."; };
+  const raz = () => { S.vague = 0; S.tues = 0; S.survecues = 0; S.brules = 0; S.releves = 0; S.memoire = {}; S._sale = true; S.msg = "Compteurs (et mémoire de la horde) remis à zéro."; };
 
   // --- tick 1 fois/seconde : morts, explosions, hurleurs, vagues auto ---
   // ============ LANCE-FLAMMES : grande traînée de feu du canon jusqu'à la cible ============
@@ -2418,9 +2418,41 @@ export default function setup(api) {
     return t;
   };
 
+  // ============ PROGRESSION PAR PARTIE (0.32.1) ============
+  // Numéro de vague et compteurs gardés pour chaque partie (graine de la campagne + camp) : on les retrouve
+  // après un rechargement de la page ou un chargement de sauvegarde.
+  const CLE_PROG = "mickael.zombies.progression";
+  const CHAMPS_PROG = ["vague", "tues", "survecues", "brules", "releves"];
+  const clePartie = (g) => {
+    const seed = g.campaign?.seed, site = g.site?.id || g.site?.name;
+    return seed != null && site ? seed + "|" + site : null;
+  };
+  const lireProg = () => { try { return JSON.parse(localStorage.getItem(CLE_PROG) || "{}") || {}; } catch (_) { return {}; } };
+  const ecrireProg = () => {
+    if (!S._partie) return;
+    try {
+      const t = lireProg();
+      t[S._partie] = Object.fromEntries(CHAMPS_PROG.map(k => [k, S[k] || 0]).concat([["maj", Date.now()]]));
+      const cles = Object.keys(t).sort((a, b) => (t[b].maj || 0) - (t[a].maj || 0));
+      for (const k of cles.slice(30)) delete t[k];   // 30 parties au plus
+      localStorage.setItem(CLE_PROG, JSON.stringify(t));
+    } catch (_) {}
+  };
+  const suivrePartie = (g) => {
+    const cle = clePartie(g);
+    if (!cle || cle === S._partie) return;
+    if (S._partie) ecrireProg();                      // on quitte une partie : on garde ses compteurs
+    S._partie = cle;
+    const p = lireProg()[cle];
+    for (const k of CHAMPS_PROG) S[k] = p && Number.isFinite(+p[k]) ? Math.max(0, Math.floor(+p[k])) : 0;
+    if (p && S.vague > 0) S.msg = "Partie reprise : vague " + S.vague + " (" + S.tues + " infectés tués).";
+    S._progSig = CHAMPS_PROG.map(k => S[k]).join(",");
+  };
   const tick = () => {
     const g = g0(); if (!g || !g.enemies) return;
     if (!S._pret) { S._pret = true; S.derniere = g.time; }
+    suivrePartie(g);
+    { const sig = CHAMPS_PROG.map(k => S[k]).join(","); if (sig !== S._progSig) { S._progSig = sig; ecrireProg(); } }
     restaurerRalentis(g);
     brancherJet(g);
     gererInfection(g);
@@ -2711,6 +2743,9 @@ export default function setup(api) {
   inter(pV, "Apprentissage", "apprentissage", null, "la horde s'adapte à la défense qui la tue le plus");
   section(pV, "Zone dangereuse");
   duo(pV, bouton("Effacer les infectés", supprimer, "danger"), bouton("Compteurs à zéro", raz, "danger"));
+  // pour retrouver sa progression (par exemple une partie commencée avant la 0.32.1)
+  const changerVague = (d) => { S.vague = Math.max(0, (S.vague || 0) + d); S._sale = true; S.msg = "Vague actuelle : " + S.vague + " (la prochaine sera la " + (S.vague + 1) + ")."; };
+  duo(pV, bouton("Vague −1", () => changerVague(-1)), bouton("Vague +1", () => changerVague(1)));
 
   // — Défense
   const pD = page("defense", "Défense");
