@@ -1,4 +1,4 @@
-// Mod Zombies v0.34.0 : caserne militaire (soldats de base, ligne façon Motor Pool) ; v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
+// Mod Zombies v0.35.0 : soldat antichar, file d'attente de recrutement ; v0.34.0 : caserne militaire (soldats de base, ligne façon Motor Pool) ; v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -171,7 +171,8 @@ export default function setup(api) {
         let coeff = this._zombie === "hurleur" && g.time < (this._zHowlUntil || 0) ? 2.5
           : this._zombie === "colosse" ? 0.55 : 1;
         const tenue = src?._zTenue || src?._zRecrue;
-        if (tenue === "tireur" && BOSS.has(this._zombie)) coeff *= 2;           // tireur d'élite : dégâts doublés sur les boss
+        if (tenue === "tireur" && BOSS.has(this._zombie)) coeff *= 2;
+        if (src?.weaponKey === "rpg" && src.recruitedVia === "caserne" && !src.sidearm && (BOSS.has(this._zombie) || this._zombie === "colosse")) coeff *= this._zombie === "colosse" ? 5 : 3;   // antichar : roquettes ×3 (le Colosse encaisse d'habitude ×0,55)           // tireur d'élite : dégâts doublés sur les boss
         if (tenue === "lanceflammes" || src?.w?.cls === "flamer") this._zBrule = g.time; // tué par les flammes : le corps est brûlé
         try { coeff *= evoCoeff(g, this, src); if (evoRampant(g, this, amount * coeff, args[1])) return; } catch (err) { console.warn("[zombies] évolution", err); }
         return damageBase.call(this, amount * coeff, src, ...args);
@@ -2663,10 +2664,15 @@ export default function setup(api) {
     medic:    { nom: "Infirmier", groupe: "soutien", cout: 20, duree: 25, desc: "Pistolet-mitrailleur : soigne et relève les blessés de l'escouade." },
     engineer: { nom: "Ingénieur", groupe: "soutien", cout: 20, duree: 25, desc: "Fusil à pompe : construit et répare. Près de la caserne, il divise par deux le temps de formation." },
     leader:   { nom: "Chef d'escouade", groupe: "commandement", cout: 30, duree: 35, desc: "Fusil d'assaut, grade caporal : mène et motive l'escouade." },
+    antichar: { nom: "Antichar", groupe: "appui", role: "rifleman", arme: "rpg", cout: 40, duree: 40, desc: "Lance-roquettes : 4 roquettes réservées aux gros infectés (Colosse, Mastodonte, Reine, Titan), dégâts triplés sur eux. Contre les autres, il tire au pistolet pour économiser ses roquettes. Il recharge une roquette toutes les 20 s près d'une caserne militaire." },
   };
-  const GROUPES_CM = { infanterie: "Infanterie", soutien: "Soutien", commandement: "Commandement" };
-  const ARMES_FR = { rifle: "Fusil d'assaut", mg: "Mitrailleuse", smg: "Pistolet-mitrailleur", shotgun: "Fusil à pompe", marksman: "Fusil de précision" };
+  const roleDe = (t) => SOLDATS[t]?.role || t;
+  const GROS = new Set(["colosse", "mastodonte", "reine", "boss"]);
+  const estAntichar = (u) => !!u && u.recruitedVia === "caserne" && u.weaponKey === "rpg";
+  const GROUPES_CM = { infanterie: "Infanterie", appui: "Appui lourd", soutien: "Soutien", commandement: "Commandement" };
+  const ARMES_FR = { rifle: "Fusil d'assaut", mg: "Mitrailleuse", smg: "Pistolet-mitrailleur", shotgun: "Fusil à pompe", marksman: "Fusil de précision", rpg: "Lance-roquettes", sidearm: "Pistolet" };
   const MAX_PAR_CASERNE = 6;
+  const MAX_FILE = 5;   // soldats en attente derrière celui en formation
   // tables du jeu (trouvées par leur forme, les noms changent à chaque version du jeu)
   const JEU = { roles: null, armes: null, generer: null, three: null, pret: false };
   const chargerJeu = async () => {
@@ -2697,15 +2703,16 @@ export default function setup(api) {
       }
     } catch (err) { console.warn("[zombies] caserne : aperçu 3D", err); }
   };
-  const armeDe = (role) => JEU.roles?.[role]?.weapon || { rifleman: "rifle", gunner: "mg", recon: "marksman", medic: "smg", engineer: "shotgun", leader: "rifle" }[role];
+  const armeDe = (role) => SOLDATS[role]?.arme || JEU.roles?.[role]?.weapon || { rifleman: "rifle", gunner: "mg", recon: "marksman", medic: "smg", engineer: "shotgun", leader: "rifle" }[role];
   const dpsArme = (w) => { const a = JEU.armes?.[w]; if (!a) return 0; const b = a.burst || 1, cyc = b * (a.cd || 0.1) + (a.burstGap || 0); return a.dmg * b / Math.max(0.1, cyc); };
   const casernes = (g) => (g.fob?.structures || []).filter(st => st.kind === KM && st.built && st.alive !== false && !st.wrecked && !st.removed);
   const soldatsCaserne = (g) => [...(g.squad || []), ...(g.units || [])].filter((u, i, a) => a.indexOf(u) === i && u.recruitedVia === "caserne" && !u.dead && u.alive !== false);
-  const placesLibres = (g) => casernes(g).length * MAX_PAR_CASERNE - soldatsCaserne(g).length - casernes(g).filter(st => st._zForm).length;
+  const enCours = (st) => (st._zForm ? 1 : 0) + (st._zFile?.length || 0);
+  const placesLibres = (g) => casernes(g).length * MAX_PAR_CASERNE - soldatsCaserne(g).length - casernes(g).reduce((n, st) => n + enCours(st), 0);
   // pourquoi ne peut-on pas former ce soldat ici ? (null = possible)
   const blocageCM = (g, st, type) => {
     if (!st || !casernes(g).includes(st)) return "Cette caserne n'existe plus";
-    if (st._zForm) return "Formation en cours : attendez la fin ou annulez";
+    if ((st._zFile?.length || 0) >= MAX_FILE) return "File d'attente pleine (" + MAX_FILE + " soldats en attente)";
     if (placesLibres(g) <= 0) return "Effectif complet : " + MAX_PAR_CASERNE + " soldats par caserne";
     const c = SOLDATS[type]?.cout || 0;
     if ((g.fob?.supply || 0) < c) return "Il faut " + c + " de ravitaillement (" + Math.floor(g.fob?.supply || 0) + " disponible)";
@@ -2715,15 +2722,24 @@ export default function setup(api) {
   const lancerFormation = (g, st, type) => {
     const b = blocageCM(g, st, type); if (b) { try { g.alert?.(b, "info", 2.5); } catch (_) {} return false; }
     const T = SOLDATS[type];
-    g.fob.supply -= T.cout;
-    st._zForm = { type, reste: T.duree, total: T.duree, cout: T.cout };
+    g.fob.supply -= T.cout;                                    // payé à l'inscription, rendu si on annule
+    if (!st._zForm) st._zForm = { type, reste: T.duree, total: T.duree, cout: T.cout };
+    else (st._zFile ||= []).push({ type, cout: T.cout });     // file d'attente : formé automatiquement ensuite
     try { g.sound?.click?.(); } catch (_) {}
     return true;
+  };
+  const suivantFile = (st) => {
+    const n = st._zFile?.shift();
+    st._zForm = n ? { type: n.type, reste: SOLDATS[n.type].duree, total: SOLDATS[n.type].duree, cout: n.cout } : null;
   };
   const annulerFormation = (g, st) => {
     if (!st?._zForm) return;
     g.fob.supply = (g.fob.supply || 0) + st._zForm.cout;   // tout le ravitaillement est rendu, comme au Motor Pool
-    st._zForm = null;
+    suivantFile(st);
+  };
+  const retirerDeFile = (g, st, i) => {
+    const n = st?._zFile?.[i]; if (!n) return;
+    st._zFile.splice(i, 1); g.fob.supply = (g.fob.supply || 0) + n.cout;
   };
   const sortirSoldat = (g, st, type) => {
     const y = st.yaw || 0, lx = -1.2 + (Math.random() - 0.5) * 1.0, lz = 5.6;
@@ -2731,9 +2747,9 @@ export default function setup(api) {
     let q = null; try { q = g.nav.nearestFree(ex, ez, 8); } catch (_) {}
     const p = q ? (Array.isArray(q) ? { x: g.nav.minX + q[0] + 0.5, z: g.nav.minZ + q[1] + 0.5 } : q) : { x: ex, z: ez };
     let data = null;
-    try { if (JEU.generer) data = JEU.generer(`${g.campaign?.seed ?? 0}:caserne:${g.time.toFixed(2)}:${Math.random()}`, type, new Set((g.squad || []).map(u => u.name))); } catch (_) { data = null; }
-    if (!data) data = { name: SOLDATS[type].nom + " " + PRENOMS[Math.floor(Math.random() * PRENOMS.length)], role: type, rank: type === "leader" ? "Cpl." : "Pvt." };
-    data = { ...data, role: type, weapon: armeDe(type), recruitedVia: "caserne", history: (data.history ? data.history + " " : "") + "Formé à la caserne militaire du camp." };
+    try { if (JEU.generer) data = JEU.generer(`${g.campaign?.seed ?? 0}:caserne:${g.time.toFixed(2)}:${Math.random()}`, roleDe(type), new Set((g.squad || []).map(u => u.name))); } catch (_) { data = null; }
+    if (!data) data = { name: SOLDATS[type].nom + " " + PRENOMS[Math.floor(Math.random() * PRENOMS.length)], role: roleDe(type), rank: type === "leader" ? "Cpl." : "Pvt." };
+    data = { ...data, role: roleDe(type), weapon: armeDe(type), recruitedVia: "caserne", history: (data.history ? data.history + " " : "") + "Formé à la caserne militaire du camp." };
     const u = deployerDropnaut(g, data, p.x, p.z);
     if (!u) { try { g.alert?.("Le jeu a refusé ce soldat (effectif maximum atteint ?)", "warn", 3); } catch (_) {} return null; }
     u.recruitedVia = "caserne";
@@ -2742,12 +2758,41 @@ export default function setup(api) {
     try { g.alert?.(S.msg, "info", 4); } catch (_) {}
     return u;
   };
+  // antichar : garde ses roquettes pour les gros infectés, tire au pistolet sur les autres
+  const gererAntichars = (g, dt) => {
+    const pistolet = JEU.armes?.sidearm; if (!pistolet) return;
+    for (const u of g.squad || []) {
+      if (!estAntichar(u) || u.dead || u.alive === false || u.extracted || u.mounted) continue;
+      const a = u.ensureAmmo?.() || u.ammo; const roq = a ? (a.rounds || 0) + (a.mags || 0) : 0;
+      // réapprovisionnement lent près d'une caserne militaire
+      if (a && roq < 4 && casernes(g).some(st => Math.hypot(st.x - u.pos.x, st.z - u.pos.z) < 14)) {
+        u._zRoq = (u._zRoq || 0) + dt;
+        if (u._zRoq >= 20) { u._zRoq = 0; if ((a.rounds || 0) < 1) a.rounds = 1; else a.mags = (a.mags || 0) + 1; }
+      } else u._zRoq = 0;
+      const portee = (u.primary?.range || 40) + 2;
+      let gros = null, dmin = 1e9;
+      for (const z of vivants) {
+        if (!z.alive || !GROS.has(z._zombie)) continue;
+        const d = Math.hypot(z.pos.x - u.pos.x, z.pos.z - u.pos.z);
+        if (d < dmin && d <= portee && d >= 5) { dmin = d; gros = z; }
+      }
+      const reste = a ? (a.rounds || 0) + (a.mags || 0) : 0;
+      if (gros && reste > 0) {
+        if (u.sidearm) { u.sidearm = false; u.w = u.primary; u.burstLeft = u.w.burst; if (a && (a.rounds || 0) <= 0 && a.mags > 0) { a.mags--; a.rounds = 1; } }
+        u.target = gros;
+      } else if (!u.sidearm) {
+        u.sidearm = true; u.w = pistolet; u.burstLeft = pistolet.burst || 1; u.cool = Math.max(u.cool || 0, 0.4);
+        if (u.target && GROS.has(u.target._zombie) && !gros) u.target = null;
+      }
+    }
+  };
   // progression des formations (appelée chaque seconde)
   const gererCasernes = (g, dt) => {
+    try { gererAntichars(g, dt); } catch (err) { if (!S._errAT) { S._errAT = 1; console.warn("[zombies] antichar", err); } }
     for (const st of casernes(g)) {
       const F = st._zForm; if (!F) continue;
       F.reste -= dt * (ingenieurProche(g, st) ? 2 : 1);
-      if (F.reste <= 0) { st._zForm = null; sortirSoldat(g, st, F.type); }
+      if (F.reste <= 0) { suivantFile(st); sortirSoldat(g, st, F.type); }
     }
   };
 
@@ -2757,7 +2802,7 @@ export default function setup(api) {
     if (AP.cache.has(type)) return AP.cache.get(type);
     const U = classeSoldat(g); if (!U || !AP.scene) return null;
     let u = null;
-    try { u = new U(AP.scene, { name: "Aperçu", role: type, weapon: armeDe(type), x: 0, z: 0, mode: "auto" }, "friendly"); } catch (err) { console.warn("[zombies] aperçu soldat", err); return null; }
+    try { u = new U(AP.scene, { name: "Aperçu", role: roleDe(type), weapon: armeDe(type), x: 0, z: 0, mode: "auto" }, "friendly"); } catch (err) { console.warn("[zombies] aperçu soldat", err); return null; }
     try { AP.scene.remove(u.ring); } catch (_) {}
     const m = u.mesh; if (!m) return null;
     AP.scene.remove(m); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0);
@@ -2839,35 +2884,39 @@ export default function setup(api) {
     const T = SOLDATS[type], why = blocageCM(g, CM.st, type), w = armeDe(type), a = JEU.armes?.[w];
     const ban = why ? '<div class="parm__banner is-lock">' + ICO_CADENAS + echap(why) + "</div>" : '<div class="parm__banner v-up">Prêt à être formé dans cette caserne</div>';
     const arme = '<div class="vb-w"><b>' + echap(ARMES_FR[w] || w) + "</b><small>" + (a ? echap((a.range || "?") + " m · " + (a.dmg || "?") + " dégâts × " + (a.burst || 1) + " · perforation " + (a.ap || 0)) : "") + "</small></div>";
-    const role = echap(JEU.roles?.[type]?.label || type);
+    const role = echap(type === "antichar" ? "Rifleman · lance-roquettes" : JEU.roles?.[roleDe(type)]?.label || type);
     return ban + '<div class="vb-stage"><canvas class="vb-cv" data-zc3d width="448" height="260"></canvas><span class="vb-hint">Glisser pour tourner · molette pour zoomer</span></div>'
       + '<div class="wi-panel wi-panel--compact"><div class="wi-head">' + ICO_SOLDAT + "<b>" + echap(T.nom) + "</b><span>" + GROUPES_CM[T.groupe] + '</span></div><div class="wi-meta">' + echap(T.desc) + "</div>" + barresCM(type) + "</div>"
       + '<div class="vb-grp">Arme</div>' + arme
-      + '<div class="vb-grp">Rôle du jeu</div><div class="vb-chips"><span class="vb-chip">' + role + "</span>" + (type === "leader" ? '<span class="vb-chip">Caporal</span>' : '<span class="vb-chip">Soldat</span>') + "</div>"
+      + '<div class="vb-grp">Rôle du jeu</div><div class="vb-chips"><span class="vb-chip">' + role + "</span>" + (type === "leader" ? '<span class="vb-chip">Caporal</span>' : '<span class="vb-chip">Soldat</span>') + (type === "antichar" ? '<span class="vb-chip">4 roquettes</span><span class="vb-chip">×3 sur les gros</span><span class="vb-chip">Pistolet de secours</span>' : "") + "</div>"
       + '<p class="vb-note">Formation ' + tempsTxt(T.duree) + " (un ingénieur à proximité la divise par deux) · " + MAX_PAR_CASERNE + " soldats par caserne · rejoint l'escouade des Dropnauts</p>";
   };
   const piedCM = (g) => {
     const st = CM.st, F = st?._zForm, type = CM.sel, T = type && SOLDATS[type], why = type ? blocageCM(g, st, type) : "Choisissez un soldat";
     const ligne = !casernes(g).includes(st) ? '<span class="parm__route vb-line is-bad">' + ICO_CLE + "Cette caserne n'existe plus</span>"
-      : F ? '<span class="parm__route vb-line is-busy">' + ICO_CLE + "Formation : " + echap(SOLDATS[F.type].nom) + " · " + tempsTxt(F.reste / (ingenieurProche(g, st) ? 2 : 1)) + '<button type="button" class="ui-btn ui-btn--sm ui-btn--danger" data-zc-cancel data-tip="Arrêter la formation : tout le ravitaillement est rendu"><span>Annuler</span></button></span>'
+      : F ? '<span class="parm__route vb-line is-busy">' + ICO_CLE + "Formation : " + echap(SOLDATS[F.type].nom) + " · " + tempsTxt(F.reste / (ingenieurProche(g, st) ? 2 : 1)) + (st._zFile?.length ? " · " + st._zFile.length + " en file" : "") + '<button type="button" class="ui-btn ui-btn--sm ui-btn--danger" data-zc-cancel data-tip="Arrêter cette formation : son ravitaillement est rendu, le suivant de la file commence"><span>Annuler</span></button></span>'
         : '<span class="parm__route vb-line">' + ICO_CLE + "Caserne libre · " + Math.max(0, placesLibres(g)) + " place" + (placesLibres(g) > 1 ? "s" : "") + "</span>";
     const sup = Math.floor(g.fob?.supply || 0);
     return ligne + '<span class="parm__supply"><small>Ravitaillement</small><b>' + sup + "</b>" + (!why && T ? '<i>→</i><b class="is-after">' + (sup - T.cout) + "</b>" : "") + "</span>"
-      + '<button type="button" class="ui-btn ui-btn--go parm__go" data-zc-go' + (why ? ' aria-disabled="true" data-tip="' + echap(why) + '"' : "") + ">" + echap(why ? why : "Former le " + T.nom.toLowerCase() + " · " + T.cout) + "</button>";
+      + '<button type="button" class="ui-btn ui-btn--go parm__go" data-zc-go' + (why ? ' aria-disabled="true" data-tip="' + echap(why) + '"' : "") + ">" + echap(why ? why : (F ? "Ajouter le " + T.nom.toLowerCase() + " à la file · " : "Former le " + T.nom.toLowerCase() + " · ") + T.cout) + "</button>";
   };
   const htmlCM = (g) => {
     const types = Object.keys(SOLDATS), cls = CM.cls;
     const liste = cls === "all" ? types : types.filter(t => SOLDATS[t].groupe === cls);
     const onglets = [["all", "Tous", types.length], ...Object.entries(GROUPES_CM).map(([k, v]) => [k, v, types.filter(t => SOLDATS[t].groupe === k).length])]
       .map(([k, v, n]) => '<button type="button" class="parm__tab' + (k === cls ? " is-on" : "") + '" data-zc-cls="' + k + '" role="tab" aria-selected="' + (k === cls) + '">' + v + "<small>" + n + "</small></button>").join("");
-    const F = CM.st?._zForm;
-    return '<header class="parm__head"><div><div class="parm__kicker">Caserne militaire · formation</div><h3 class="parm__title">Recruter un soldat</h3></div><div class="parm__now"><small>En formation</small>' + ICO_SOLDAT.replace("ui-icon--26", "") + "<b>" + echap(F ? SOLDATS[F.type].nom : "Personne") + '</b></div><button type="button" class="parm__x" data-zc-x aria-label="Fermer">' + ICO_X + "</button></header>"
+    const F = CM.st?._zForm, file = CM.st?._zFile || [];
+    // file d'attente : les soldats inscrits sont formés l'un après l'autre, automatiquement
+    const bandeFile = '<div class="zc-file"><small>File d\'attente</small>' + (F ? '<span class="zc-file__n is-now">' + echap(SOLDATS[F.type].nom) + "<i>" + Math.round(100 * (1 - F.reste / F.total)) + " %</i></span>" : '<span class="zc-file__vide">vide · cliquez sur un soldat puis « Former »</span>')
+      + file.map((n, i) => '<button type="button" class="zc-file__n" data-zc-retirer="' + i + '" data-tip="Retirer de la file (ravitaillement rendu)">' + echap(SOLDATS[n.type].nom) + "<i>×</i></button>").join("")
+      + (F ? '<span class="zc-file__cap">' + file.length + "/" + MAX_FILE + "</span>" : "") + "</div>";
+    return '<header class="parm__head"><div><div class="parm__kicker">Caserne militaire · formation</div><h3 class="parm__title">Recruter un soldat</h3></div><div class="parm__now"><small>En formation</small>' + ICO_SOLDAT.replace("ui-icon--26", "") + "<b>" + echap(F ? SOLDATS[F.type].nom + (file.length ? " +" + file.length : "") : "Personne") + '</b></div><button type="button" class="parm__x" data-zc-x aria-label="Fermer">' + ICO_X + "</button></header>"
       + '<nav class="parm__tabs" role="tablist">' + onglets + "</nav>"
-      + '<div class="parm__body vb-body"><div class="parm__grid" role="listbox">' + liste.map((t, i) => tuileCM(g, t, i)).join("") + '</div><aside class="parm__detail" data-zc-detail>' + detailCM(g, CM.hover || CM.sel) + "</aside></div>"
+      + '<div class="parm__body vb-body"><div class="parm__grid" role="listbox">' + bandeFile + liste.map((t, i) => tuileCM(g, t, i)).join("") + '</div><aside class="parm__detail" data-zc-detail>' + detailCM(g, CM.hover || CM.sel) + "</aside></div>"
       + '<footer class="parm__foot" data-zc-foot>' + piedCM(g) + "</footer>";
   };
   // deux signatures : ce qui change la structure (reconstruction) et ce qui ne change que le pied (texte seulement)
-  const sigCM = (g) => { const F = CM.st?._zForm; return (F ? F.type : "") + "|" + placesLibres(g) + "|" + casernes(g).includes(CM.st) + "|" + (CM.vignOk ? 1 : 0) + "|" + Object.keys(SOLDATS).map(t => (g.fob?.supply || 0) >= SOLDATS[t].cout ? 1 : 0).join(""); };
+  const sigCM = (g) => { const F = CM.st?._zForm; return (F ? F.type : "") + "|" + (CM.st?._zFile || []).map(n => n.type).join(",") + "|" + placesLibres(g) + "|" + casernes(g).includes(CM.st) + "|" + (CM.vignOk ? 1 : 0) + "|" + Object.keys(SOLDATS).map(t => (g.fob?.supply || 0) >= SOLDATS[t].cout ? 1 : 0).join(""); };
   const sigPied = (g) => { const F = CM.st?._zForm; return Math.floor(g.fob?.supply || 0) + "|" + (F ? Math.ceil(F.reste / (ingenieurProche(g, CM.st) ? 2 : 1)) : ""); };
   // images 3D gardées en mémoire : on ne refait le rendu que si le soldat ou l'angle de vue change
   const imagesCM = new Map();
@@ -2927,7 +2976,18 @@ export default function setup(api) {
     };
     requestAnimationFrame(pas);
   };
+  const styleCM = () => {
+    if (document.getElementById("zc-style")) return;
+    const st = document.createElement("style"); st.id = "zc-style";
+    st.textContent = ".zc-file{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:6px 8px;border:1px solid var(--line-1);background:rgba(20,26,31,.55);font-size:11.5px}"
+      + ".zc-file small{color:var(--text-3);text-transform:uppercase;letter-spacing:.08em;margin-right:4px}.zc-file__vide{color:var(--text-3)}"
+      + ".zc-file__n{display:inline-flex;gap:6px;align-items:center;padding:3px 7px;border:1px solid var(--line-2);background:rgba(40,48,56,.6);color:var(--text-1);font:inherit;cursor:pointer}"
+      + ".zc-file__n i{font-style:normal;color:var(--text-3)}.zc-file__n:hover{border-color:var(--danger,#c55)}.zc-file__n.is-now{border-color:var(--accent);cursor:default}.zc-file__n.is-now i{color:var(--accent)}"
+      + ".zc-file__cap{margin-left:auto;color:var(--text-3)}";
+    document.head.appendChild(st);
+  };
   const ouvrirCM = (g, st) => {
+    styleCM();
     if (CM) { const meme = CM.st === st; fermerCM(); if (meme) return; }
     chargerJeu().then(() => { if (CM?.st === st) { redessinerCM(g); prechargerVignettes(g, st); } });
     const el = document.createElement("div");
@@ -2956,12 +3016,13 @@ export default function setup(api) {
     if (quoi === "cls") { CM.cls = val; try { g.sound?.click?.(); } catch (_) {} redessinerCM(g); return; }
     if (quoi === "tile") { try { g.sound?.click?.(); } catch (_) {} choisirCM(g, val); }
   };
-  const SEL_CM = "[data-zc-tile],[data-zc-cls],[data-zc-go],[data-zc-x],[data-zc-cancel]";
+  const SEL_CM = "[data-zc-tile],[data-zc-cls],[data-zc-go],[data-zc-x],[data-zc-cancel],[data-zc-retirer]";
   const cliqueCM = (cible) => {
     const g = g0(); if (!g || !CM) return;
     const d = cible.dataset;
     if (d.zcX != null) actionCM(g, "x"); else if (d.zcGo != null) actionCM(g, "go"); else if (d.zcCancel != null) actionCM(g, "cancel");
     else if (d.zcCls) actionCM(g, "cls", d.zcCls); else if (d.zcTile) actionCM(g, "tile", d.zcTile);
+    else if (d.zcRetirer != null) { retirerDeFile(g, CM.st, +d.zcRetirer); try { g.sound?.click?.(); } catch (_) {} redessinerCM(g); }
   };
   const pointerCM = (e) => {
     if (!CM) return;
@@ -2983,7 +3044,7 @@ export default function setup(api) {
   };
   window.addEventListener("pointerdown", pointerCM, true);
   window.addEventListener("keydown", clavierCM, true);
-  window.__zombiesCaserne = { SOLDATS, lancerFormation, annulerFormation, gererCasernes, blocageCM, placesLibres, casernes, ouvrir: (st) => ouvrirCM(g0(), st), fermer: () => fermerCM(), jeu: JEU };
+  window.__zombiesCaserne = { SOLDATS, retirerDeFile, gererAntichars, lancerFormation, annulerFormation, gererCasernes, blocageCM, placesLibres, casernes, ouvrir: (st) => ouvrirCM(g0(), st), fermer: () => fermerCM(), jeu: JEU };
   // ouverture quand le joueur sélectionne une caserne militaire (comme le Motor Pool)
   let selCM = null;
   const surveillerSelectionCM = (g) => {
@@ -3185,11 +3246,11 @@ export default function setup(api) {
   for (const [type, T] of Object.entries(SOLDATS)) {
     const c = carte(gCM, "soldat", T.nom, T.desc.split(" : ")[0] + ".", () => {
       const g = g0(); if (!g) return;
-      const libres = casernes(g).filter(st => !st._zForm);
       if (!casernes(g).length) { S.msg = "Il faut d'abord construire une caserne militaire (onglet Défense, groupe Zombie)."; return; }
-      if (!libres.length) { S.msg = "Toutes les casernes militaires forment déjà un soldat."; return; }
-      const why = blocageCM(g, libres[0], type); if (why) { S.msg = why + "."; return; }
-      if (lancerFormation(g, libres[0], type)) S.msg = T.nom + " en formation à la caserne militaire (" + T.duree + " s).";
+      const st = casernes(g).slice().sort((a, b) => enCours(a) - enCours(b))[0];   // la caserne la moins chargée
+      const why = blocageCM(g, st, type); if (why) { S.msg = why + "."; return; }
+      const deja = !!st._zForm;
+      if (lancerFormation(g, st, type)) S.msg = T.nom + (deja ? " ajouté à la file d'attente de la caserne militaire (" + enCours(st) + " en cours)." : " en formation à la caserne militaire (" + T.duree + " s).");
     });
     c.cout.textContent = T.cout + " ravit.";
   }
@@ -3510,6 +3571,12 @@ export default function setup(api) {
       const fin = String(u.name || "").split(" ").pop();
       return fin && nomAff.includes(fin) ? RECRUES[t] : null;
     };
+    for (const el of document.querySelectorAll(".dz-role")) {     // soldat antichar de la caserne militaire
+      const pt = el.closest(".dz, .hud-card, .ui-panel")?.querySelector("[data-portrait]");
+      const m = pt && /^u(\d+)$/.exec(pt.dataset.portrait || "");
+      const u = m && (g.squad || []).find(x => x.id === Number(m[1]));
+      if (u && estAntichar(u) && el.textContent !== "Antichar") { el.textContent = "Antichar"; el.title = "Soldat antichar de la caserne militaire"; }
+    }
     for (const el of document.querySelectorAll(".dz-role, .ui-panel__sub")) {
       const R = recrueDe(el);
       if (R && el.textContent !== R.nom) { el.textContent = R.nom; el.title = "Recrue de la caserne biohazard"; }
