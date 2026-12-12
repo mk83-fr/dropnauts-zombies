@@ -1,4 +1,4 @@
-// Mod Zombies v0.32.1 : vagues gardées par partie ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
+// Mod Zombies v0.32.1 : vagues gardées par partie, cris coupés à la mort ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -344,7 +344,7 @@ export default function setup(api) {
       )).then(l => { const ok = l.filter(Boolean); if (ok.length) ECH[banque] = ok; }).catch(() => {});
     }
   };
-  const jouerEchantillon = (c, cle, gain, pan) => {
+  const jouerEchantillon = (c, cle, gain, pan, dest = maitre) => {
     const t = ECH_TYPES[cle]; const banque = t && ECH[t.b]; if (!banque) return false;
     let i = Math.floor(Math.random() * banque.length);
     if (banque.length > 1 && i === echDernier[t.b]) i = (i + 1) % banque.length;
@@ -355,24 +355,28 @@ export default function setup(api) {
     src.connect(gn);
     let fin = gn;
     if (c.createStereoPanner) { const sp = c.createStereoPanner(); sp.pan.value = Math.max(-1, Math.min(1, pan || 0)); gn.connect(sp); fin = sp; }
-    fin.connect(maitre);
+    fin.connect(dest);
     actifs++; setTimeout(() => { actifs = Math.max(0, actifs - 1); }, (banque[i].duration / rate) * 1000 + 100);
     src.start();
     return true;
   };
 
-  const voix = (cle, gain, pan) => {
+  // Chaque cri passe par son propre « robinet » relié au volume général : on peut ainsi couper net
+  // les cris d'un infecté qui vient de mourir (sinon un long rugissement continuait après sa mort).
+  const voix = (cle, gain, pan, e = null) => {
     if (S.sons !== "oui" || gain < 0.03 || actifs >= 8) return;
     const c = audio(); if (!c || c.state !== "running") return;
     chargerEchantillons(c);
-    if (jouerEchantillon(c, cle, gain, pan)) return;
+    const dest = c.createGain(); dest.gain.value = 1; dest.connect(maitre);
+    if (e) { (e._zSons ||= []).push({ n: dest, fin: c.currentTime + 12 }); parleurs.add(e); }
+    if (jouerEchantillon(c, cle, gain, pan, dest)) return;
     const v = VOIX[cle] || VOIX.marcheur, t = c.currentTime, dur = v.dur * (0.85 + Math.random() * 0.3);
     const f0 = v.f * (0.9 + Math.random() * 0.25);
     actifs++; setTimeout(() => { actifs = Math.max(0, actifs - 1); }, dur * 1000 + 100);
     const sortie = c.createGain(); sortie.gain.value = 0;
     let fin = sortie;
     if (c.createStereoPanner) { const sp = c.createStereoPanner(); sp.pan.value = Math.max(-1, Math.min(1, pan || 0)); sortie.connect(sp); fin = sp; }
-    fin.connect(maitre);
+    fin.connect(dest);
     // enveloppe
     const pic = Math.min(1, gain) * v.vol;
     sortie.gain.setValueAtTime(0, t);
@@ -430,7 +434,22 @@ export default function setup(api) {
     if (d > 90) return;
     let pan = 0;
     try { const w = window.innerWidth; const sp = g.pr.worldToScreen({ x: e.pos.x, y: 1, z: e.pos.z }); pan = (sp.x - w / 2) / (w / 2); } catch (_) {}
-    voix(cle, 1 - d / 90, pan);
+    voix(cle, 1 - d / 90, pan, cle === "mort" ? null : e);
+  };
+  const parleurs = new Set();
+  const couperCris = () => {
+    if (!ctx || !parleurs.size) return;
+    const t = ctx.currentTime;
+    for (const e of parleurs) {
+      const L = e._zSons || [];
+      if (!e.alive || e.dead || e.hp <= 0) {
+        for (const s of L) try { s.n.gain.cancelScheduledValues(t); s.n.gain.setValueAtTime(s.n.gain.value, t); s.n.gain.linearRampToValueAtTime(0, t + 0.12); } catch (_) {}
+        e._zSons = null; parleurs.delete(e);
+      } else {
+        e._zSons = L.filter(s => s.fin > t);
+        if (!e._zSons.length) parleurs.delete(e);
+      }
+    }
   };
 
   const ciblesAmies = (g) => (g.units || []).filter(u => u.alive && u.side === "friendly" && !u.extracted && !u.mounted && !u.boarded && !u.interior && !u._zSoins);
@@ -1786,6 +1805,11 @@ export default function setup(api) {
 
   // Toutes les 0,5 s : quelques infectés au hasard grognent
   const grognements = () => {
+    couperCris();
+    // l'appel du Hurleur s'arrête si plus aucun Hurleur ne vit
+    if (audioHurleur && !audioHurleur.paused && ![...vivants].some(z => z.alive && z._zombie === "hurleur")) {
+      try { audioHurleur.pause(); audioHurleur.currentTime = 0; } catch (_) {}
+    }
     const g = g0(); if (!g || S.sons !== "oui" || !ctx) return;
     const v = [...vivants].filter(e => e.alive);
     if (!v.length) return;
