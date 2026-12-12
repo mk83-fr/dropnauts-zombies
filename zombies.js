@@ -1,4 +1,4 @@
-// Mod Zombies v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
+// Mod Zombies v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -23,6 +23,7 @@ const DIFFS = {
   facile:    { nom: "Facile",    base: 6,  croiss: 0.20, pv: 0.8, vit: 0.9 },
   normal:    { nom: "Normal",    base: 10, croiss: 0.30, pv: 1.0, vit: 1.0 },
   cauchemar: { nom: "Cauchemar", base: 16, croiss: 0.45, pv: 1.3, vit: 1.15 },
+  furie:     { nom: "Furie",     base: 22, croiss: 0.6,  pv: 1.4, vit: 1.25, taille: 1.4, rythme: 0.65 },
 };
 
 const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (éparpillés)", hasard: "Un côté au hasard", nord: "Nord", sud: "Sud", est: "Est", ouest: "Ouest" };
@@ -52,17 +53,18 @@ export default function setup(api) {
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
-              butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", rampants: "oui", bond: "oui", mutations: "oui", apprentissage: "oui", memoire: {}, themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false };
+              butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", rampants: "oui", bond: "oui", mutations: "oui", apprentissage: "oui", memoire: {}, themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false,
+              agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", _hordeAt: 0 };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal"];
+  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
     if (r.memoire && typeof r.memoire === "object") for (const [k, v] of Object.entries(r.memoire)) if (Number.isFinite(+v) && +v > 0) S.memoire[k] = Math.round(+v);
-    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (r.projecteurs === "nuit" || r.projecteurs === "toujours") S.projecteurs = r.projecteurs;
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if (["40", "70", "100", "140"].includes(String(r.volume))) S.volume = String(r.volume);
@@ -79,6 +81,7 @@ export default function setup(api) {
   let vagueEnCours = null; // ensemble des infectés de la vague actuelle
 
   const D = () => DIFFS[S.diff];
+  const delaiVagues = () => S.intervalle * (D().rythme || 1);   // Furie : vagues plus rapprochées
 
   // --- tirage des types selon le numéro de vague ---
   // Vagues thématiques : composition imposée (à partir de la vague 2, jamais pendant un Titan).
@@ -177,6 +180,7 @@ export default function setup(api) {
     let modeleOk = false;
     try { modeleOk = S.modele === "oui" && !!MODELE && MODELE.installerModele(e, varier(cle)); } catch (err) { console.warn("[zombies] modèle", err); }
     if (!modeleOk) teinter(e, t.teinte);
+    try { const a = ancre(g); if (a) e._zFlanc = Math.atan2(z - a.pos.z, x - a.pos.x) + (Math.random() - 0.5) * 1.2; } catch (_) {}
     e._lotVague = lot; e._hurlerT = g.time; e._zActionAt = g.time + 2 + Math.random() * 3; e._zombieExplose = false;
     vivants.add(e);
     if (lot) lot.add(e);
@@ -243,6 +247,14 @@ export default function setup(api) {
     porteur:  { lean: 0.60, sway: 0.12, limp: 0.60 },
     boss:     { lean: 0.30, sway: 0.05, limp: 0.80 },
   };
+  // Le jeu détache parfois les bras du soldat d'origine (body.armsRoot) : de près, pendant une action ou à la mort.
+  // Ils s'affichaient alors en plus des bras du zombie (double modèle) : on les rend invisibles pour de bon.
+  const cacherBrasJeu = (e) => {
+    const a = e?._zm && e.body?.armsRoot;
+    if (!a || a._zCache) return;
+    try { Object.defineProperty(a, "visible", { get: () => false, set: () => {}, configurable: true }); a._zCache = true; }
+    catch (_) { a.visible = false; }
+  };
   const installerPose = (e) => {
     try {
       const proto = Object.getPrototypeOf(e);
@@ -252,6 +264,7 @@ export default function setup(api) {
       e._zph = Math.random() * 6.28;
       e.stepPose = function (...a) {
         const r = orig.apply(this, a);
+        cacherBrasJeu(this);
         try { if ((this._zRampant || this._zBond) && evoPose(this)) return r; } catch (_) {}
         if (S.anim !== "oui" || this._tier > 0) return r; // _tier > 0 : unité éloignée, détail réduit par le jeu
         try {
@@ -438,7 +451,12 @@ export default function setup(api) {
     const res = [];
     const ign = e._zIgn && e._zIgn.size ? e._zIgn : null;
     if (ign) for (const [k, t] of ign) if (t <= g.time) ign.delete(k);
-    for (const u of ciblesAmies(g)) if (!ign || !ign.has(u)) res.push({ unite: u, pos: u.pos, distance: Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z) });
+    for (const u of ciblesAmies(g)) {
+      if (ign && ign.has(u)) continue;
+      let d = Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z);
+      if (u.isVehicle && S.agVehicules === "oui") d = Math.max(0, d - Math.max(1, (u.len || 4) * 0.42));   // véhicule : distance au bord de la caisse
+      res.push({ unite: u, pos: u.pos, distance: d });
+    }
     if (batiments || e._zombie === "saboteur" || e._zombie === "combinaison" || e._zombie === "colosse") for (const s of structuresAmies(g, e)) {
       if (ign && ign.has(s)) continue;
       const pos = positionStructure(s); if (!pos) continue;
@@ -537,6 +555,99 @@ export default function setup(api) {
     try { e.askTag(g, cible.pos.x, cible.pos.z, "hb"); } catch (_) {}
   };
 
+  // ============ AGRESSIVITÉ (0.32) ============
+  // Chaque comportement se coupe dans l'onglet « Agressivité » du menu F7.
+  const ag = (k) => S[k] === "oui";
+  const soldatsProches = (g, e, r) => {
+    const res = [];
+    for (const u of ciblesAmies(g)) {
+      if (u.isVehicle || u.civilian) continue;
+      const d = Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z);
+      if (d <= r) res.push({ u, d });
+    }
+    return res.sort((a, b) => a.d - b.d);
+  };
+  const posLibre = (g, x, z, r = 3) => {
+    try {
+      const f = g.nav.nearestFree(x, z, r);
+      const q = f && (Array.isArray(f) ? { x: g.nav.minX + f[0] + 0.5, z: g.nav.minZ + f[1] + 0.5 } : f);
+      return q && Number.isFinite(q.x) && Number.isFinite(q.z) ? q : null;
+    } catch (_) { return null; }
+  };
+  // proie suivie (meute / acharnement) : un soldat précis, poursuivi même s'il s'éloigne des bâtiments
+  const proieDe = (g, e) => {
+    const P = e._zProie;
+    if (!P) return null;
+    const u = P.u;
+    if (g.time > P.until || cibleInvalide(u) || u.isVehicle || Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z) > 45) { e._zProie = null; return null; }
+    return u;
+  };
+  const traquer = (g, e, u, secondes) => {
+    if (!u || u.isVehicle || BOSS.has(e._zombie) || e._zombie === "explosif" || e._zombie === "saboteur") return;
+    const until = g.time + secondes;
+    if (!e._zProie || e._zProie.u !== u || e._zProie.until < until) e._zProie = { u, until };
+  };
+  // point d'approche décalé : chaque groupe arrive par son côté au lieu d'une seule colonne
+  const approche = (e, pos, d) => {
+    if (!ag("agEncercle") || !Number.isFinite(e._zFlanc) || d < 16) return pos;
+    const r = Math.min(14, d * 0.4);
+    return { x: pos.x + Math.cos(e._zFlanc) * r, z: pos.z + Math.sin(e._zFlanc) * r };
+  };
+  // vitesse : frénésie après avoir blessé (+30 %), nuit (+15 %)
+  const vitesseAgressive = (g, e) => {
+    if (typeof e._zVitBase !== "number" || e._zBond) return;
+    let m = 1;
+    if (ag("agFrenesie") && g.time < (e._zFrenesie || 0)) m *= 1.3;
+    if (ag("agNuit") && nuit()) m *= 1.15;
+    const avant = e._zAgM || 1;
+    if (Math.abs(m - avant) < 1e-3) return;
+    e._zVitBase *= m / avant; e._zAgM = m;
+    if (!e._zBarb && !e._zCharge && !e._zCtrl && !e._zLumiere && g.time >= (e._zEtourdi || 0)) e.speed = e._zVitBase;
+  };
+  const agressivite = (g, e) => {
+    vitesseAgressive(g, e);
+    if (BOSS.has(e._zombie) || e._zombie === "explosif" || e._zRampant) return;
+    const proches = ag("agMeute") ? soldatsProches(g, e, 25) : [];
+    const p0 = proches[0];
+    // charge en meute : le premier qui repère un soldat hurle, la meute à 25 m fonce sur lui
+    if (ag("agMeute") && p0 && p0.d < 18 && !e._zRepere) {
+      e._zRepere = true;
+      emettre(g, e, e._zombie === "coureur" || e._zombie === "derive" ? "coureur" : "marcheur");
+      let n = 0;
+      for (const z of vivants) {
+        if (!z.alive || z === e || BOSS.has(z._zombie) || z._zombie === "explosif") continue;
+        if (Math.hypot(z.pos.x - e.pos.x, z.pos.z - e.pos.z) < 25) { traquer(g, z, p0.u, 15); z._zNextTag = 0; n++; }
+      }
+      traquer(g, e, p0.u, 15);
+      if (n >= 4 && g.time - (S._meuteMsg || -99) > 20) { S._meuteMsg = g.time; S.msg = "Une meute d'infectés charge " + nomUnite(p0.u) + " !"; try { g.alert?.(S.msg, "warn", 3); } catch (_) {} }
+    }
+  };
+  // au contact d'un soldat : frénésie, acharnement, agrippement
+  const apresMorsure = (g, e, u) => {
+    if (u.isVehicle) return;
+    if (ag("agFrenesie")) e._zFrenesie = g.time + 6;
+    if (ag("agAcharne")) traquer(g, e, u, 25);
+    if (ag("agAgrippe") && (e._zombie === "marcheur" || e._zombie === "porteur" || e._zombie === "combinaison") && Math.random() < 0.25 && u._zTenue !== "emeute") {
+      appliquerRalentissement(u, g, "agrippe", 3, 0.35);
+      if (g.time - (S._agrippeMsg || -99) > 15) { S._agrippeMsg = g.time; try { g.alert?.(nomUnite(u) + " est agrippé par un infecté !", "warn", 2.5); } catch (_) {} }
+    }
+  };
+  // grimpeurs : franchissent un mur bas ou des sacs de sable au lieu de les casser
+  const BAS = /sandbag|bag|barricade|hesco|barrier|wall|cover|sac/i;
+  const franchir = (g, e, st) => {
+    if (!ag("agGrimpe") || e._zRampant || estGrillage(st) || st.kind === KP || BOSS.has(e._zombie) || e._zombie === "colosse" || e._zombie === "mastodonte") return false;
+    if (!BAS.test(String(st.kind || "")) && !st.def?.cover) return false;
+    const chance = e._zombie === "coureur" || e._zombie === "derive" ? 0.4 : e._zombie === "marcheur" ? 0.15 : 0.08;
+    if (Math.random() >= chance) return false;
+    const pos = positionStructure(st); if (!pos) return false;
+    const dx = pos.x - e.pos.x, dz = pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1, R = rayonStructure(st) + 1.6;
+    const q = posLibre(g, pos.x + dx / d * R, pos.z + dz / d * R, 2);
+    if (!q || Math.hypot(q.x - e.pos.x, q.z - e.pos.z) < 1.5) return false;
+    try { g.fx?.dust?.(e.pos.x, e.pos.z, 1, 5); } catch (_) {}
+    e.pos.x = q.x; e.pos.z = q.z; e.path = null; e._pq = null; e._stk = null; e._zNextTag = 0;
+    return true;
+  };
+
   // Les armes de l'unité de base sont masquées avec le modèle zombie :
   // applique donc les coups de contact directement depuis le mod.
   const attaquerAuContact = (g, e) => {
@@ -548,11 +659,13 @@ export default function setup(api) {
     try {
       if (cible.unite && typeof cible.unite.damage === "function") {
         cible.unite.damage(t.degats * evoDegatsContact(e) * (cible.unite._zTenue === "emeute" ? 0.6 : 1), e, g, { zone: e._zRampant ? "leg" : "torso" }); // armure anti-émeute : -40 %
-        if (DEGRE_SOURCE[e._zombie] && e._zombie !== "cracheur") infecter(cible.unite, g, evoDegre(e, DEGRE_SOURCE[e._zombie]));
+        if (DEGRE_SOURCE[e._zombie] && e._zombie !== "cracheur" && !cible.unite.isVehicle) infecter(cible.unite, g, evoDegre(e, DEGRE_SOURCE[e._zombie]));
+        apresMorsure(g, e, cible.unite);
         touche = true;
       } else if (cible.structure && g.fob?.damageStructure) {
         // attaquant null : dégâts de mêlée exacts, sans le calcul d'armure lié à l'arme masquée du soldat de base
         const st = cible.structure, hp0 = st.hp;
+        if (franchir(g, e, st)) { e._zMeleeAt = g.time + 0.5; return; }
         g.fob.damageStructure(st, t.degats * (t.batiment || 1), null);
         st._zHit = g.time; st._zHpMin = Math.min(st._zHpMin ?? st.hp, st.hp); assiegees.add(st);
         if (estGrillage(st) && e.alive) try { e._zPar = "barbeles"; e.damage(3, null, g, { zone: "torso" }); } catch (_) {} // barbelés
@@ -567,7 +680,7 @@ export default function setup(api) {
     } catch (err) { console.warn("[zombies] coup de contact", err); }
     if (touche) {
       e._zTouche = g.time;
-      e._zMeleeAt = g.time + (t.delai || 1.4);
+      e._zMeleeAt = g.time + (t.delai || 1.4) * (ag("agFrenesie") && g.time < (e._zFrenesie || 0) ? 0.7 : 1);
       emettre(g, e, e._zombie);
     }
   };
@@ -703,6 +816,7 @@ export default function setup(api) {
   const capaciteSpeciale = (g, e) => {
     if (!e.alive) return;
     prendreLeControle(e);
+    try { agressivite(g, e); } catch (err) { if (!S._errAg) { S._errAg = 1; console.warn("[zombies] agressivité", err); } }
     if (e._zApresRuine && g.time >= e._zApresRuine) { e._zApresRuine = 0; if (debloquer(g, e)) e._zDebloque = (e._zDebloque || 0) + 1; }
     // cible détruite ou disparue : on en cherche tout de suite une autre
     if (e._zCible && cibleInvalide(e._zCible)) { e._zCible = null; e._zNextTag = 0; e._zLast = null; }
@@ -745,10 +859,18 @@ export default function setup(api) {
       poursuivre(g, e, { pos: S.leurre });
     } else if (e._zombie === "explosif") poursuivre(g, e, defenseRegroupee(g, e));
     else {
-      const proche = cibleProche(g, e, Infinity, true);
-      const bruit = proche && proche.distance < 60 ? null : bruitProche(g, e);
-      e._zCible = bruit ? null : (proche?.structure || proche?.unite || null);
-      poursuivre(g, e, bruit ? { pos: bruit } : proche);
+      const proie = proieDe(g, e);
+      if (proie) {   // meute / acharnement : il ne lâche pas sa proie
+        e._zCible = proie;
+        const d = Math.hypot(proie.pos.x - e.pos.x, proie.pos.z - e.pos.z);
+        poursuivre(g, e, { pos: approche(e, proie.pos, d) });
+      } else {
+        const proche = cibleProche(g, e, Infinity, true);
+        const bruit = proche && proche.distance < 60 ? null : bruitProche(g, e);
+        e._zCible = bruit ? null : (proche?.structure || proche?.unite || null);
+        if (proche?.unite && ag("agAcharne") && proche.distance < 10) traquer(g, e, proche.unite, 20);
+        poursuivre(g, e, bruit ? { pos: bruit } : proche ? { pos: approche(e, proche.pos, proche.distance) } : null);
+      }
     }
     attaquerAuContact(g, e);
     if (e._zombie === "explosif") {
@@ -1937,6 +2059,8 @@ export default function setup(api) {
     // nuit sanglante : vague double, prime double (à partir de la vague 3, hors boss)
     const sanglante = !boss && S.vague >= 3 && Math.random() < 0.12;
     if (sanglante) n *= 2;
+    if (D().taille) n = Math.round(n * D().taille);
+    if (ag("agNuit") && nuit()) n = Math.round(n * 1.3);           // attaques de nuit plus grosses
     n = Math.min(n, MAX_TAILLE_VAGUE);
     const lot = new Set(); vagueEnCours = lot; lot._attente = 0; lot._theme = theme; lot._sanglante = sanglante;
     const dist = theme?.dist || [42, 64];
@@ -2310,6 +2434,30 @@ export default function setup(api) {
     try { gererLargage(g); } catch (err) { console.warn("[zombies] largage", err); }
     try { convertirRecrues(g); habiller(g); bonusTenues(g); } catch (err) { console.warn("[zombies] tenues", err); }
     S.bruits = S.bruits.filter(b => b.until > g.time);
+    for (const z of vivants) cacherBrasJeu(z);
+    for (const c of g.corpses || []) if (c && c._zombie) cacherBrasJeu(c);
+    if (ag("agReperage") && vivants.size) {
+      for (const v of g.units || []) {   // véhicule qui roule : bruit de moteur (déplacement mesuré d'une seconde à l'autre)
+        if (!v.isVehicle || v.side !== "friendly" || !v.alive || !v.pos) continue;
+        const p = v._zDernierePos;
+        if (p && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) > 1.5) noter(v.pos.x, v.pos.z, 55);
+        v._zDernierePos = { x: v.pos.x, z: v.pos.z };
+      }
+      if (projecteurAllume(g)) for (const st of g.fob?.structures || []) if (st.kind === KT && enService(st)) { const q = positionStructure(st); if (q) noter(q.x, q.z, 50); }
+    }
+    // horde surprise : une petite horde surgit hors des vagues, sans alerte
+    if (ag("agHorde") && S.vague >= 1 && !S.arretVagues && S.auto !== "non") {
+      if (!S._hordeAt) S._hordeAt = g.time + 240 + Math.random() * 240;
+      else if (g.time >= S._hordeAt && !file.length && vivants.size < MAX_VIVANTS - 20) {
+        S._hordeAt = g.time + 240 + Math.random() * 240;
+        const a = ancre(g);
+        if (a) {
+          const cap = Math.random() * Math.PI * 2, nb = 8 + 2 * Math.min(S.vague, 8);
+          for (let i = 0; i < nb; i++) file.push({ cle: Math.random() < 0.45 ? "coureur" : "marcheur", lot: null, dist: [38, 52], ancre: a, cap, centre: null });
+          S.msg = "Des infectés surgissent sans prévenir !";
+        }
+      }
+    }
     gererZonesAcide(g);
     if (S._sale && ++S._nSave >= 10) { S._nSave = 0; S._sale = false; sauver(); }
     gererPieges(g);
@@ -2373,11 +2521,11 @@ export default function setup(api) {
         if (S.survecues > S.record) { S.record = S.survecues; sauver(); } vagueEnCours = null; }
     }
     // vagues automatiques
-    if (S.auto === "intervalle" && g.time - S.derniere > S.intervalle) vague(false);
+    if (S.auto === "intervalle" && g.time - S.derniere > delaiVagues()) vague(false);
     if (S.auto === "nuit") {
       const n = nuit();
-      if (n && !S.nuitAvant) { try { g.alert && g.alert("La nuit tombe... les infectés rôdent.", "warn", 5); } catch (_) {} S.derniere = g.time - S.intervalle + 20; }
-      if (n && g.time - S.derniere > S.intervalle) vague(false);
+      if (n && !S.nuitAvant) { try { g.alert && g.alert("La nuit tombe... les infectés rôdent.", "warn", 5); } catch (_) {} S.derniere = g.time - delaiVagues() + 20; }
+      if (n && g.time - S.derniere > delaiVagues()) vague(false);
       S.nuitAvant = n;
     }
     majBadge();
@@ -2597,6 +2745,23 @@ export default function setup(api) {
   for (const [type, R] of Object.entries(RECRUES)) { const c = carte(gR, type, R.nom, DESC[type] || "", () => recruter(type)); c.cout.textContent = R.cout + " ravit."; cartesRec[type] = c; }
 
   // — Réglages
+  const pA = page("agressivite", "Agressivité");
+  // le bond des coureurs se règle dans Vagues › Évolution de la horde
+  section(pA, "Comportement");
+  inter(pA, "Repérage à longue distance", "agReperage", null, "tirs 70 m, explosions 130 m, véhicules qui roulent, projecteurs");
+  inter(pA, "Charge en meute", "agMeute", null, "le premier qui repère un soldat hurle, la meute à 25 m charge");
+  inter(pA, "Frénésie au sang", "agFrenesie", null, "après une morsure : +30 % de vitesse et de cadence pendant 6 s");
+  inter(pA, "Ne lâchent plus leur proie", "agAcharne", null, "poursuivent le soldat même s'il s'éloigne ou se met à couvert");
+  inter(pA, "Encerclement", "agEncercle", null, "les groupes arrivent par plusieurs côtés");
+  section(pA, "Attaques");
+  inter(pA, "Agrippement", "agAgrippe", null, "un marcheur au contact peut ralentir fortement un soldat 3 s");
+  inter(pA, "Attaque des véhicules", "agVehicules", null, "les infectés s'en prennent aussi aux véhicules");
+  inter(pA, "Grimpeurs", "agGrimpe", null, "franchissent murs bas et sacs de sable au lieu de les casser");
+  section(pA, "Vagues");
+  inter(pA, "Attaques de nuit renforcées", "agNuit", null, "vagues de nuit +30 %, infectés +15 % plus rapides la nuit");
+  inter(pA, "Hordes surprises", "agHorde", null, "toutes les 4 à 8 min, une petite horde surgit sans alerte");
+  pA.append(el("div", "zm-msg", "Difficulté « Furie » (onglet Vagues) : vagues 40 % plus nombreuses, 35 % plus rapprochées, infectés plus résistants et plus rapides."));
+
   const pG = page("reglages", "Réglages");
   section(pG, "Son");
   inter(pG, "Sons des infectés", "sons", () => { if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } });
@@ -2623,7 +2788,7 @@ export default function setup(api) {
     let suite = "";
     const sirene = sireneActive(g);
     if (!sirene) suite = "Pas de sirène : hordes non signalées";
-    else if (S.auto !== "non" && !S.arretVagues && g) suite = S.auto === "nuit" && !nuit() ? "Prochaine vague à la nuit" : "Prochaine vague dans " + Math.max(0, Math.round(S.intervalle - (g.time - S.derniere))) + " s";
+    else if (S.auto !== "non" && !S.arretVagues && g) suite = S.auto === "nuit" && !nuit() ? "Prochaine vague à la nuit" : "Prochaine vague dans " + Math.max(0, Math.round(delaiVagues() - (g.time - S.derniere))) + " s";
     else suite = "Vagues automatiques coupées";
     ligneG.textContent = suite;
     ligneD.innerHTML = ""; ligneD.append(el("span", "zm-pastille", nuit() ? "☾ Nuit" : "☀ Jour"));
@@ -2664,7 +2829,7 @@ export default function setup(api) {
     if (titan) txt += " · " + TYPES[titan._zombie].nom.toUpperCase() + " " + Math.max(0, Math.round(100 * titan.hp / (titan.maxHp || 1))) + " %";
     if (vivantsN === 0 && S.auto !== "non" && !S.arretVagues) {
       if (S.auto === "nuit" && !nuit()) txt += " · prochaine vague à la nuit";
-      else txt += " · prochaine vague dans " + Math.max(0, Math.round(S.intervalle - (g.time - S.derniere))) + " s";
+      else txt += " · prochaine vague dans " + Math.max(0, Math.round(delaiVagues() - (g.time - S.derniere))) + " s";
     }
     badge.textContent = txt;
   };
@@ -2680,13 +2845,13 @@ export default function setup(api) {
   const offs = [];
   try {
     offs.push(api.on("shot", (tireur) => {
-      if (tireur && tireur.side === "friendly" && tireur.pos && !tireur._zombie) noter(tireur.pos.x, tireur.pos.z, 45);
+      if (tireur && tireur.side === "friendly" && tireur.pos && !tireur._zombie) noter(tireur.pos.x, tireur.pos.z, ag("agReperage") ? 70 : 45);
     }));
     offs.push(api.on("blast", (x, z, puissance, jeu, source) => {
       try { evoSouffle(x, z, puissance); } catch (_) {}
       if (source?._zombie || !Number.isFinite(x) || !Number.isFinite(z)) return;
       for (const z2 of vivants) if (z2.alive && Math.hypot(z2.pos.x - x, z2.pos.z - z) < 15) return; // tir sur les infectés eux-mêmes
-      noter(x, z, 90 * Math.max(0.5, Math.min(2, puissance ?? 1)));
+      noter(x, z, (ag("agReperage") ? 130 : 90) * Math.max(0.5, Math.min(2, puissance ?? 1)));
     }));
     offs.push(api.on("structureWrecked", (jeu, st) => {
       const g = g0();
