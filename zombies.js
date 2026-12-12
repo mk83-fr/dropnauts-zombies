@@ -1,4 +1,4 @@
-// Mod Zombies v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
+// Mod Zombies v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -54,17 +54,17 @@ export default function setup(api) {
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
               butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", rampants: "oui", bond: "oui", mutations: "oui", apprentissage: "oui", memoire: {}, themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false,
-              agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", agBreche: "oui", _hordeAt: 0 };
+              agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", agBreche: "oui", ragdoll: "oui", _hordeAt: 0 };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche"];
+  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
     if (r.memoire && typeof r.memoire === "object") for (const [k, v] of Object.entries(r.memoire)) if (Number.isFinite(+v) && +v > 0) S.memoire[k] = Math.round(+v);
-    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (r.projecteurs === "nuit" || r.projecteurs === "toujours") S.projecteurs = r.projecteurs;
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if (["40", "70", "100", "140"].includes(String(r.volume))) S.volume = String(r.volume);
@@ -2508,6 +2508,7 @@ export default function setup(api) {
     const g = g0(); if (!g || !g.enemies) return;
     if (!S._pret) { S._pret = true; S.derniere = g.time; }
     suivrePartie(g);
+    try { brancherRagdoll(g); } catch (_) {}
     { const sig = CHAMPS_PROG.map(k => S[k]).join(","); if (sig !== S._progSig) { S._progSig = sig; ecrireProg(); } }
     restaurerRalentis(g);
     brancherJet(g);
@@ -2856,6 +2857,7 @@ export default function setup(api) {
 
   const pG = page("reglages", "Réglages");
   section(pG, "Son");
+  inter(pG, "Chutes réalistes", "ragdoll", null, "à la mort, les infectés s'effondrent comme des pantins (genoux, rebond, membres)");
   inter(pG, "Sons des infectés", "sons", () => { if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } });
   liste(pG, "Volume", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; });
   inter(pG, "Son de la sirène d'alerte", "sonSirene", () => { if (S.sonSirene !== "oui") arreterSirene(); }, "vrai signal national d'alerte");
@@ -3163,12 +3165,156 @@ export default function setup(api) {
       if (wd && wd.textContent !== T[0]) { wd.textContent = T[0]; if (T[0].length > 10) { wd.style.fontSize = "10.5px"; wd.style.letterSpacing = "-0.2px"; } }
     }
   };
+  // ============ CHUTES RÉALISTES (ragdoll procédural, 0.33) ============
+  // À la mort, le jeu bascule le corps d'un bloc (« raide comme une planche »). Pour les infectés, on prend la main
+  // sur la chute : genoux qui lâchent, bascule avec la gravité, rebond à l'impact, tronc et membres qui ballottent
+  // sur des ressorts amortis, puis pose inerte tirée au hasard. Le jeu garde la glissade, le sang et les sons.
+  // Le corps n'est figé (mis en commun par le jeu) qu'une fois la chute terminée.
+  let ecritRag = false;   // vrai pendant nos propres écritures dans les verrous
+  const verrouRot = (obj) => {
+    const r = obj?.rotation; if (!r) return null;
+    if (r._zv) { r._zv.on = true; return r._zv; }
+    const st = { on: true };
+    for (const k of ["x", "z"]) {
+      Object.defineProperty(r, k, { configurable: true,
+        get() { return this["_" + k]; },
+        set(v) { if (st.on && !ecritRag) return; this["_" + k] = v; this._onChangeCallback?.(); } });
+    }
+    const set0 = r.set;
+    r.set = function (x, y, z, o) {
+      if (!st.on || ecritRag) return set0.call(this, x, y, z, o);
+      if (y !== undefined) this._y = y;          // le jeu garde la main sur l'orientation (y)
+      if (o !== undefined) this._order = o;
+      this._onChangeCallback?.(); return this;
+    };
+    r._zv = st; return st;
+  };
+  const verrouY = (obj) => {
+    const p = obj?.position; if (!p) return null;
+    if (p._zv) { p._zv.on = true; return p._zv; }
+    const st = { on: true }; let vy = p.y;
+    Object.defineProperty(p, "y", { configurable: true, get() { return vy; }, set(v) { if (st.on && !ecritRag) return; vy = v; } });
+    p._zv = st; return st;
+  };
+  const aleaR = (a, b) => a + Math.random() * (b - a);
+  const ragdolls = new Set();
+  const poseInerte = (R) => ({
+    upX: aleaR(-0.35, 0.3), upZ: aleaR(-0.4, 0.4),
+    jgX: aleaR(-0.6, 0.3), jgZ: aleaR(0.05, 0.45), jdX: aleaR(-0.6, 0.3), jdZ: aleaR(-0.45, -0.05),
+    bgX: aleaR(-3.0, -0.2), bgZ: aleaR(0.2, 1.5), bdX: aleaR(-3.0, -0.2), bdZ: aleaR(-1.5, -0.2),
+  });
+  const ARTIC = [["up", "upper"], ["jg", "legL"], ["jd", "legR"], ["bg", "brasG"], ["bd", "brasD"]];
+  const objArtic = (e, nom) => nom === "brasG" || nom === "brasD" ? e._zm?.[nom] : e.body?.[nom];
+  const demarrerRag = (g, kc, e) => {
+    if (!e?.mesh || !e.body?.upper || !e._zm || e._zRag || BOSS.has(e._zombie) || e._zRampant) return;
+    const l = kc?.bodies?.get?.(e);
+    if (l) { l.variant = null; l.crawlLeft = 0; l.crawler = false; }   // nos chutes remplacent « buckle », « slump », « dying »
+    const R = { t: 0, lastT: g.time, air: !!l?.air, th: e.mesh.rotation.x || 0, thv: aleaR(0.6, 1.6), rebonds: 0, pose: false, posee: -1,
+      buckle: !l?.air && Math.random() < 0.5, y0: e.mesh.position.y, rzF: aleaR(-0.35, 0.35), j: {}, cible: null, fini: false, flail: 0 };
+    for (const [k, nom] of ARTIC) {
+      const o = objArtic(e, nom); if (!o) continue;
+      R.j[k + "X"] = { a: o.rotation.x, v: 0 }; R.j[k + "Z"] = { a: o.rotation.z, v: 0 };
+    }
+    R.cible = poseInerte(R);
+    R.vm = R.air ? null : { r: verrouRot(e.mesh), y: verrouY(e.mesh) };
+    for (const nom of ["upper", "legL", "legR"]) verrouRot(e.body[nom]);
+    e._zRag = R; ragdolls.add(e);
+  };
+  const relacherRag = (e) => {
+    const R = e._zRag; if (!R) return;
+    for (const o of [e.mesh, e.body?.upper, e.body?.legL, e.body?.legR]) { if (o?.rotation?._zv) o.rotation._zv.on = false; }
+    if (e.mesh?.position?._zv) e.mesh.position._zv.on = false;
+    R.fini = true; ragdolls.delete(e);
+  };
+  const ecrire = (o, x, z) => { if (!o) return; ecritRag = true; try { o.rotation.x = x; o.rotation.z = z; } finally { ecritRag = false; } };
+  const pasRag = (e, R, dt, kc) => {
+    const l = kc?.bodies?.get?.(e);
+    // projeté par une explosion : le jeu gère le vol, nous les membres
+    if (l?.air && !R.air) { R.air = true; if (R.vm) { R.vm.r.on = false; R.vm.y.on = false; } }
+    if (R.air && !l?.air) { R.air = false; R.pose = true; R.posee = R.t; R.cible = poseInerte(R); for (const k in R.j) R.j[k].v += aleaR(-5, 5); }
+    R.t += dt;
+    const PI2 = Math.PI / 2;
+    let T = R.cible, k = 70, c = 8;
+    if (!R.air && R.vm) {
+      if (R.buckle && R.t < 0.24) {                               // les genoux lâchent d'abord
+        const f = R.t / 0.24;
+        R.dy = -0.3 * f * f; R.th = Math.min(R.th + 0.4 * dt, 0.15);
+        T = { ...R.cible, jgX: -1.25, jdX: -1.2, upX: 0.35 }; k = 90;
+      } else if (!R.pose) {                                        // bascule sous la gravité
+        const acc = 9.5 * Math.sin(Math.max(R.th, 0.06)) + 1.6;
+        R.thv += acc * dt; R.th += R.thv * dt;
+        R.j.upX && (R.j.upX.v -= acc * 0.35 * dt);                  // le tronc traîne derrière
+        if (R.th >= PI2) {
+          R.th = PI2;
+          const choc = Math.min(1.5, R.thv / 4);
+          if (R.thv > 1.6 && R.rebonds < 2) { R.thv = -R.thv * 0.22; R.rebonds++; }
+          else { R.thv = 0; R.pose = true; R.posee = R.t; }
+          // impact : le tronc claque, bras et jambes rebondissent
+          if (R.j.upX) R.j.upX.v += aleaR(2.5, 5) * choc;
+          for (const kk of ["bgX", "bgZ", "bdX", "bdZ"]) if (R.j[kk]) R.j[kk].v += aleaR(-9, 9) * choc;
+          for (const kk of ["jgX", "jdX", "jgZ", "jdZ"]) if (R.j[kk]) R.j[kk].v += aleaR(-3, 3) * choc;
+        }
+        T = R.th < 1.1 ? { ...R.cible, bgX: -2.3, bdX: -2.2, jgX: R.buckle ? -0.8 : -0.25, jdX: R.buckle ? -0.7 : -0.15 } : R.cible;   // réflexe : les bras se tendent
+        R.dy = (R.dy || 0) * Math.max(0, 1 - 3 * dt);
+      }
+      const f = Math.max(0, Math.min(1, R.th / PI2));
+      ecritRag = true;
+      try { e.mesh.rotation.x = R.th; e.mesh.rotation.z = R.rzF * f; e.mesh.position.y = R.y0 + (R.dy || 0) * (1 - f); } finally { ecritRag = false; }
+    } else if (R.air) {                                            // en vol : les membres battent
+      if ((R.flail -= dt) <= 0) { R.flail = 0.15; R.cible = poseInerte(R); }
+      k = 45; c = 5;
+    }
+    if (R.pose && R.t - R.posee > 0.7) c = 16;                     // le corps se calme
+    // ressorts amortis (pas fixes de 1/120 s pour rester stable)
+    let reste = dt;
+    while (reste > 1e-4) {
+      const h = Math.min(reste, 1 / 120); reste -= h;
+      for (const kk in R.j) { const J = R.j[kk], tgt = T[kk]; if (tgt === undefined) continue; J.v += (k * (tgt - J.a) - c * J.v) * h; J.a += J.v * h; }
+    }
+    for (const [kk, nom] of ARTIC) if (R.j[kk + "X"]) ecrire(objArtic(e, nom), R.j[kk + "X"].a, R.j[kk + "Z"].a);
+    if (R.pose && R.t - R.posee > 1.3 && !R.air) R.fini = true;   // pose finale gardée (verrous en place)
+  };
+  const animerRagdolls = (g) => {
+    if (!ragdolls.size) return;
+    const kc = g.pr?.__kc;
+    for (const e of ragdolls) {
+      const R = e._zRag;
+      if (!R || e.alive || e.gone || e.buried || e.carriedBy || e.burialWorker) { relacherRag(e); continue; }
+      if (R.fini) { if (kc?.bodies?.get?.(e)?.air) { R.fini = false; R.lastT = g.time; } else continue; }   // cadavre soufflé par une explosion : ça repart
+      const dt = Math.max(0, Math.min(0.1, g.time - R.lastT)); R.lastT = g.time;
+      if (dt > 0) try { pasRag(e, R, dt, kc); } catch (err) { relacherRag(e); if (!S._errRag) { S._errRag = 1; console.warn("[zombies] ragdoll", err); } }
+    }
+  };
+  // branchement sur le système de chutes du jeu (vérifié chaque seconde : il peut être recréé)
+  const brancherRagdoll = (g) => {
+    const kc = g.pr?.__kc;
+    if (!kc || kc._zRagHook || typeof kc.onFall !== "function") return;
+    const onFall0 = kc.onFall, poolNext0 = kc.poolNext;
+    kc.onFall = function (s, t, mort) {
+      const r = onFall0.apply(this, arguments);
+      try { if (mort && s?._zombie && S.ragdoll === "oui") demarrerRag(g0() || g, this, s); } catch (err) { console.warn("[zombies] ragdoll", err); }
+      return r;
+    };
+    // le jeu fige les cadavres (géométrie commune) : on attend la fin de nos chutes
+    if (typeof poolNext0 === "function") kc.poolNext = function (s) {
+      const q = this.poolQ;
+      if (q && q.length) {
+        let n = q.length;
+        while (n-- > 0 && q[0]?._zRag && !q[0]._zRag.fini) q.push(q.shift());
+        if (q[0]?._zRag && !q[0]._zRag.fini) return;
+      }
+      return poolNext0.call(this, s);
+    };
+    kc._zRagHook = true;
+  };
+
   let arretFps = false, fpsN = 0, fpsT = performance.now();
   const boucleFps = () => {
     if (arretFps) return;
     fpsN++;
     const gj = g0();
     if (gj) for (const u of gj.units) if (u._zSoins && u.mesh?.visible) cacher(u, true);
+    if (gj) try { animerRagdolls(gj); } catch (err) { if (!S._errRag) { S._errRag = 1; console.warn("[zombies] ragdoll", err); } }
     if (gj) try { gererPortails(gj); } catch (err) { console.warn("[zombies] portail", err); }
     if (gj) try { animerTours(gj); } catch (err) { console.warn("[zombies] projecteur", err); }
     if (gj) try { animerLargage(gj); } catch (err) { console.warn("[zombies] hélicoptère", err); }
