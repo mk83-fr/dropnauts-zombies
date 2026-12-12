@@ -1408,3 +1408,104 @@ export function installerModeleJJ(e, Z, Texture) {
   e._zm = z;
   return true;
 }
+
+// ============ MODÈLES ANIMÉS « POLYART ZOMBIES » (0.37) ============
+// « Polyart Zombies with Animations Free Pack » par Denys Almaral (licence Sketchfab Standard) :
+// https://sketchfab.com/3d-models/polyart-zombies-with-animations-free-pack-d9bcfdd88f5348549bc947226af7c314
+// 10 zombies à squelette (biped 3ds Max), convertis hors ligne : tournés vers +z, 1,75 m. Les animations
+// (2 marches, repos, attaque) sont partagées entre tous les zombies par le nom des os.
+const f32 = (s) => new Float32Array(b64(s)), u8 = (s) => new Uint8Array(b64(s)), u16 = (s) => new Uint16Array(b64(s)), i16 = (s) => new Int16Array(b64(s));
+export async function chargerPA(base) {
+  const r = await fetch(new URL("modeles/pa/zombies.json", base).href);
+  if (!r.ok) throw new Error("modèles Polyart : " + r.status);
+  const d = await r.json();
+  const img = new Image(); img.crossOrigin = "anonymous"; img.src = new URL("modeles/pa/" + d.tex, base).href;
+  await img.decode().catch(() => {});
+  const clips = {};
+  for (const [nom, c] of Object.entries(d.clips)) {
+    const tra = {}; for (const [k, v] of Object.entries(c.tra || {})) tra[k] = f32(v);
+    clips[nom] = { nom, fps: c.fps, n: c.n, os: c.os, rot: i16(c.rot), tra, ref: c.ref || {}, vitesse: c.vitesse || 1 };
+  }
+  const zombies = d.zombies.map(z => {
+    const n8 = new Int8Array(b64(z.nor)), nor = new Float32Array(n8.length); for (let i = 0; i < n8.length; i++) nor[i] = n8[i] / 127;
+    const w8 = u8(z.jw), jw = new Float32Array(w8.length); for (let i = 0; i < w8.length; i++) jw[i] = w8[i] / 255;
+    return { nom: z.nom, os: z.os, pos: f32(z.pos), nor, uv: f32(z.uv), ji: Uint16Array.from(u8(z.ji)), jw, idx: u16(z.idx), geo: null, cartes: {} };
+  });
+  return { credit: d.credit, img, clips, zombies, mat: null };
+}
+// outils = { SkinnedMesh, Skeleton, Texture } (classes du moteur du jeu)
+export function installerModelePA(e, Z, PA, outils) {
+  const b = e.body, racine = e.mesh;
+  if (!b || !b.upper || !racine || !Z || !outils?.SkinnedMesh || !outils?.Skeleton || !outils?.Texture) return false;
+  const ref = b.upper.children.find(o => o.isMesh && o.geometry && o.material) || b.upper.children[0];
+  if (!ref?.geometry || !ref.material) return false;
+  const G = ref.geometry.constructor, A = ref.geometry.attributes.position.constructor, Grp = b.upper.constructor, M4 = racine.matrix.constructor;
+  if (!Z.geo) {
+    const g = new G();
+    g.setAttribute("position", new A(Z.pos, 3)); g.setAttribute("normal", new A(Z.nor, 3)); g.setAttribute("uv", new A(Z.uv, 2));
+    g.setAttribute("skinIndex", new A(Z.ji, 4)); g.setAttribute("skinWeight", new A(Z.jw, 4));
+    g.setIndex(new A(Z.idx, 1));
+    Z.geo = g;
+    Z.inverses = Z.os.map(o => new M4().fromArray(o.inv));
+  }
+  if (!PA.mat) {
+    const tex = new outils.Texture(PA.img); tex.flipY = false; tex.colorSpace = "srgb"; tex.needsUpdate = true;
+    const base = Array.isArray(ref.material) ? ref.material[0] : ref.material;
+    const m = base.clone(); m.vertexColors = false; m.map = tex; if (m.color) m.color.setHex(0xffffff); if (m.emissive) m.emissive.setHex(0x000000); m.needsUpdate = true;
+    PA.mat = m;
+  }
+  const os = Z.os.map(o => { const n = new Grp(); n.position.set(o.t[0], o.t[1], o.t[2]); n.quaternion.set(o.q[0], o.q[1], o.q[2], o.q[3]); n.scale.set(o.s[0], o.s[1], o.s[2]); n.name = o.n; return n; });
+  const boite = new Grp(); boite.name = "zombie-polyart";
+  Z.os.forEach((o, k) => { (o.p < 0 ? boite : os[o.p]).add(os[k]); });
+  const sm = new outils.SkinnedMesh(Z.geo, PA.mat);
+  sm.frustumCulled = false; sm.castShadow = false; sm.receiveShadow = false;
+  boite.add(sm);
+  racine.add(boite);
+  boite.updateMatrixWorld(true);
+  sm.bind(new outils.Skeleton(os, Z.inverses), new M4());
+  // cacher les maillages du soldat d'origine (le squelette du jeu continue de tourner, invisible)
+  racine.traverse(o => { if (o.isMesh && o !== sm) o.visible = false; });
+  const leurre = () => new Grp();
+  e._zm = { pa: { Z, os, boite, sm, t: Math.random() * 7, mode: "marche", prec: null, fondu: 1, clip: Math.random() < 0.5 ? "marche1" : "marche2" },
+    corps: sm, lueur: null, brasG: leurre(), brasD: leurre(), jambeG: leurre(), jambeD: leurre() };
+  return true;
+}
+const carteOs = (Z, clip) => Z.cartes[clip.nom] || (Z.cartes[clip.nom] = clip.os.map(n => Z.os.findIndex(o => o.n === n)));
+// pose d'une animation à l'instant t dans un tampon de quaternions (4 par os) + translation du bassin
+const poser = (Z, clip, t, Q, T) => {
+  const f = (t * clip.fps) % (clip.n - 1), i0 = Math.floor(f), i1 = i0 + 1, a = f - i0, nb = clip.os.length, carte = carteOs(Z, clip), R = clip.rot;
+  for (let k = 0; k < nb; k++) {
+    const os = carte[k]; if (os < 0) continue;
+    const o0 = (i0 * nb + k) * 4, o1 = (i1 * nb + k) * 4;
+    let x1 = R[o1], y1 = R[o1 + 1], z1 = R[o1 + 2], w1 = R[o1 + 3];
+    const x0 = R[o0], y0 = R[o0 + 1], z0 = R[o0 + 2], w0 = R[o0 + 3];
+    if (x0 * x1 + y0 * y1 + z0 * z1 + w0 * w1 < 0) { x1 = -x1; y1 = -y1; z1 = -z1; w1 = -w1; }
+    Q[os * 4] = x0 + (x1 - x0) * a; Q[os * 4 + 1] = y0 + (y1 - y0) * a; Q[os * 4 + 2] = z0 + (z1 - z0) * a; Q[os * 4 + 3] = w0 + (w1 - w0) * a;
+  }
+  const tr = clip.tra["root/bip"];
+  if (tr) { const kb = Z.os.findIndex(o => o.n === "root/bip"); if (kb >= 0) { const ref = Z.os[kb], L = Math.hypot(ref.t[0], ref.t[1], ref.t[2]) / (clip.ref["root/bip"] || 1); T[0] = kb; T[1] = (tr[i0 * 3] + (tr[i1 * 3] - tr[i0 * 3]) * a) * L; T[2] = (tr[i0 * 3 + 1] + (tr[i1 * 3 + 1] - tr[i0 * 3 + 1]) * a) * L; T[3] = (tr[i0 * 3 + 2] + (tr[i1 * 3 + 2] - tr[i0 * 3 + 2]) * a) * L; } }
+};
+const QA = new Float32Array(256), QB = new Float32Array(256), TA = new Float32Array(4), TB = new Float32Array(4);
+// mode : "marche" | "repos" | "attaque" ; vitesse : m/s du zombie (cadence de la marche)
+export function animerPA(e, PA, dt, mode, vitesse) {
+  const S = e._zm?.pa; if (!S) return;
+  if (mode !== S.mode) { S.prec = { clip: S.mode === "marche" ? S.clip : S.mode, t: S.t }; S.mode = mode; S.fondu = 0; if (mode !== "marche") S.t = 0; }
+  const nomClip = mode === "marche" ? S.clip : mode, clip = PA.clips[nomClip]; if (!clip) return;
+  const taux = mode === "marche" ? Math.max(0.5, Math.min(2.4, (vitesse || clip.vitesse) / clip.vitesse)) : 1;
+  S.t += dt * taux; S.fondu = Math.min(1, S.fondu + dt / 0.25);
+  const Z = S.Z, nb = Z.os.length;
+  for (let k = 0; k < nb; k++) { const q = Z.os[k].q; QA[k * 4] = q[0] * 32767; QA[k * 4 + 1] = q[1] * 32767; QA[k * 4 + 2] = q[2] * 32767; QA[k * 4 + 3] = q[3] * 32767; }
+  TA[0] = -1; poser(Z, clip, S.t, QA, TA);
+  if (S.fondu < 1 && S.prec && PA.clips[S.prec.clip]) {
+    for (let k = 0; k < nb; k++) { const q = Z.os[k].q; QB[k * 4] = q[0] * 32767; QB[k * 4 + 1] = q[1] * 32767; QB[k * 4 + 2] = q[2] * 32767; QB[k * 4 + 3] = q[3] * 32767; }
+    TB[0] = -1; S.prec.t += dt; poser(Z, PA.clips[S.prec.clip], S.prec.t, QB, TB);
+    const w = S.fondu;
+    for (let i = 0; i < nb * 4; i += 4) { if (QA[i] * QB[i] + QA[i + 1] * QB[i + 1] + QA[i + 2] * QB[i + 2] + QA[i + 3] * QB[i + 3] < 0) { QB[i] = -QB[i]; QB[i + 1] = -QB[i + 1]; QB[i + 2] = -QB[i + 2]; QB[i + 3] = -QB[i + 3]; } for (let c = 0; c < 4; c++) QA[i + c] = QB[i + c] + (QA[i + c] - QB[i + c]) * w; }
+    if (TA[0] >= 0 && TB[0] >= 0) for (let c = 1; c < 4; c++) TA[c] = TB[c] + (TA[c] - TB[c]) * w;
+  }
+  for (let k = 0; k < nb; k++) {
+    const x = QA[k * 4], y = QA[k * 4 + 1], z = QA[k * 4 + 2], w = QA[k * 4 + 3], l = Math.hypot(x, y, z, w) || 1;
+    S.os[k].quaternion.set(x / l, y / l, z / l, w / l);
+  }
+  if (TA[0] >= 0) S.os[TA[0]].position.set(TA[1], TA[2], TA[3]);
+}
