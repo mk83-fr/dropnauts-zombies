@@ -1571,7 +1571,8 @@ export default function setup(api) {
   // ============ LARGAGE DE RAVITAILLEMENT ============
   // Un hélicoptère MED-EVAC traverse la carte, largue une caisse sous parachute près de la base ;
   // au sol, un fumigène vert la signale. Le premier allié qui la touche la récupère
-  // (ravitaillement ou renfort gratuit) ; si des infectés l'atteignent d'abord, ils la détruisent.
+  // (ravitaillement uniquement, aucun soldat) ; si des infectés l'atteignent d'abord, ils la détruisent.
+  // Les largages n'ont lieu que pendant une vague lancée.
   let LARG = null;
   const ALT_HELICO = 26, CABLE = 6;
   const directionTexte = (dx, dz) => {
@@ -1593,6 +1594,7 @@ export default function setup(api) {
   };
   const lancerLargage = (g, force = false) => {
     if (LARG && LARG.g === g) { S.msg = "Un largage est déjà en cours."; return false; }
+    if (!vagueEnCours) { S.msg = "Les largages n'arrivent que pendant une vague : lancez une vague d'abord."; return false; }
     if (LARG) nettoyerLargage();
     if (!FORGE) { S.msg = "Largage indisponible (modèles 3D non chargés)."; return false; }
     const c = centreBase(g); if (!c) { S.msg = "Aucune base ni unité alliée : largage impossible."; return false; }
@@ -1674,17 +1676,10 @@ export default function setup(api) {
   };
   const recompenserLargage = (g, u) => {
     const L = LARG;
-    const libres = Object.keys(RECRUES).filter(t => g.units.filter(v => v.alive && typeRecrue(v) === t).length < MAX_RECRUES);
-    let txt;
-    if (g.fob && (Math.random() < 0.6 || !libres.length || !classeSoldat(g))) {
-      const n = Math.round(30 + 8 * Math.min(10, S.vague) + Math.random() * 20);
-      g.fob.supply = (g.fob.supply || 0) + n;
-      txt = nomUnite(u) + " récupère la caisse : +" + n + " ravitaillements !";
-    } else {
-      const type = libres[Math.floor(Math.random() * libres.length)];
-      try { const r = creerRecrue(g, type, L.x + 1.5, L.z); txt = nomUnite(u) + " récupère la caisse : renfort gratuit, " + r.name + " rejoint vos troupes !"; }
-      catch (_) { const n = 50; if (g.fob) g.fob.supply = (g.fob.supply || 0) + n; txt = nomUnite(u) + " récupère la caisse : +" + n + " ravitaillements !"; }
-    }
+    // la caisse ne contient que du ravitaillement (plus de soldat en renfort)
+    const n = Math.round(30 + 8 * Math.min(10, S.vague) + Math.random() * 20);
+    if (g.fob) g.fob.supply = (g.fob.supply || 0) + n;
+    const txt = nomUnite(u) + " récupère la caisse : +" + n + " ravitaillements !";
     try { g.fx?.glow?.spawn({ x: L.x, y: 1.2, z: L.z, vx: 0, vy: 1, vz: 0, life: 1.2, s0: 1.6, s1: 0.4, a: 0.8, c0: [0.4, 1, 0.5] }); } catch (_) {}
     S.msg = txt; try { g.alert?.(txt, "warn", 5); } catch (_) {}
   };
@@ -1692,7 +1687,9 @@ export default function setup(api) {
     if (LARG && LARG.g !== g) nettoyerLargage();
     if (!LARG) {
       if (S.largage !== "oui" || !FORGE) return;
-      if (!S.largageAt || S.largageAt > g.time + 400) { S.largageAt = g.time + 120; return; }   // premier largage 2 min après le chargement
+      // largages seulement pendant une vague : rien entre les vagues
+      if (!vagueEnCours) { S.largageAt = 0; return; }
+      if (!S.largageAt || S.largageAt > g.time + 400) { S.largageAt = g.time + 20 + Math.random() * 25; return; }   // premier largage 20 à 45 s après le début de la vague
       if (g.time >= S.largageAt && ciblesAmies(g).some(u => !u.civilian)) lancerLargage(g);
       return;
     }
@@ -3298,12 +3295,12 @@ export default function setup(api) {
   [4, 8, 6, 5].forEach((c, i) => { actions[i].cout.textContent = c + " ravit."; actions[i]._cout = c; });
   section(pD, "Ravitaillement");
   const gL = el("div", "zm-cartes"); pD.append(gL);
-  const cLarg = carte(gL, "largage", "Appeler un largage", "Hélicoptère MED-EVAC : caisse sous parachute, fumée verte.", () => { const g = g0(); if (g) S.msg = lancerLargage(g, true) ? "Hélicoptère en route : suivez la fumée verte." : (S.msg || "Largage impossible pour l'instant."); });
+  const cLarg = carte(gL, "largage", "Appeler un largage", "Pendant une vague : caisse de ravitaillement sous parachute, fumée verte.", () => { const g = g0(); if (g) S.msg = lancerLargage(g, true) ? "Hélicoptère en route : suivez la fumée verte." : (S.msg || "Largage impossible pour l'instant."); });
   cLarg.cout.textContent = "gratuit";
   const cEnvoi = carte(gL, "infirmier", "Envoyer un soldat", "Votre soldat le plus proche va chercher la caisse au sol.", envoyerChercher);
   cEnvoi.c.querySelector?.("svg path")?.setAttribute?.("d", "M5 12h12M13 7l5 5-5 5M5 5v14");
   cEnvoi.cout.textContent = "";
-  inter(pD, "Largages automatiques", "largage", () => { const g = g0(); if (g) S.largageAt = g.time + 60; }, "toutes les 3 à 5 min");
+  inter(pD, "Largages automatiques", "largage", () => { const g = g0(); if (g) S.largageAt = g.time + 60; }, "pendant les vagues, puis toutes les 3 à 5 min");
   section(pD, "Bâtiments");
   inter(pD, "Projecteurs des miradors", "projecteurs", null, "allumés en permanence (sinon : la nuit)", ["toujours", "nuit"]);
   inter(pD, "Infectés vers l'hôpital", "hopital", null, "ils vont seuls se faire soigner");
@@ -3399,7 +3396,8 @@ export default function setup(api) {
     cLarg.note.textContent = LARG ? "en cours" : "";
     cEnvoi.c.disabled = !(LARG && LARG.pose);
     cEnvoi.note.textContent = LARG && LARG.pose ? "caisse au sol" : "pas de caisse";
-    cLarg.c.disabled = !!LARG;
+    cLarg.c.disabled = !!LARG || !vagueEnCours;
+    if (!LARG && !vagueEnCours) cLarg.note.textContent = "hors vague";
     const nRec = g ? g.units.filter(u => u.alive && typeRecrue(u)).length : 0;
     piedG.textContent = "Survécues " + S.survecues + " · record " + S.record + " · total tués " + S.tuesTotal + " · recrues " + nRec;
     piedD.textContent = "plafond " + MAX_VIVANTS + " · " + S.fps + " i/s";
