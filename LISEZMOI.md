@@ -1,4 +1,4 @@
-# Dropnauts : mod Zombies (v0.38.1)
+# Dropnauts : Infestation Z (v0.38.1)
 
 Hordes d'infectés hostiles avec cibles humaines et bâtiments, variantes spatiales, infection et équipement de survie. Mod de Mickael, séparé de la traduction et du menu de triche. Tout reste dans le mod zombie.
 

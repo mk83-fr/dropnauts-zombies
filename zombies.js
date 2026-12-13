@@ -3228,7 +3228,7 @@ export default function setup(api) {
   // en-tête
   const tete = el("div", "zm-tete");
   const logo = el("div", "zm-logo", "☣");
-  const tt = el("div"); tt.append(el("div", "zm-titre", "ZOMBIES"), el("div", "zm-sous", "Mod d'invasion · touche F7"));
+  const tt = el("div"); tt.append(el("div", "zm-titre", "INFESTATION Z"), el("div", "zm-sous", "Mod d'invasion · touche F7"));
   const fermer = el("button", "zm-fermer", "✕"); fermer.title = "Fermer (F7)";
   fermer.onclick = (ev) => { ev.stopPropagation(); p.style.display = "none"; };
   tete.append(logo, tt, fermer);
