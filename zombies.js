@@ -1,4 +1,4 @@
-// Mod Zombies v0.37.0 : marcheurs animés (Polyart Zombies, Denys Almaral) ; v0.36.0 : modèles low-poly de Jungle Jim (CC BY 4.0) ; v0.35.0 : soldat antichar, file d'attente de recrutement ; v0.34.0 : caserne militaire (soldats de base, ligne façon Motor Pool) ; v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
+// Mod Zombies v0.38.0 : démembrement (bras et jambes arrachés, jets de sang, gibs, taches) ; v0.37.0 : marcheurs animés (Polyart Zombies, Denys Almaral) ; v0.36.0 : modèles low-poly de Jungle Jim (CC BY 4.0) ; v0.35.0 : soldat antichar, file d'attente de recrutement ; v0.34.0 : caserne militaire (soldats de base, ligne façon Motor Pool) ; v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
@@ -55,17 +55,18 @@ export default function setup(api) {
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
               butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", rampants: "oui", bond: "oui", mutations: "oui", apprentissage: "oui", memoire: {}, themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false,
-              agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", agBreche: "oui", ragdoll: "oui", modeleJJ: "oui", modelePA: "oui", _hordeAt: 0 };
+              agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", agBreche: "oui", ragdoll: "oui", modeleJJ: "oui", modelePA: "oui", gore: "oui", goreNiv: "1", _hordeAt: 0 };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA"];
+  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA", "gore", "goreNiv"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
     if (r.memoire && typeof r.memoire === "object") for (const [k, v] of Object.entries(r.memoire)) if (Number.isFinite(+v) && +v > 0) S.memoire[k] = Math.round(+v);
-    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA", "gore"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    if (["0.4", "1", "1.8"].includes(String(r.goreNiv))) S.goreNiv = String(r.goreNiv);
     if (r.projecteurs === "nuit" || r.projecteurs === "toujours") S.projecteurs = r.projecteurs;
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
     if (["40", "70", "100", "140"].includes(String(r.volume))) S.volume = String(r.volume);
@@ -174,7 +175,8 @@ export default function setup(api) {
         if (tenue === "tireur" && BOSS.has(this._zombie)) coeff *= 2;
         if (src?.weaponKey === "rpg" && src.recruitedVia === "caserne" && !src.sidearm && (BOSS.has(this._zombie) || this._zombie === "colosse")) coeff *= this._zombie === "colosse" ? 5 : 3;   // antichar : roquettes ×3 (le Colosse encaisse d'habitude ×0,55)           // tireur d'élite : dégâts doublés sur les boss
         if (tenue === "lanceflammes" || src?.w?.cls === "flamer") this._zBrule = g.time; // tué par les flammes : le corps est brûlé
-        try { coeff *= evoCoeff(g, this, src); if (evoRampant(g, this, amount * coeff, args[1])) return; } catch (err) { console.warn("[zombies] évolution", err); }
+        try { coeff *= evoCoeff(g, this, src); if (evoRampant(g, this, amount * coeff, args[1], src)) return; } catch (err) { console.warn("[zombies] évolution", err); }
+        try { goreCoup(g, this, amount * coeff, args[1], src); } catch (err) { if (!S._errGore) { S._errGore = 1; console.warn("[zombies] démembrement", err); } }
         return damageBase.call(this, amount * coeff, src, ...args);
       };
     }
@@ -224,6 +226,45 @@ export default function setup(api) {
     m.chargerJJ?.(import.meta.url).then(d => { JJ = d; }).catch(err => console.warn("[zombies] modèles Jungle Jim", err));
     m.chargerPA?.(import.meta.url).then(async d => { OUTILS_PA = await chargerOutilsPA().catch(() => null); PA = d; if (!OUTILS_PA) console.warn("[zombies] modèles animés : classes du moteur introuvables"); }).catch(err => console.warn("[zombies] modèles Polyart", err));
   }).catch(err => console.warn("[zombies] modèle", err)); } catch (err) { console.warn("[zombies] modèle", err); }
+  // démembrement (0.38) : module chargé en arrière-plan ; s'il manque, le mod continue sans
+  let GOREMOD = null, GORE = null;
+  try { import(new URL("demembrement.js", import.meta.url).href + "?v=" + Date.now()).then(m => { GOREMOD = m; }).catch(err => console.warn("[zombies] démembrement", err)); } catch (err) { console.warn("[zombies] démembrement", err); }
+  const goreDe = (g) => {
+    if (S.gore !== "oui" || !GOREMOD?.creerDemembrementJeu || !g?.scene) return null;
+    if (GORE && GORE.scene === g.scene) return GORE;
+    const T = trouverTexture(g); if (!T) return null;
+    GORE = GOREMOD.creerDemembrementJeu(g.scene, T, { sol: 0, niveau: +S.goreNiv || 1, hauteur: (x, z) => g.fx?.gAt?.(x, z) });
+    return GORE;
+  };
+  // détache un membre d'un infecté (bras : maillage d'épaule ; jambe : maillage de jambe). Un maillage vide prend sa place pour que les animations du jeu continuent sans erreur.
+  const couperZ = (g, e, nom, dir, force) => {
+    const G = goreDe(g); const m = e?._zm?.[nom]; if (!G || !m || !m.parent || m.userData?.ph) return false;
+    const bras = nom === "brasG" || nom === "brasD", k = e.mesh?.scale?.y || 1, parent = m.parent;
+    const rem = new G.Mesh(G.geoVide, G.matVide); rem.position.copy(m.position); rem.rotation.copy(m.rotation); rem.scale.copy(m.scale); parent.add(rem);
+    const d = dir ? new G.V3(dir.x, 0.3, dir.z) : undefined;
+    const ok = G.couper(m, { dir: d, force, long: (bras ? 0.7 : 0.9) * k, larg: (bras ? 0.13 : 0.18) * k });
+    if (ok) e._zm[nom] = rem; else parent.remove(rem);
+    return ok;
+  };
+  const dirCoup = (e, src) => { const p = src?.pos; if (!p || !e?.pos) return null; const dx = e.pos.x - p.x, dz = e.pos.z - p.z, l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l }; };
+  // coups mortels, explosions et tirs aux jambes : un ou plusieurs membres partent (infectés seulement)
+  const goreCoup = (g, e, deg, opts, src) => {
+    if (S.gore !== "oui" || !e._zm || !e.alive || e._zRampant || BOSS.has(e._zombie) || e._zombie === "explosif") return;
+    const pv = e.maxHp || 1, mortel = e.hp - deg <= 0, gros = deg >= 0.35 * pv, souffle = souffleRecent(g, e), jambe = opts?.zone === "leg";
+    const chance = souffle && deg >= 0.2 * pv ? 0.7 : mortel && jambe ? 0.5 : mortel && gros ? 0.45 : jambe && deg >= 0.3 * pv ? 0.25 : gros ? 0.1 : 0;
+    if (Math.random() >= chance) return;
+    const dispo = ["brasG", "brasD", "jambeG", "jambeD"].filter(n => e._zm[n] && !e._zm[n].userData?.ph && e._zm[n].parent);
+    if (!dispo.length) return;
+    let nb = souffle ? 1 + Math.floor(Math.random() * 3) : 1;
+    const prefs = jambe ? dispo.filter(n => n.startsWith("jambe")) : dispo;
+    const dir = dirCoup(e, src), force = souffle ? 7 : 4.5;
+    for (let i = 0; i < nb && dispo.length; i++) {
+      const pool = (i === 0 && prefs.length ? prefs : dispo);
+      const n = pool[Math.floor(Math.random() * pool.length)];
+      dispo.splice(dispo.indexOf(n), 1);
+      couperZ(g, e, n, dir, force);
+    }
+  };
   const installerPA = (g, e, cle) => {
     if (cle !== "marcheur" || S.modelePA !== "oui" || !PA || !OUTILS_PA || !MODELE?.installerModelePA) return false;
     const T = trouverTexture(g); if (!T) return false;
@@ -2414,7 +2455,7 @@ export default function setup(api) {
   };
 
   // un coup mortel peut laisser l'infecté en rampant (jambes arrachées) au lieu de le tuer
-  const evoRampant = (g, e, degats, opts) => {
+  const evoRampant = (g, e, degats, opts, src) => {
     if (S.rampants !== "oui" || e._zRampant || BOSS.has(e._zombie) || e._zombie === "explosif" || !e.alive) return false;
     if (e.hp - degats > 0) return false;
     const gros = degats >= 0.5 * (e.maxHp || 1), jambe = opts?.zone === "leg", souffle = souffleRecent(g, e);
@@ -2425,6 +2466,7 @@ export default function setup(api) {
     e._zVitBase *= 0.3; e.speed = e._zVitBase;
     e._zMeleeAt = g.time + 1.2; e._zBond = null;
     try { g.fx?.decal?.(e.pos.x, e.pos.z, "blood", 1.2); } catch (_) {}
+    try { if (S.gore === "oui" && e._zm) { const dr = dirCoup(e, src); for (const n of ["jambeG", "jambeD"]) if (Math.random() < 0.85 || n === "jambeG") couperZ(g, e, n, dr, souffle ? 7 : 4.5); } } catch (err) { console.warn("[zombies] démembrement", err); }
     if (g.time - (S._alerteRamp || -99) > 20) { S._alerteRamp = g.time; try { g.alert?.("Des infectés mutilés rampent encore : achevez-les !", "warn", 3); } catch (_) {} }
     return true;
   };
@@ -3331,6 +3373,8 @@ export default function setup(api) {
   inter(pG, "Marcheurs animés (Polyart)", "modelePA", null, "10 marcheurs à vrai squelette : marche, attaque et repos animés · « Polyart Zombies with Animations Free Pack » par Denys Almaral");
   inter(pG, "Modèles low-poly (Jungle Jim)", "modeleJJ", null, "13 zombies low-poly pour les coureurs, dérivants, porteurs et colosses (nouveaux infectés) · « Super Low-poly Stylized Zombies » par Jungle Jim, CC BY 4.0");
   inter(pG, "Chutes réalistes", "ragdoll", null, "à la mort, les infectés s'effondrent comme des pantins (genoux, rebond, membres)");
+  inter(pG, "Démembrement", "gore", () => { if (S.gore !== "oui") try { GORE?.vider(); } catch (_) {} }, "coups mortels, explosions et tirs aux jambes : bras et jambes arrachés, jets de sang, gibs et taches · infectés seulement");
+  liste(pG, "Quantité de sang", { 0.4: "Léger", 1: "Normal", 1.8: "Extrême" }, "goreNiv", () => { if (GORE) GORE.options.niveau = +S.goreNiv || 1; });
   inter(pG, "Sons des infectés", "sons", () => { if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } });
   liste(pG, "Volume", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; });
   inter(pG, "Son de la sirène d'alerte", "sonSirene", () => { if (S.sonSirene !== "oui") arreterSirene(); }, "vrai signal national d'alerte");
@@ -3684,7 +3728,7 @@ export default function setup(api) {
     bgX: aleaR(-3.0, -0.2), bgZ: aleaR(0.2, 1.5), bdX: aleaR(-3.0, -0.2), bdZ: aleaR(-1.5, -0.2),
   });
   const ARTIC = [["up", "upper"], ["jg", "legL"], ["jd", "legR"], ["bg", "brasG"], ["bd", "brasD"]];
-  const objArtic = (e, nom) => nom === "brasG" || nom === "brasD" ? e._zm?.[nom] : e.body?.[nom];
+  const objArtic = (e, nom) => { const o = nom === "brasG" || nom === "brasD" ? e._zm?.[nom] : e.body?.[nom]; return o && !o.userData?.ph ? o : null; };
   const demarrerRag = (g, kc, e) => {
     if (!e?.mesh || !e.body?.upper || !e._zm || e._zRag || BOSS.has(e._zombie) || e._zRampant) return;
     const l = kc?.bodies?.get?.(e);
@@ -3795,6 +3839,7 @@ export default function setup(api) {
     const gj = g0();
     if (gj) for (const u of gj.units) if (u._zSoins && u.mesh?.visible) cacher(u, true);
     if (gj) try { animerMarcheursPA(gj); } catch (err) { if (!S._errPA) { S._errPA = 1; console.warn("[zombies] marcheurs animés", err); } }
+    if (gj && GORE) try { const tg = performance.now(); GORE.pas(Math.min(0.05, (tg - (S._goreT || tg)) / 1000)); S._goreT = tg; } catch (err) { if (!S._errGore2) { S._errGore2 = 1; console.warn("[zombies] démembrement", err); } }
     if (gj) try { animerRagdolls(gj); } catch (err) { if (!S._errRag) { S._errRag = 1; console.warn("[zombies] ragdoll", err); } }
     if (gj) try { gererPortails(gj); } catch (err) { console.warn("[zombies] portail", err); }
     if (gj) try { animerTours(gj); } catch (err) { console.warn("[zombies] projecteur", err); }
