@@ -2041,7 +2041,7 @@ export default function setup(api) {
 
   let PLACE = null, avalerJusqua = 0;
   const bandeau = document.createElement("div"); bandeau.id = "zombies-pose";
-  bandeau.style.cssText = "position:fixed;top:46px;left:50%;transform:translateX(-50%);z-index:99999;display:none;padding:7px 14px;background:rgba(17,21,24,.94);border:1px solid #e4b21e;color:#e6e2cf;font:600 14px 'Barlow Condensed','Arial Narrow',sans-serif;letter-spacing:.5px;pointer-events:none;white-space:nowrap";
+  bandeau.style.cssText = "position:fixed;top:46px;left:50%;transform:translateX(-50%);z-index:99999;display:none;padding:7px 14px;background:var(--gm-1,rgba(20,26,31,.94));border:1px solid var(--line-2,rgba(142,184,200,.2));border-top:2px solid var(--amber,#e4b21e);box-shadow:var(--elev-1,0 4px 14px rgba(0,0,0,.5));color:var(--text-1,#eef2f3);font:600 14px var(--font-head,'Barlow Condensed',sans-serif);letter-spacing:var(--track-head,.04em);text-transform:uppercase;pointer-events:none;white-space:nowrap";
   document.body.appendChild(bandeau);
   const annulerPlacement = (msg) => {
     if (!PLACE) return;
@@ -3153,63 +3153,47 @@ export default function setup(api) {
   p.style.display = "none";
   const style = document.createElement("style");
   style.textContent = `
-#zombies-menu{position:fixed;top:56px;right:14px;z-index:99999;width:372px;max-height:calc(100vh - 76px);display:flex;flex-direction:column;
-  background:linear-gradient(180deg,rgba(26,32,36,.97),rgba(17,21,24,.97));color:#c9cfcc;border:1px solid rgba(142,184,200,.28);
-  box-shadow:0 10px 30px rgba(0,0,0,.55);font:13px/1.35 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;user-select:none}
+#zombies-menu{position:fixed;top:64px;right:14px;z-index:99999;width:372px;max-height:calc(100vh - 90px);display:flex;flex-direction:column;user-select:none}
 #zombies-menu *{box-sizing:border-box}
-#zombies-menu .zm-tete{display:flex;align-items:center;gap:10px;padding:10px 12px 8px;border-bottom:1px solid rgba(228,178,30,.35);
-  background:repeating-linear-gradient(135deg,rgba(228,178,30,.10) 0 10px,rgba(0,0,0,0) 10px 20px)}
-#zombies-menu .zm-logo{width:30px;height:30px;flex:none;display:grid;place-items:center;border:1.5px solid #e4b21e;color:#e4b21e;font-size:20px;line-height:1}
-#zombies-menu .zm-titre{font-weight:700;font-size:20px;letter-spacing:2px;color:#eef2ee}
-#zombies-menu .zm-sous{font-size:11px;letter-spacing:1px;color:#8fa3a8;text-transform:uppercase}
-#zombies-menu .zm-fermer{margin-left:auto;background:none;border:1px solid rgba(142,184,200,.3);color:#9fb3b8;width:26px;height:26px;cursor:pointer;font-size:15px}
-#zombies-menu .zm-fermer:hover{color:#fff;border-color:#e4b21e}
-#zombies-menu .zm-etat{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px 12px 6px}
-#zombies-menu .zm-case{background:rgba(48,58,66,.6);border:1px solid rgba(142,184,200,.16);padding:5px 6px 4px;text-align:center}
-#zombies-menu .zm-case b{display:block;font-size:19px;color:#eef2ee;font-weight:700;line-height:1.1}
-#zombies-menu .zm-case span{font-size:10.5px;letter-spacing:.6px;text-transform:uppercase;color:#8fa3a8}
-#zombies-menu .zm-case.alerte b{color:#ff7a5a}
-#zombies-menu .zm-ligne{display:flex;justify-content:space-between;gap:8px;padding:0 12px 6px;font-size:12px;color:#9fb3b8}
-#zombies-menu .zm-pastille{padding:1px 7px;border:1px solid currentColor;font-size:11px;letter-spacing:.8px;text-transform:uppercase}
-#zombies-menu .zm-msg{margin:0 12px 8px;padding:6px 8px;min-height:32px;border-left:3px solid #e4b21e;background:rgba(228,178,30,.08);font-size:12.5px;color:#e6e2cf}
-#zombies-menu .zm-onglets{display:flex;border-top:1px solid rgba(142,184,200,.16);border-bottom:1px solid rgba(142,184,200,.16)}
-#zombies-menu .zm-onglet{flex:1;padding:8px 4px 7px;background:none;border:0;border-bottom:2px solid transparent;color:#8fa3a8;cursor:pointer;
-  font:600 13px "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:1px;text-transform:uppercase}
-#zombies-menu .zm-onglet:hover{color:#dfe6e3}
-#zombies-menu .zm-onglet.actif{color:#e4b21e;border-bottom-color:#e4b21e;background:rgba(228,178,30,.06)}
-#zombies-menu .zm-corps{overflow:auto;padding:10px 12px 12px;flex:1}
-#zombies-menu .zm-section{font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#8fa3a8;margin:10px 0 6px;display:flex;align-items:center;gap:8px}
-#zombies-menu .zm-section:first-child{margin-top:0}
-#zombies-menu .zm-section::after{content:"";flex:1;height:1px;background:rgba(142,184,200,.16)}
-#zombies-menu .zm-rang{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed rgba(142,184,200,.08)}
-#zombies-menu .zm-rang label{font-size:13px;color:#c9cfcc}
-#zombies-menu .zm-rang small{display:block;font-size:11px;color:#7f9297}
-#zombies-menu select{background:#232c31;color:#dfe6e3;border:1px solid rgba(142,184,200,.3);padding:3px 4px;font:12.5px "Barlow Condensed","Arial Narrow",sans-serif;max-width:170px}
-#zombies-menu .zm-inter{position:relative;width:38px;height:20px;flex:none;border:1px solid rgba(142,184,200,.35);background:#232c31;cursor:pointer;padding:0}
-#zombies-menu .zm-inter::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;background:#6b7b80;transition:left .12s,background .12s}
-#zombies-menu .zm-inter.on{border-color:#7fd08a;background:rgba(127,208,138,.15)}
-#zombies-menu .zm-inter.on::after{left:20px;background:#7fd08a}
-#zombies-menu .zm-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 8px;background:rgba(48,58,66,.7);color:#e6ece9;border:1px solid rgba(142,184,200,.3);
-  cursor:pointer;font:600 13px "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap}
-#zombies-menu .zm-btn:hover{border-color:#e4b21e;color:#fff}
-#zombies-menu .zm-btn.prim{background:rgba(228,178,30,.16);border-color:#e4b21e;color:#ffe39a}
-#zombies-menu .zm-btn.danger{border-color:rgba(255,110,90,.5);color:#ffb3a3}
-#zombies-menu .zm-btn.danger:hover{background:rgba(255,110,90,.12)}
-#zombies-menu .zm-btn:disabled{opacity:.4;cursor:default;border-color:rgba(142,184,200,.2)}
+#zombies-menu .zm-logo{width:22px;height:22px;flex:none;display:grid;place-items:center;color:var(--hostile,#e0553f);font-size:17px;line-height:1}
+#zombies-menu .zm-tete .ui-panel__title{flex:none}
+#zombies-menu .zm-sous{margin-left:auto}
+#zombies-menu .zm-etat{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 12px 4px}
+#zombies-menu .zm-case{background:var(--gm-0,#0b0f12);box-shadow:inset 0 1px 2px #000c,0 1px 0 rgba(255,255,255,.05);padding:5px 6px 4px;text-align:center}
+#zombies-menu .zm-case b{display:block;font:600 18px/1.1 var(--font-head,"Barlow Condensed",sans-serif);color:var(--text-1,#eef2f3)}
+#zombies-menu .zm-case span{font:600 10px/1 var(--font-head,"Barlow Condensed",sans-serif);letter-spacing:var(--track-caps,.08em);text-transform:uppercase;color:var(--text-3,#8a9aa3)}
+#zombies-menu .zm-case.alerte b{color:var(--foe-hi,var(--hostile,#ff7a5a))}
+#zombies-menu .zm-ligne{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 12px 6px;color:var(--text-2,#c0cad0)}
+#zombies-menu .zm-msg{margin:0 12px 8px;padding:6px 8px;min-height:30px;border-left:2px solid var(--amber,#e4b21e);background:color-mix(in srgb,var(--amber,#e4b21e) 8%,transparent);color:var(--text-1,#eef2f3)}
+#zombies-menu .zm-onglets{overflow:hidden}
+#zombies-menu .zm-onglets .ui-tab{flex:1 1 auto;min-width:0;padding-left:5px;padding-right:5px;letter-spacing:.04em;font-size:12px}
+#zombies-menu .zm-corps{flex:1}
+#zombies-menu .zm-rang{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line-1,rgba(142,184,200,.1))}
+#zombies-menu .zm-rang:last-child{border-bottom:0}
+#zombies-menu .zm-rang label{color:var(--text-1,#eef2f3)}
+#zombies-menu .zm-rang small{display:block;font-size:11px;color:var(--text-3,#8a9aa3)}
+#zombies-menu .zm-rang .ui-select{max-width:170px}
+#zombies-menu .zm-rang .ui-toggle{flex:none;padding:0}
 #zombies-menu .zm-duo{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0}
+#zombies-menu .zm-duo .ui-btn{justify-content:center}
 #zombies-menu .zm-cartes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-#zombies-menu .zm-carte{display:flex;flex-direction:column;gap:3px;padding:7px 8px;background:rgba(48,58,66,.5);border:1px solid rgba(142,184,200,.18);cursor:pointer;text-align:left;color:#c9cfcc;font:inherit}
-#zombies-menu .zm-carte:hover:not(:disabled){border-color:#e4b21e;background:rgba(228,178,30,.07)}
-#zombies-menu .zm-carte:disabled{opacity:.45;cursor:default}
-#zombies-menu .zm-carte .h{display:flex;align-items:center;gap:6px;font-weight:700;font-size:14px;color:#eef2ee}
-#zombies-menu .zm-carte svg{width:20px;height:20px;flex:none;fill:none;stroke:#e4b21e;stroke-width:1.5;stroke-linecap:square}
-#zombies-menu .zm-carte .d{font-size:11.5px;color:#8fa3a8;line-height:1.25}
-#zombies-menu .zm-carte .c{display:flex;justify-content:space-between;font-size:12px;color:#ffe39a}
-#zombies-menu .zm-carte .c i{font-style:normal;color:#8fa3a8}
-#zombies-menu .zm-pied{padding:6px 12px 8px;border-top:1px solid rgba(142,184,200,.12);font-size:11px;color:#6f8287;display:flex;justify-content:space-between}
+#zombies-menu .zm-carte{display:flex;flex-direction:column;gap:3px;padding:7px 8px;background:var(--gm-1,rgba(27,34,39,.9));border:1px solid var(--line-2,rgba(142,184,200,.18));box-shadow:inset 0 1px 0 rgba(255,255,255,.04);cursor:pointer;text-align:left;color:var(--text-2,#c0cad0);font:inherit}
+#zombies-menu .zm-carte:hover:not(:disabled){border-color:var(--amber,#e4b21e);background:color-mix(in srgb,var(--amber,#e4b21e) 7%,var(--gm-1,#1b2227))}
+#zombies-menu .zm-carte:disabled{opacity:var(--disabled-opacity,.45);cursor:default}
+#zombies-menu .zm-carte .h{display:flex;align-items:center;gap:6px;font:600 14px var(--font-head,"Barlow Condensed",sans-serif);letter-spacing:var(--track-head,.04em);text-transform:uppercase;color:var(--text-1,#eef2f3)}
+#zombies-menu .zm-carte svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--ice,#8eb8c8);stroke-width:1.5;stroke-linecap:square}
+#zombies-menu .zm-carte .d{font-size:11.5px;color:var(--text-3,#8a9aa3);line-height:1.25}
+#zombies-menu .zm-carte .c{display:flex;justify-content:space-between;font-size:12px;color:var(--amber-hi,#ffe39a)}
+#zombies-menu .zm-carte .c i{font-style:normal;color:var(--text-3,#8a9aa3)}
+#zombies-menu .zm-pied{justify-content:space-between;font-size:11px;color:var(--text-3,#8a9aa3)}
 `;
+  p.className = "ui-panel ui-panel--hostile";
+  // classes des composants du jeu ajoutées aux éléments du mod (même apparence que les menus du jeu)
+  const UI = { "zm-tete": "ui-panel__head", "zm-titre": "ui-panel__title", "zm-sous": "ui-tag ui-tag--muted", "zm-fermer": "ui-btn ui-btn--ghost ui-btn--sm ui-btn--icon",
+    "zm-onglets": "ui-tabs", "zm-onglet": "ui-tab", "zm-corps": "ui-panel__body", "zm-section": "ui-section", "zm-btn": "ui-btn ui-btn--sm", "prim": "ui-btn--primary",
+    "danger": "ui-btn--danger", "zm-pied": "ui-panel__foot", "zm-inter": "ui-toggle", "zm-pastille": "ui-tag ui-tag--muted" };
   p.appendChild(style);
-  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls.split(" ").filter(Boolean).map(c => UI[c] ? c + " " + UI[c] : c).join(" "); if (txt != null) e.textContent = txt; return e; };
   const ICO = {
     soldat: "M12 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM7 22l1.5-8L6 11l3-3h6l3 3-2.5 3L17 22M9.5 14h5",
     vague: "M3 17c2-3 4-3 6 0s4 3 6 0 4-3 6 0M3 11c2-3 4-3 6 0s4 3 6 0 4-3 6 0",
@@ -3228,10 +3212,10 @@ export default function setup(api) {
   // en-tête
   const tete = el("div", "zm-tete");
   const logo = el("div", "zm-logo", "☣");
-  const tt = el("div"); tt.append(el("div", "zm-titre", "INFESTATION Z"), el("div", "zm-sous", "Mod d'invasion · touche F7"));
+  const tt = el("h3", "zm-titre", "Infestation Z"); const sousT = el("span", "zm-sous ui-kbd", "F7"); sousT.className = "ui-kbd"; sousT.style.marginLeft = "auto";
   const fermer = el("button", "zm-fermer", "✕"); fermer.title = "Fermer (F7)";
   fermer.onclick = (ev) => { ev.stopPropagation(); p.style.display = "none"; };
-  tete.append(logo, tt, fermer);
+  tete.append(logo, tt, sousT, fermer); fermer.style.marginLeft = "4px";
   // état de la partie
   const etat = el("div", "zm-etat");
   const caseEtat = (lib) => { const c = el("div", "zm-case"); const b = el("b", null, "0"); c.append(b, el("span", null, lib)); etat.append(c); return { c, b }; };
@@ -3241,13 +3225,13 @@ export default function setup(api) {
   // onglets
   const onglets = el("div", "zm-onglets"), corps = el("div", "zm-corps");
   const pages = {}; let ongletActif = "vagues";
-  const montrer = (k) => { ongletActif = k; for (const [n, pg] of Object.entries(pages)) { pg.page.style.display = n === k ? "block" : "none"; pg.bouton.classList.toggle("actif", n === k); } };
+  const montrer = (k) => { ongletActif = k; for (const [n, pg] of Object.entries(pages)) { pg.page.style.display = n === k ? "block" : "none"; pg.bouton.classList.toggle("actif", n === k); pg.bouton.classList.toggle("is-active", n === k); } };
   const page = (k, lib) => { const pg = el("div"); const b = el("button", "zm-onglet", lib); b.onclick = (ev) => { ev.stopPropagation(); montrer(k); maj(); }; onglets.append(b); corps.append(pg); pages[k] = { page: pg, bouton: b }; return pg; };
   const section = (pg, lib) => pg.append(el("div", "zm-section", lib));
   const sync = [];   // fonctions qui recopient l'état dans les contrôles
   const liste = (pg, label, opts, cle, fn, aide) => {
     const r = el("div", "zm-rang"); const l = el("label", null, label); if (aide) l.append(el("small", null, aide));
-    const s = el("select");
+    const s = el("select", "ui-select ui-select--sm");
     for (const [k, v] of Object.entries(opts)) { const o = el("option", null, v); o.value = k; s.append(o); }
     s.onchange = () => { S[cle] = s.value; fn && fn(); sauver(); maj(); };
     s.onpointerdown = (ev) => ev.stopPropagation();
@@ -3256,9 +3240,9 @@ export default function setup(api) {
   };
   const inter = (pg, label, cle, fn, aide, vals = ["oui", "non"]) => {
     const r = el("div", "zm-rang"); const l = el("label", null, label); if (aide) l.append(el("small", null, aide));
-    const b = el("button", "zm-inter"); b.setAttribute("aria-label", label);
+    const b = el("button", "zm-inter"); b.innerHTML = "<i></i>"; b.setAttribute("role", "switch"); b.setAttribute("aria-label", label);
     b.onclick = (ev) => { ev.stopPropagation(); S[cle] = S[cle] === vals[0] ? vals[1] : vals[0]; fn && fn(); sauver(); maj(); };
-    sync.push(() => b.classList.toggle("on", S[cle] === vals[0]));
+    sync.push(() => { const on = S[cle] === vals[0]; b.classList.toggle("on", on); b.classList.toggle("is-on", on); b.setAttribute("aria-checked", on); });
     r.append(l, b); pg.append(r); return r;
   };
   const bouton = (txt, fn, cls = "") => { const b = el("button", "zm-btn " + cls, txt); b.onclick = (ev) => { ev.stopPropagation(); fn(b); maj(); }; return b; };
@@ -3403,7 +3387,7 @@ export default function setup(api) {
     else suite = "Vagues automatiques coupées";
     ligneG.textContent = suite;
     ligneD.innerHTML = ""; ligneD.append(el("span", "zm-pastille", nuit() ? "☾ Nuit" : "☀ Jour"));
-    if (vagueEnCours?._sanglante) { const s = el("span", "zm-pastille", "Nuit sanglante"); s.style.color = "#ff7a5a"; s.style.marginLeft = "6px"; ligneD.append(s); }
+    if (vagueEnCours?._sanglante) { const s = el("span", "ui-tag ui-tag--hostile", "Nuit sanglante"); s.style.marginLeft = "6px"; ligneD.append(s); }
     for (const a of actions) a.c.disabled = ravit < a._cout;
     const caserne = !!(g?.fob?.structures || []).some(st => st.kind === KR && st.built && st.alive && !st.wrecked);
     for (const [type, c] of Object.entries(cartesRec)) {
@@ -3426,7 +3410,7 @@ export default function setup(api) {
 
   // Compteur de vague toujours visible (en haut au centre)
   const badge = document.createElement("div"); badge.id = "zombies-compteur";
-  badge.style.cssText = "position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99998;background:rgba(15,25,15,.88);color:#d8f0cc;border:1px solid #5a8a4a;border-radius:8px;padding:5px 14px;font:600 14px system-ui,sans-serif;pointer-events:none;display:none;white-space:nowrap";
+  badge.style.cssText = "position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99998;background:var(--gm-1,rgba(20,26,31,.94));color:var(--text-1,#eef2f3);border:1px solid var(--line-2,rgba(142,184,200,.2));border-top:2px solid var(--hostile,#e0553f);box-shadow:var(--elev-1,0 4px 14px rgba(0,0,0,.5));padding:5px 14px;font:600 14px var(--font-head,'Barlow Condensed',sans-serif);letter-spacing:var(--track-head,.04em);text-transform:uppercase;pointer-events:none;display:none;white-space:nowrap";
   // bandeau du haut retiré (0.29.2) : la vague et les infectés restants sont dans le menu F7
   const majBadge = () => {
     const g = g0(); if (!g) return;
@@ -3601,20 +3585,23 @@ export default function setup(api) {
   // --- panneau de recrutement : apparaît quand le centre de recrutement est sélectionné ---
   const panneauRec = document.createElement("div");
   panneauRec.id = "zombies-recrutement";
-  panneauRec.style.cssText = "position:fixed;right:16px;top:38%;z-index:99998;display:none;width:250px;padding:10px;background:rgba(18,20,16,.92);border:2px solid #e4b21e;border-radius:6px;font:13px/1.35 system-ui,sans-serif;color:#eee;box-shadow:0 4px 18px rgba(0,0,0,.5)";
-  const titreRec = document.createElement("div");
-  titreRec.textContent = "☣ CASERNE BIOHAZARD"; titreRec.style.cssText = "font-weight:700;color:#e4b21e;margin-bottom:6px;letter-spacing:.5px";
-  const infoRec = document.createElement("div"); infoRec.style.cssText = "font-size:12px;color:#bbb;margin:6px 0 2px";
-  panneauRec.append(titreRec);
+  panneauRec.className = "ui-panel ui-panel--hostile";
+  panneauRec.style.cssText = "position:fixed;right:14px;top:38%;z-index:99998;display:none;width:270px";
+  const titreRec = document.createElement("header"); titreRec.className = "ui-panel__head";
+  titreRec.innerHTML = '<span style="color:var(--hostile,#e0553f);font-size:16px;line-height:1">☣</span><h3 class="ui-panel__title">Caserne biohazard</h3>';
+  const corpsRec = document.createElement("div"); corpsRec.className = "ui-panel__body";
+  const infoRec = document.createElement("div"); infoRec.className = "ui-muted"; infoRec.style.cssText = "font-size:12px;margin:6px 0 0";
+  panneauRec.append(titreRec, corpsRec);
   const boutonsRec = {};
   for (const [type, R] of Object.entries(RECRUES)) {
     const b = document.createElement("button");
-    b.style.cssText = "display:block;width:100%;margin:4px 0;padding:6px;background:#2c3020;color:#eee;border:1px solid #6b7344;border-radius:4px;cursor:pointer;text-align:left;font:12px system-ui,sans-serif";
+    b.type = "button"; b.className = "ui-btn ui-btn--sm ui-btn--block ui-btn--left";
+    b.style.cssText = "width:100%;justify-content:flex-start;margin:3px 0";
     b.onclick = (ev) => { ev.stopPropagation(); const g = g0(); recruter(type, g?.fob?.sel || null); majPanneauRec(); infoRec.textContent = S.msg || ""; };
     b.onpointerdown = (ev) => ev.stopPropagation();
-    panneauRec.append(b); boutonsRec[type] = b;
+    corpsRec.append(b); boutonsRec[type] = b;
   }
-  panneauRec.append(infoRec);
+  corpsRec.append(infoRec);
   panneauRec.onpointerdown = (ev) => ev.stopPropagation();
   document.body.appendChild(panneauRec);
   const majPanneauRec = () => {
@@ -3623,7 +3610,6 @@ export default function setup(api) {
       const n = g.units.filter(u => u.alive && typeRecrue(u) === type).length;
       boutonsRec[type].textContent = R.nom + " — " + R.cout + " ravit. (" + n + "/" + MAX_RECRUES + ")";
       boutonsRec[type].disabled = n >= MAX_RECRUES || (g.fob?.supply || 0) < R.cout;
-      boutonsRec[type].style.opacity = boutonsRec[type].disabled ? ".5" : "1";
     }
   };
   let selRec = null;
