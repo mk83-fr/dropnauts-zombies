@@ -243,7 +243,7 @@ export default function setup(api) {
     const rem = new G.Mesh(G.geoVide, G.matVide); rem.position.copy(m.position); rem.rotation.copy(m.rotation); rem.scale.copy(m.scale); parent.add(rem);
     const d = dir ? new G.V3(dir.x, 0.3, dir.z) : undefined;
     const ok = G.couper(m, { dir: d, force, long: (bras ? 0.7 : 0.9) * k, larg: (bras ? 0.13 : 0.18) * k });
-    if (ok) e._zm[nom] = rem; else parent.remove(rem);
+    if (ok) { e._zm[nom] = rem; try { g.sound?.gib?.(e.pos.x, e.pos.z); } catch (_) {} } else parent.remove(rem);
     return ok;
   };
   const dirCoup = (e, src) => { const p = src?.pos; if (!p || !e?.pos) return null; const dx = e.pos.x - p.x, dz = e.pos.z - p.z, l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l }; };
