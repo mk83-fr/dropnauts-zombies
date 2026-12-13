@@ -3427,7 +3427,11 @@ export default function setup(api) {
     badge.textContent = txt;
   };
   const touche = (ev) => {
-    if (ev.key === "F7") { ev.preventDefault(); p.style.display = p.style.display === "none" ? "flex" : "none"; maj(); }
+    if (ev.key !== "F7") return;
+    // F7 seulement au sol : au méga-vaisseau, F7 ouvre le Chantier naval
+    const d = window.__director, auSol = d && d.active && (d.active === d.views?.planet || d.active === d.views?.tactical);
+    if (!auSol) { if (p.style.display !== "none") { p.style.display = "none"; } return; }
+    ev.preventDefault(); p.style.display = p.style.display === "none" ? "flex" : "none"; maj();
   };
   window.addEventListener("keydown", touche, true);
   const boucle = setInterval(tick, 1000);

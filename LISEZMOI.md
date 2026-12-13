@@ -8,7 +8,7 @@ Dans le jeu : Mods, ajouter l'adresse
 puis activer « Autoriser le code ».
 
 ## Utilisation
-**F7** ouvre le menu Zombies.
+**F7** ouvre le menu Zombies, au sol (au méga-vaisseau, F7 ouvre le Chantier naval).
 
 - **Difficulté** : Facile, Normal, Cauchemar. Les vagues grossissent de 50 infectés à chaque fois (50, 100, 150...), et ils deviennent plus costauds.
 - **Performances** : jusqu'à 80 infectés actifs, apparitions par petits groupes, aucune nouvelle vague ne s'empile sur une horde en cours, et les modèles zombies ne projettent pas d'ombres.

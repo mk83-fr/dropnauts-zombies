@@ -1,8 +1,8 @@
 {
   "id": "mickael.zombies",
   "name": "Infestation Z",
-  "version": "0.39.1",
-  "description": "Hordes hostiles, attaques de structures, rôles spécialisés, infection, leurres et pièges, rampants, bonds, mutations et horde qui apprend. F7 ouvre le menu. Nécessite « Autoriser le code ».",
+  "version": "0.39.2",
+  "description": "Hordes hostiles, attaques de structures, rôles spécialisés, infection, leurres et pièges, rampants, bonds, mutations et horde qui apprend. F7 ouvre le menu (au sol). Nécessite « Autoriser le code ».",
   "author": "Mickael",
   "files": {
     "i18n": [
