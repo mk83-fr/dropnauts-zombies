@@ -449,7 +449,7 @@ const EN = {
  "Chutes réalistes": "Realistic falls",
  "à la mort, les infectés s'effondrent comme des pantins (genoux, rebond, membres)": "when killed, the infected collapse like rag dolls (knees, bounce, limbs)",
  "Démembrement": "Dismemberment",
- "coups mortels, explosions et tirs aux jambes : bras et jambes arrachés, jets de sang, gibs et taches · infectés seulement": "lethal hits, explosions and leg shots: severed arms and legs, blood sprays, gibs and stains · infected only",
+ "têtes, bras et jambes arrachés selon l'endroit touché, corps coupés en deux par les explosions, jets de sang et lambeaux · infectés seulement": "heads, arms and legs torn off depending on where they are hit, bodies cut in half by explosions, blood sprays and gibs · infected only",
  "Quantité de sang": "Amount of blood",
  "Léger": "Light",
  "Extrême": "Extreme",

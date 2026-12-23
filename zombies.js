@@ -181,7 +181,8 @@ export default function setup(api) {
         try { goreCoup(g, this, amount * coeff, args[1], src); } catch (err) { if (!S._errGore) { S._errGore = 1; console.warn("[zombies] démembrement", err); } }
         const rDeg = damageBase.call(this, amount * coeff, src, ...args);
         // une jambe arrachée sans mourir : il continue en rampant
-        if (S.rampants === "oui" && this.alive && !this._zRampant && this._zm?.os && SQ && (SQ.estCoupe(this._zm.os, "jambeG") || SQ.estCoupe(this._zm.os, "jambeD"))) { this._zRampant = true; this._zVitBase *= 0.3; this.speed = this._zVitBase; this._zBond = null; this._zMeleeAt = g.time + 1.2; }
+        if (S.rampants === "oui" && this.alive && !this._zRampant && this._zm?.os && SQ && SQ.sansJambe(this._zm.os)) { this._zRampant = true; this._zVitBase *= 0.3; this.speed = this._zVitBase; this._zBond = null; this._zMeleeAt = g.time + 1.2; }
+        if (!this.alive && this._zm?.os && SQ && SQ.estCoupe(this._zm.os, "tete") && this.anim && !this.anim.fall && !this._zRampant) this.anim.fallStyle = Math.random() < 0.45 ? "stagger" : Math.random() < 0.6 ? "knees" : "fold";   // sans tête : il titube encore un instant, ou tombe à genoux
         return rDeg;
       };
     }
@@ -196,7 +197,7 @@ export default function setup(api) {
     e._lotVague = lot; e._hurlerT = g.time; e._zActionAt = g.time + 2 + Math.random() * 3; e._zombieExplose = false;
     vivants.add(e);
     if (lot) lot.add(e);
-    installerPose(e);
+    installerPose(e); couperPlaiesJeu();
     try { evoCreer(g, e, lot || null); } catch (err) { console.warn("[zombies] évolution", err); }
     if (BOSS.has(cle)) emettre(g, e, cle);
     return e;
@@ -226,6 +227,7 @@ export default function setup(api) {
       if (typeof v !== "function" || !v.prototype) continue;
       if (v.prototype.normalizeSkinWeights && !o.SkinnedMesh) o.SkinnedMesh = v;
       else if (typeof v.prototype.calculateInverses === "function" && !o.Skeleton) o.Skeleton = v;
+      else if (v.prototype.setMatrixAt && v.prototype.setColorAt && !v.prototype.addGeometry && !o.InstancedMesh) o.InstancedMesh = v;
     }
     return o.SkinnedMesh && o.Skeleton ? o : null;
   };
@@ -244,7 +246,7 @@ export default function setup(api) {
     if (S.gore !== "oui" || !GOREMOD?.creerDemembrementJeu || !g?.scene) return null;
     if (GORE && GORE.scene === g.scene) return GORE;
     const T = trouverTexture(g); if (!T) return null;
-    GORE = GOREMOD.creerDemembrementJeu(g.scene, T, { sol: 0, niveau: +S.goreNiv || 1, hauteur: (x, z) => g.fx?.gAt?.(x, z) });
+    GORE = GOREMOD.creerDemembrementJeu(g.scene, T, { sol: 0, niveau: +S.goreNiv || 1, hauteur: (x, z) => g.fx?.gAt?.(x, z) }, OUTILS_PA || {});
     return GORE;
   };
   // détache un membre d'un infecté (bras : maillage d'épaule ; jambe : maillage de jambe). Un maillage vide prend sa place pour que les animations du jeu continuent sans erreur.
@@ -258,19 +260,42 @@ export default function setup(api) {
     if (ok) { e._zm[nom] = rem; try { g.sound?.gib?.(e.pos.x, e.pos.z); } catch (_) {} } else parent.remove(rem);
     return ok;
   };
-  // même chose pour un infecté à squelette souple : le membre part dans la pose où il était
-  const couperOs = (g, e, nom, dir, force) => {
-    const G = goreDe(g), O = e._zm.os; if (!G || SQ.estCoupe(O, nom)) return false;
-    const D = SQ.detacher(O, nom, G.Mesh, G.V3, G.Q); if (!D) return false;
-    const bras = nom.startsWith("bras"), k = e.mesh?.scale?.y || 1; e._zm[nom].userData.ph = true;
-    const ok = G.couper(D.mesh, { axe: D.axe, dir: dir ? new G.V3(dir.x, 0.3, dir.z) : undefined, force, long: (bras ? 0.6 : 0.78) * k, larg: (bras ? 0.11 : 0.15) * k });
+  // même chose pour un infecté à squelette souple : le membre part dans la pose où il était, la plaie reste sur le corps
+  const couperOs = (g, e, nom, dir, force, eclate = false) => {
+    const G = goreDe(g), O = e._zm.os; if (!G) return false;
+    const D = SQ.detacher(O, nom, G.Mesh, G.V3, G.Q, !eclate); if (!D) return false;
+    const k = e.mesh?.scale?.y || 1, d = dir ? new G.V3(dir.x, 0.3, dir.z) : undefined; if (e._zm[nom]?.userData) e._zm[nom].userData.ph = true;
+    const ok = eclate ? G.eclater(D.noeud, D.pos, D.axeN, D.rayon * k, d)
+      : G.couper(D.mesh, { axe: D.axe, dir: d, force: force * (nom === "bas" ? 0.35 : 1), long: Math.max(0.12, D.long) * k, larg: Math.max(0.09, Math.min(0.34, D.large * 1.5)) * k, plaie: D.rayon * k, genre: D.genre, rond: nom === "tete", lourd: nom === "bas",
+        ...(nom === "tete" ? { pression: 4.6, debit: 140, dureeJet: 3.2, gibs: 9 } : nom === "bas" ? { pression: 1.6, debit: 120, gibs: 22 } : nom.startsWith("avant") || nom.startsWith("tibia") ? { pression: 2.6, debit: 60, gibs: 6 } : {}) });
     try { g.sound?.gib?.(e.pos.x, e.pos.z); } catch (_) {}
     return ok;
   };
   const dirCoup = (e, src) => { const p = src?.pos; if (!p || !e?.pos) return null; const dx = e.pos.x - p.x, dz = e.pos.z - p.z, l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l }; };
   // coups mortels, explosions et tirs aux jambes : un ou plusieurs membres partent (infectés seulement)
+  // ce que chaque coup arrache. zone : "head", "arm", "leg", "torso" ou "blast" (donnée par le jeu)
   const goreCoup = (g, e, deg, opts, src) => {
-    if (S.gore !== "oui" || !e._zm || !e.alive || e._zRampant || BOSS.has(e._zombie) || e._zombie === "explosif") return;
+    if (S.gore !== "oui" || !e._zm || !e.alive || BOSS.has(e._zombie) || e._zombie === "explosif") return;
+    if (!e._zm.os) return goreSimple(g, e, deg, opts, src);
+    const pv = e.maxHp || 1, mortel = e.hp - deg <= 0, zone = opts?.zone, souffle = zone === "blast" || souffleRecent(g, e), part = deg / pv, gros = part >= 0.35, O = e._zm.os, dir = dirCoup(e, src), dur = e._zombie === "colosse" || e._zombie === "combinaison" ? 0.55 : 1;
+    const arme = src?.w?.cls || "", puissant = /shotgun|sniper|marksman|hmg|cannon/.test(arme) || deg >= 40, force = souffle ? 7 : puissant ? 5.5 : 3.8, libres = SQ.morceauxLibres(O), a = (n) => libres.includes(n), hasard = (l) => { const t = l.filter(a); return t.length ? t[Math.floor(Math.random() * t.length)] : null; };
+    const P = (x) => Math.random() < x * dur, faire = (n, ecl) => { if (!n) return false; const ok = couperOs(g, e, n, dir, force * (0.8 + Math.random() * 0.4), ecl); const i = libres.indexOf(n); if (i >= 0) libres.splice(i, 1); return ok; };
+    if (souffle) {
+      if (part < 0.2) return;
+      if (mortel && P(0.22) && faire("bas")) { if (P(0.5)) faire(hasard(["brasG", "brasD", "avantG", "avantD"])); return; }
+      if (!P(mortel ? 0.85 : 0.5)) return; let n = mortel ? 1 + Math.floor(Math.random() * 3) : 1;
+      if (mortel && P(0.25)) { faire("tete", Math.random() < 0.4); n--; }
+      while (n-- > 0) { const l = SQ.morceauxLibres(O); libres.length = 0; libres.push(...l); faire(hasard(["brasG", "brasD", "jambeG", "jambeD", "avantG", "avantD", "tibiaG", "tibiaD"])); }
+      return;
+    }
+    if (zone === "head") { if (mortel && P(puissant ? 0.85 : 0.5)) faire("tete", e._zombie !== "combinaison" && Math.random() < (puissant ? 0.6 : 0.35)); return; }
+    if (zone === "leg") { if (P(mortel ? 0.5 : part >= 0.3 ? 0.25 : gros ? 0.15 : 0)) faire(Math.random() < 0.6 ? hasard(["tibiaG", "tibiaD"]) : hasard(["jambeG", "jambeD"])); return; }
+    if (zone === "arm") { if (P(mortel ? 0.55 : part >= 0.25 ? 0.35 : 0.06)) faire(Math.random() < 0.65 ? hasard(["avantG", "avantD"]) : hasard(["brasG", "brasD"])); return; }
+    if (mortel && gros && P(0.35)) faire(hasard(["brasG", "brasD", "avantG", "avantD"])); else if (!mortel && gros && P(0.1)) faire(hasard(["avantG", "avantD"])); else if (mortel && zone !== "torso" && P(0.12)) faire("tete");
+  };
+  // anciens modèles rigides (option « Démarche de zombie » désactivée) : bras et jambes seulement
+  const goreSimple = (g, e, deg, opts, src) => {
+    if (e._zRampant) return;
     const pv = e.maxHp || 1, mortel = e.hp - deg <= 0, gros = deg >= 0.35 * pv, souffle = souffleRecent(g, e), jambe = opts?.zone === "leg";
     const chance = souffle && deg >= 0.2 * pv ? 0.7 : mortel && jambe ? 0.5 : mortel && gros ? 0.45 : jambe && deg >= 0.3 * pv ? 0.25 : gros ? 0.1 : 0;
     if (Math.random() >= chance) return;
@@ -321,13 +346,13 @@ export default function setup(api) {
     for (const e of aSquelette) {
       const O = e._zm?.os; i++;
       if (!O || !e.mesh || e.gone || !e.mesh.parent) { aSquelette.delete(e); continue; }
-      if (O.mort?.fige) { aSquelette.delete(e); continue; }
+      if (O.mort?.fige) { aSquelette.delete(e); if (GORE && O.coupe.some(v => v)) try { GORE.flaque(e.mesh.localToWorld(new GORE.V3(0, 0.95, 0)), 1.5); } catch (_) {} continue; }
       cacherBrasJeu(e);
       if (e.mesh.visible === false) { O.px = null; O.cumul = 0; continue; }
       O.cumul = (O.cumul || 0) + dt; if (e._tier > 0 && e.alive && (sqN + i) % 3) continue;      // loin : une image sur trois
       const d = O.cumul; O.cumul = 0; const ech = e.mesh.scale.y || 1, y0 = sol ? sol.gAt(e.pos.x, e.pos.z) : 0;
       const o = { ech, attaque: -1, proche: 0, sol: sol && !(e._tier > 0) ? (x, z) => { const h = (sol.gAt(x, z) - y0) / ech; return Number.isFinite(h) ? h : 0; } : null };
-      if (!e.alive || e.dead || e.downed) { o.mort = true; o.sobre = S.ragdoll !== "oui"; const c = e._zImpD; o.aTerre = !!e._zRampant; o.dos = !o.aTerre && !!c && c.av < -0.2 && Math.random() < 0.8; SQ.animer(O, e, d, o); continue; }
+      if (!e.alive || e.dead || e.downed) { o.mort = true; o.sobre = S.ragdoll !== "oui"; const c = e._zImpD; o.aTerre = !!e._zRampant; o.dy = (e.mesh.position.y - y0 - (e.pos.y || 0)) / ech; o.sansTete = SQ.estCoupe(O, "tete"); o.dos = !o.aTerre && !!c && c.av < -0.2 && Math.random() < 0.8; SQ.animer(O, e, d, o); continue; }
       if (e.forceProne) e.forceProne = 0; if (e.stance === "prone") e.stance = "stand";   // un infecté ne plonge pas à couvert comme un soldat
       if (e._zRampant) o.rampe = true;
       else if (e._zBond) { const Bd = e._zBond, k = Math.max(0, Math.min(1, (g.time - Bd.t0) / Bd.dur)), s = Math.max(0, (k - 0.18) / 0.82); o.saut = k; o.haut = 4 * Bd.h * s * (1 - s) / ech; }
@@ -413,8 +438,17 @@ export default function setup(api) {
     try { Object.defineProperty(a, "visible", { get: () => false, set: () => {}, configurable: true }); a._zCache = true; }
     catch (_) { a.visible = false; }
   };
+  // blessures du jeu : elles sont placées pour un corps de soldat et flottaient en grosses taches ovales sur les infectés
+  let plaiesJeu = 0;
+  const couperPlaiesJeu = async () => {
+    if (plaiesJeu) return; const url = performance.getEntriesByType("resource").map(r => r.name).find(n => /\/assets\/gore-wounds-[^/]+\.js/.test(n)); if (!url) return; plaiesJeu = 1;
+    try { const W = (await import(url)).WoundMarks?.prototype; if (!W?.put || W._zPut) return; const put = W._zPut = W.put; W.put = function (u, ...a) { return u?._zm?.os ? -1 : put.call(this, u, ...a); }; offs.push(() => { W.put = put; delete W._zPut; }); } catch (_) {}
+  };
+  const MOIGNONS = Object.freeze({ head: true, armL: true, armR: true, legL: true, legR: true });
   const installerPose = (e) => {
     try {
+      if (e._zm) try { Object.defineProperty(e, "_stumps", { configurable: true, get: () => MOIGNONS, set: () => {} }); } catch (_) {}   // le jeu collait ses propres moignons (boules rouges) sur les corps dont il voit les membres cachés
+      if (e._zm?.os) for (const n of ["poseOut", "stepBody"]) { const f = Object.getPrototypeOf(e)[n]; if (typeof f === "function") e[n] = function (...a) { const r = f.apply(this, a); try { SQ.recaler(this._zm.os, this.body); } catch (_) {} return r; }; }
       const proto = Object.getPrototypeOf(e);
       const orig = proto.stepPose;
       if (typeof orig !== "function" || !e.body || !e.body.upper) return;
@@ -2528,7 +2562,8 @@ export default function setup(api) {
     e._zVitBase *= 0.3; e.speed = e._zVitBase;
     e._zMeleeAt = g.time + 1.2; e._zBond = null;
     try { g.fx?.decal?.(e.pos.x, e.pos.z, "blood", 1.2); } catch (_) {}
-    try { if (S.gore === "oui" && e._zm) { const dr = dirCoup(e, src); for (const n of ["jambeG", "jambeD"]) if (Math.random() < 0.85 || n === "jambeG") couperZ(g, e, n, dr, souffle ? 7 : 4.5); } } catch (err) { console.warn("[zombies] démembrement", err); }
+    try { if (S.gore === "oui" && e._zm) { const dr = dirCoup(e, src); if (e._zm.os) { const l = SQ.morceauxLibres(e._zm.os); if (souffle && Math.random() < 0.35 && l.includes("bas")) couperOs(g, e, "bas", dr, 7); else { const c = Math.random() < 0.5 ? ["G", "D"] : ["D", "G"]; let f = 0; for (const x of c) { if (f && Math.random() > (souffle ? 0.75 : 0.35)) break; const n = (Math.random() < 0.5 ? "tibia" : "jambe") + x; if (l.includes(n)) { couperOs(g, e, n, dr, souffle ? 7 : 4.5); f++; } } } }
+      else for (const n of ["jambeG", "jambeD"]) if (Math.random() < 0.85 || n === "jambeG") couperZ(g, e, n, dr, souffle ? 7 : 4.5); } } catch (err) { console.warn("[zombies] démembrement", err); }
     if (g.time - (S._alerteRamp || -99) > 20) { S._alerteRamp = g.time; try { g.alert?.($t("Des infectés mutilés rampent encore : achevez-les !"), "warn", 3); } catch (_) {} }
     return true;
   };
@@ -3425,7 +3460,7 @@ export default function setup(api) {
   inter(pG, $t("Marcheurs animés (Polyart)"), "modelePA", null, $t("10 marcheurs à vrai squelette : marche, attaque et repos animés · « Polyart Zombies with Animations Free Pack » par Denys Almaral"));
   inter(pG, $t("Modèles low-poly (Jungle Jim)"), "modeleJJ", null, $t("13 zombies low-poly pour les coureurs, dérivants, porteurs et colosses (nouveaux infectés) · « Super Low-poly Stylized Zombies » par Jungle Jim, CC BY 4.0"));
   inter(pG, $t("Chutes réalistes"), "ragdoll", null, $t("à la mort, les infectés s'effondrent comme des pantins (genoux, rebond, membres)"));
-  inter(pG, $t("Démembrement"), "gore", () => { if (S.gore !== "oui") try { GORE?.vider(); } catch (_) {} }, $t("coups mortels, explosions et tirs aux jambes : bras et jambes arrachés, jets de sang, gibs et taches · infectés seulement"));
+  inter(pG, $t("Démembrement"), "gore", () => { if (S.gore !== "oui") try { GORE?.vider(); } catch (_) {} }, $t("têtes, bras et jambes arrachés selon l'endroit touché, corps coupés en deux par les explosions, jets de sang et lambeaux · infectés seulement"));
   liste(pG, $t("Quantité de sang"), { 0.4: $t("Léger"), 1: "Normal", 1.8: $t("Extrême") }, "goreNiv", () => { if (GORE) GORE.options.niveau = +S.goreNiv || 1; });
   inter(pG, $t("Sons des infectés"), "sons", () => { if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } });
   liste(pG, "Volume", { 40: $t("Faible (40 %)"), 70: $t("Moyen (70 %)"), 100: $t("Normal (100 %)"), 140: $t("Fort (140 %)") }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; });

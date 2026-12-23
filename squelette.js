@@ -212,8 +212,8 @@ export function attacher(e, modele, mats, O, type, genre) {
     f: [0, 1].map(() => ({ x: 0, z: 0, x0: 0, z0: 0, vol: false, y: 0, a: 0, lac: 0, l0: 0, dev: 0, ok: false })), fm: [0, 1].map(() => ({ x: 0, z: 0, x0: 0, z0: 0, vol: false, ok: false, dev: 0 })),
     tx: ressort(), tz: ressort(), ty: ressort(), cx: ressort(), cz: ressort(), cy: ressort(), b: [0, 1].map(() => ({ a: ressort(), o: ressort(), f: ressort() })), mach: 0.1, accroc: 0, sec: 0, secX: 0, secZ: 0, nsec: alea(1, 5) };
   for (let i = 0; i < NB; i++) S.q[i * 4 + 3] = 1; S.p.set(modele.R.P);
-  // nœuds qui suivent la poitrine, le bassin et le cou (souches, jets de sang)
-  S.noeuds = {}; for (const [n, j] of [["poitrine", C], ["bassin", B], ["cou", N]]) { const o = new Noeud(); o.matrixAutoUpdate = true; racine.add(o); S.noeuds[n] = { o, j }; }
+  // nœuds qui suivent une articulation (plaies, jets de sang), créés au besoin
+  S.noeuds = {};
   ecrire(S); return S;
 }
 // Transforme le modèle en morceaux déjà installé ; les anciens morceaux deviennent de simples repères
@@ -331,6 +331,7 @@ function tronc(S, dt, e, o, sMal) {
   const bruit = (k, f) => Math.sin(t * f + g[k]) * 0.6 + Math.sin(t * f * 1.73 + g[(k + 1) & 3] * 2) * 0.4;
   // à-coups nerveux de temps en temps
   if ((S.nsec -= dt) <= 0) { S.nsec = alea(1.2, 6); S.secX = alea(-6, 6); S.secZ = alea(-8, 8); S.cx.v += S.secX; S.cz.v += S.secZ; if (Math.random() < 0.4) S.b[Math.random() < 0.5 ? 0 : 1].f.v += alea(3, 9); }
+  if (S.coupe[BR[0]] || S.coupe[AV[0]]) o.main = 1; else if (S.coupe[BR[1]] || S.coupe[AV[1]]) o.main = 0;
   const att = o.attaque, frappe = att >= 0 ? Math.sin(Math.PI * borne(att / 0.62, 0, 1)) : 0, elan = att >= 0 ? doux(att / 0.22) * (1 - doux((att - 0.22) / 0.2)) : 0;
   const lean = 0.05 + 0.42 * K.voute + 0.24 * cr + 0.05 * m, tb = K.titube;
   const tx = pas(S.tx, lean + 0.075 * m * Math.cos(2 * P2 * S.ph) * (1 - cr) + 0.2 * sMal * K.traine + (0.05 + 0.12 * tb * m) * bruit(0, 1.3) + S.accroc * 0.5 + 0.42 * frappe - 0.25 * elan, 90, 11, dt);
@@ -387,6 +388,8 @@ function gesir(S, dt, w) {
     const c = COTE[i] * cc, libre = 1 - plat, b = i ? "D" : "G"; suivre(S, BR[i], C); let a = J["b" + b].a, f = J["f" + b].a, z = J["bz" + b].a * libre;
     d1[0] = c * Math.sin(a); d1[1] = -Math.cos(a); d1[2] = z * av; norme(d1); h1[0] = 0; h1[1] = 0; h1[2] = c * 1; croix(d1, h1, dj); croix(dj, d1, h1); norme(h1); poser(S, BR[i], AV[i], MA[i], d1, h1, f, 0.2);
     suivre(S, CU[i], B); a = J["j" + b].a; f = J["g" + b].a; z = J["jz" + b].a * libre; d1[0] = c * Math.sin(a); d1[1] = -Math.cos(a); d1[2] = z * av; norme(d1); h1[0] = 0; h1[1] = 0; h1[2] = c; croix(d1, h1, dj); croix(dj, d1, h1); norme(h1); poser(S, CU[i], TI[i], PI[i], d1, h1, -f, 0);
+    // encore debout ou à genoux : le pied reste au sol, le genou plie sous le poids
+    if (plat < 0.35 && !D.recul) { const bas = Math.max(0, -(D.dy || 0)), s = D.dos ? -1 : 1, k = PI[i] * 3, w2 = 1 - plat / 0.35, ax = p[CU[i] * 3] + c * 0.03, ay = R.semelle[i] + bas, az = s * ((i ? 0.06 : -0.1) - 0.85 * bas); viser(S, CU[i], TI[i], PI[i], lerp(p[k], ax, w2), lerp(p[k + 1], ay, w2), lerp(p[k + 2], az, w2), c * 0.12, 0, s, 1); }
     const Lp = c0 + COTE[i] * lerp(0.2, 1.25, plat); pied(S, i, Lp, D.dos ? 0.15 : lerp(0.3, 1.25, plat), 0);
   }
 }
@@ -415,7 +418,7 @@ export function animer(S, e, dt, o) {
     if (!S.mort) mourir(S, e, o); const D = S.mort, w = borne(e.mesh.rotation.x / (Math.PI / 2), 0, 1); D.t += dt;
     if (D.fige) return;
     // tant qu'il est encore debout, les pieds restent plantés : les genoux plient sous lui
-    changer(S, "mort", 0.22); if (w > 0.97 && !D.pose) { D.pose = true; for (const n in D.j) if (n[0] === "b" || n[0] === "f" || n[0] === "c") D.j[n].v += alea(-5, 5); }
+    changer(S, "mort", 0.22); D.dy = o.dy || 0; if (o.sansTete && w < 0.3) { const e2 = Math.sin(S.t * 9); D.j.bzG.v += (22 + 14 * e2) * dt; D.j.bzD.v += (22 - 14 * e2) * dt; D.j.tz.v += 5 * Math.sin(S.t * 6) * dt; } if (w > 0.97 && !D.pose) { D.pose = true; for (const n in D.j) if (n[0] === "b" || n[0] === "f" || n[0] === "c") D.j[n].v += alea(-5, 5); }
     gesir(S, dt, w); fondre(S, dt); ecrire(S); if (D.pose && (D.tp = (D.tp || 0) + dt) > 1.6) D.fige = true; return;
   }
   const lac = e.yaw || 0; if (S.px === null) { S.px = X; S.pz = Z; S.lac = lac; }
@@ -435,21 +438,39 @@ export function animer(S, e, dt, o) {
 export const articulation = (S, j) => [S.p[j * 3], S.p[j * 3 + 1], S.p[j * 3 + 2]];
 
 // ============ membres arrachés ============
-const LOT = { brasG: [BR[0], AV[0], MA[0]], brasD: [BR[1], AV[1], MA[1]], jambeG: [CU[0], TI[0], PI[0]], jambeD: [CU[1], TI[1], PI[1]] };
-export const estCoupe = (S, nom) => !!S.coupe[LOT[nom][0]];
-// Copie rigide du membre dans sa pose actuelle ; le membre disparaît du corps. Renvoie { mesh, axe, parent } ou null.
-export function detacher(S, nom, Mesh, V3, Q) {
-  const lot = LOT[nom]; if (!lot || S.coupe[lot[0]]) return null; const g = S.geo, at = g.attributes, pos = at.position.array, nor = at.normal?.array, si = at.skinIndex.array, sw = at.skinWeight.array, idx = g.index.array, M4 = S.sk.boneMatrices, dans = new Set(lot), n = pos.length / 3;
-  const du = new Uint8Array(n); for (let i = 0; i < n; i++) { let w = 0; for (let k = 0; k < 4; k++) if (dans.has(si[i * 4 + k])) w += sw[i * 4 + k]; du[i] = w > 0.4 ? 1 : 0; }
-  const carte = new Map(), nIdx = [], sommets = []; for (let i = 0; i < idx.length; i += 3) if (du[idx[i]] && du[idx[i + 1]] && du[idx[i + 2]]) for (let k = 0; k < 3; k++) { const v = idx[i + k]; let j = carte.get(v); if (j === undefined) { j = sommets.length; carte.set(v, j); sommets.push(v); } nIdx.push(j); }
-  if (nIdx.length < 9) return null; const G = g.constructor, A = at.position.constructor, o = new G(), p0 = lot[0] * 3, P2p = new Float32Array(sommets.length * 3), N2 = new Float32Array(sommets.length * 3);
-  sommets.forEach((v, j) => { for (let k = 0; k < 4; k++) { const w = sw[v * 4 + k]; if (!w) continue; const m = (dans.has(si[v * 4 + k]) ? si[v * 4 + k] : lot[0]) * 16, x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2]; for (let c = 0; c < 3; c++) { P2p[j * 3 + c] += w * (M4[m + c] * x + M4[m + 4 + c] * y + M4[m + 8 + c] * z + M4[m + 12 + c]); if (nor) N2[j * 3 + c] += w * (M4[m + c] * nor[v * 3] + M4[m + 4 + c] * nor[v * 3 + 1] + M4[m + 8 + c] * nor[v * 3 + 2]); } } for (let c = 0; c < 3; c++) P2p[j * 3 + c] -= S.p[p0 + c]; });
-  o.setAttribute("position", new A(P2p, 3)); if (nor) o.setAttribute("normal", new A(N2, 3));
-  for (const nm of ["uv", "color"]) { const a = at[nm]; if (!a) continue; const t = a.itemSize, r = new a.array.constructor(sommets.length * t); sommets.forEach((v, j) => { for (let c = 0; c < t; c++) r[j * t + c] = a.array[v * t + c]; }); o.setAttribute(nm, new A(r, t, a.normalized)); }
-  o.setIndex(new A(new Uint16Array(nIdx), 1)); o.computeBoundingSphere();
-  const mesh = new Mesh(o, S.peau.material), nd = S.noeuds[nom.startsWith("bras") ? "poitrine" : "bassin"], j = nd.j; mesh.castShadow = false;
-  nd.o.position.set(S.p[j * 3], S.p[j * 3 + 1], S.p[j * 3 + 2]); nd.o.quaternion.set(S.q[j * 4], S.q[j * 4 + 1], S.q[j * 4 + 2], S.q[j * 4 + 3]);
-  const inv = new Q().copy(nd.o.quaternion).conjugate(); mesh.position.set(S.p[p0] - S.p[j * 3], S.p[p0 + 1] - S.p[j * 3 + 1], S.p[p0 + 2] - S.p[j * 3 + 2]).applyQuaternion(inv); mesh.quaternion.copy(inv); nd.o.add(mesh); nd.o.updateWorldMatrix?.(true, true);
-  const a = lot[1] * 3, axe = new V3(S.p[a] - S.p[p0], S.p[a + 1] - S.p[p0 + 1], S.p[a + 2] - S.p[p0 + 2]).normalize();
-  for (const k of lot) S.coupe[k] = 1; if (nom.startsWith("jambe")) { S.K.mal = nom === "jambeG" ? 0 : 1; S.K.traine = 1; } ecrire(S); return { mesh, axe };
+// pièces = articulations emportées ; sur = articulation qui garde la plaie ; bout = vers où pointe le morceau ; genre de plaie
+const LOT = {
+  tete: { p: [N, H, M], sur: C, bout: H, genre: "cou" }, bas: { p: [B, CU[0], TI[0], PI[0], CU[1], TI[1], PI[1]], sur: T, bout: null, genre: "taille" },
+  brasG: { p: [BR[0], AV[0], MA[0]], sur: C, bout: AV[0], genre: "membre" }, brasD: { p: [BR[1], AV[1], MA[1]], sur: C, bout: AV[1], genre: "membre" },
+  avantG: { p: [AV[0], MA[0]], sur: BR[0], bout: MA[0], genre: "double" }, avantD: { p: [AV[1], MA[1]], sur: BR[1], bout: MA[1], genre: "double" },
+  jambeG: { p: [CU[0], TI[0], PI[0]], sur: B, bout: TI[0], genre: "membre" }, jambeD: { p: [CU[1], TI[1], PI[1]], sur: B, bout: TI[1], genre: "membre" },
+  tibiaG: { p: [TI[0], PI[0]], sur: CU[0], bout: PI[0], genre: "double" }, tibiaD: { p: [TI[1], PI[1]], sur: CU[1], bout: PI[1], genre: "double" },
+};
+export const estCoupe = (S, nom) => !!S.coupe[LOT[nom].p[0]];
+export const sansJambe = (S) => !!(S.coupe[TI[0]] || S.coupe[TI[1]]);
+export const morceauxLibres = (S) => Object.keys(LOT).filter((n) => !S.coupe[LOT[n].p[0]] && !S.coupe[LOT[n].sur]);
+const noeudDe = (S, j) => { let n = S.noeuds[j]; if (!n) { const o = new (FAUX[0].constructor)(); S.peau.parent.add(o); n = S.noeuds[j] = { o, j }; } n.o.position.set(S.p[j * 3], S.p[j * 3 + 1], S.p[j * 3 + 2]); n.o.quaternion.set(S.q[j * 4], S.q[j * 4 + 1], S.q[j * 4 + 2], S.q[j * 4 + 3]); return n.o; };
+// Copie rigide du morceau dans sa pose actuelle ; il disparaît du corps.
+// Renvoie { mesh, axe, rayon (de la plaie), long, large, noeud, pos, axeN, genre } ou null. garder = false : rien n'est copié (tête qui éclate).
+export function detacher(S, nom, Mesh, V3, Q, garder = true) {
+  const D = LOT[nom], lot = D?.p; if (!lot || S.coupe[lot[0]] || S.coupe[D.sur]) return null; const g = S.geo, at = g.attributes, pos = at.position.array, nor = at.normal?.array, si = at.skinIndex.array, sw = at.skinWeight.array, idx = g.index.array, M4 = S.sk.boneMatrices, dans = new Set(lot), n = pos.length / 3;
+  const du = new Uint8Array(n); for (let i = 0; i < n; i++) { let w = 0, mort = 0; for (let k = 0; k < 4; k++) { const j = si[i * 4 + k], v = sw[i * 4 + k]; if (dans.has(j)) w += v; if (S.coupe[j]) mort += v; } du[i] = w > 0.4 && mort < 0.5 ? 1 : 0; }
+  const carte = new Map(), nIdx = [], som = []; for (let i = 0; i < idx.length; i += 3) if (du[idx[i]] && du[idx[i + 1]] && du[idx[i + 2]]) for (let k = 0; k < 3; k++) { const v = idx[i + k]; let j = carte.get(v); if (j === undefined) { j = som.length; carte.set(v, j); som.push(v); } nIdx.push(j); }
+  if (nIdx.length < 9) return null; const p0 = lot[0] * 3, X = S.p[p0], Y = S.p[p0 + 1], Z = S.p[p0 + 2], P2p = new Float32Array(som.length * 3), N2 = new Float32Array(som.length * 3);
+  som.forEach((v, j) => { let W = 0; for (let k = 0; k < 4; k++) { const w = sw[v * 4 + k], os = si[v * 4 + k]; if (!w || S.coupe[os]) continue; W += w; const m = (dans.has(os) ? os : lot[0]) * 16, x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2]; for (let c = 0; c < 3; c++) { P2p[j * 3 + c] += w * (M4[m + c] * x + M4[m + 4 + c] * y + M4[m + 8 + c] * z + M4[m + 12 + c]); if (nor) N2[j * 3 + c] += w * (M4[m + c] * nor[v * 3] + M4[m + 4 + c] * nor[v * 3 + 1] + M4[m + 8 + c] * nor[v * 3 + 2]); } } P2p[j * 3] = P2p[j * 3] / W - X; P2p[j * 3 + 1] = P2p[j * 3 + 1] / W - Y; P2p[j * 3 + 2] = P2p[j * 3 + 2] / W - Z; });
+  // direction du morceau, longueur et rayon de la plaie, mesurés sur la forme
+  const axe = new V3(); if (D.bout != null) axe.set(S.p[D.bout * 3] - X, S.p[D.bout * 3 + 1] - Y, S.p[D.bout * 3 + 2] - Z); else axe.set(X - S.p[D.sur * 3], Y - S.p[D.sur * 3 + 1], Z - S.p[D.sur * 3 + 2]); axe.normalize();
+  let long = 0, r = 0, nr = 0, large = 0; for (let j = 0; j < som.length; j++) { const x = P2p[j * 3], y = P2p[j * 3 + 1], z = P2p[j * 3 + 2], t = x * axe.x + y * axe.y + z * axe.z, d = Math.hypot(x - axe.x * t, y - axe.y * t, z - axe.z * t); long = Math.max(long, t); large = Math.max(large, d); if (Math.abs(t) < 0.075) { r += d; nr++; } }
+  const borneR = { cou: [0.05, 0.1], taille: [0.11, 0.24], membre: [0.045, 0.13], double: [0.035, 0.09] }[D.genre], rayon = borne(nr ? r / nr : 0.07, borneR[0], borneR[1] * (S.K.lourd ? 1.6 : 1));
+  const nd = noeudDe(S, D.sur), inv = new Q().copy(nd.quaternion).conjugate(), pt = new V3(X - S.p[D.sur * 3], Y - S.p[D.sur * 3 + 1], Z - S.p[D.sur * 3 + 2]).applyQuaternion(inv), R = { mesh: null, axe, rayon, long, large, noeud: nd, pos: pt, axeN: axe.clone().applyQuaternion(inv), genre: D.genre };
+  if (garder) { const G = g.constructor, A = at.position.constructor, o = new G(); o.setAttribute("position", new A(P2p, 3)); if (nor) o.setAttribute("normal", new A(N2, 3)); for (const nm of ["uv", "color"]) { const a = at[nm]; if (!a) continue; const t = a.itemSize, q = new a.array.constructor(som.length * t); som.forEach((v, j) => { for (let c = 0; c < t; c++) q[j * t + c] = a.array[v * t + c]; }); o.setAttribute(nm, new A(q, t, a.normalized)); } o.setIndex(new A(new Uint16Array(nIdx), 1)); o.computeBoundingSphere(); const m = R.mesh = new Mesh(o, S.peau.material); m.castShadow = false; m.position.copy(pt); m.quaternion.copy(inv); nd.add(m); }
+  nd.updateWorldMatrix?.(true, true);
+  // les plaies déjà ouvertes sur la partie emportée partent avec elle
+  for (const k of lot) { S.coupe[k] = 1; const nn = S.noeuds[k]; if (nn) for (const c of [...nn.o.children]) { if (R.mesh) R.mesh.attach(c); else nn.o.remove(c); } }
+  if (nom.startsWith("jambe") || nom.startsWith("tibia")) { S.K.mal = nom.endsWith("G") ? 0 : 1; S.K.traine = 1; } ecrire(S); return R;
+}
+// ce que le jeu dessine encore sur le corps d'origine (impacts de balles) suit la pose du squelette
+export function recaler(S, b, V3, Q) {
+  const P = S.R.P, q = S.q, p = S.p; const poserSur = (o, j, x, y, z) => { if (!o) return; const k = j * 3; qRot(q, j * 4, x - P[k], y - P[k + 1], z - P[k + 2], d1, 0); o.position.set(p[k] + d1[0], p[k + 1] + d1[1], p[k + 2] + d1[2]); o.quaternion.set(q[j * 4], q[j * 4 + 1], q[j * 4 + 2], q[j * 4 + 3]); };
+  poserSur(b.upper, C, 0, 0.82, 0); poserSur(b.legL, CU[0], P[CU[0] * 3], 0.82, 0); poserSur(b.legR, CU[1], P[CU[1] * 3], 0.82, 0);
 }
