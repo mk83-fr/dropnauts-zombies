@@ -3579,7 +3579,7 @@ export default function setup(api) {
   const boucle3 = setInterval(grognements, 500);
 
   // --- événements du jeu (api.on) ---
-  const offs = [() => TOURELLES.arreter(g0()), () => SONS_T.arreter(), () => PORTAILS.arreter(g0())];
+  const offs = [() => document.getElementById("zombies-rubriques")?.remove(), () => TOURELLES.arreter(g0()), () => SONS_T.arreter(), () => PORTAILS.arreter(g0())];
   try {
     offs.push(api.on("shot", (tireur) => {
       if (tireur && tireur.side === "friendly" && tireur.pos && !tireur._zombie) noter(tireur.pos.x, tireur.pos.z, ag("agReperage") ? 70 : 45);
@@ -3782,6 +3782,13 @@ export default function setup(api) {
     sirene: [$t("Sirène"), "M12 22V11M9 22h6M10 11h4M8 6L3 4v6l5-2zM16 6l5-2v6l-5-2zM8 5h8v3H8zM12 5V3"],
     incinerateur: [$t("Incinérat."), "M3 21V11h11v10zM10 11V3h3.5v8M6 18.5c0-2 2-2.6 2-4.6 1.2 1 2.5 2.1 2.5 4.6a2.25 2.25 0 0 1-4.5 0zM16 21h5M18.5 21V16"],
   };
+  // une seule icône pour tous les murs, une pour tous les portails, une pour toutes les tourelles
+  const ICONES = { mur: "M3 20V8h3V5h3v3h1.5V5h3v3H15V5h3v3h3v12zM3 12h18M3 16h18M9 8v4M15 8v4M6 12v4M12 12v4M18 12v4M9 16v4M15 16v4", portail: TUILES.portail[1], tourelle: "M6 21h12M8 21l2.5-5h3L16 21M12 16v-2M7 8h8v6H7zM15 9.5h7M15 12h7M9 8V5.5h4V8M7 11H4" };
+  for (const [famille, noms] of Object.entries({
+    mur: { fortune: $t("Barricade"), bois: $t("Rondins"), sacs: $t("Sacs"), toles: $t("Tôles"), epaves: $t("Épaves"), beton: $t("Béton"), pointes: $t("Pointes"), elec: $t("Électrifié"), conteneurs: $t("Conteneur"), rempart: $t("Rempart") },
+    portail: { fortune: $t("P. fortune"), bois: $t("P. rondins"), sacs: $t("P. garde"), toles: $t("P. tôles"), epaves: $t("P. épaves"), beton: $t("P. blindé"), pointes: $t("P. pointes"), elec: $t("P. élec."), conteneurs: $t("P. conten."), rempart: $t("Herse") },
+    tourelle: { jumelee: $t("Jumelée"), gatling: $t("Gatling"), grenades: $t("Grenades"), precision: $t("Précision"), roquettes: $t("Roquettes"), recup: $t("Récup'"), brasier: $t("Flammes"), scies: $t("Scies"), clous: $t("Cloueuse"), bobine: $t("Bobine") },
+  })) for (const [n, nom] of Object.entries(noms)) TUILES[famille + "_" + n] = [nom, ICONES[famille]];
   // fiche d'une recrue : le jeu affiche le rôle de base (Rifleman, Recon…) ; on affiche le type de la caserne biohazard
   const habillerRoles = () => {
     const g = g0(); if (!g?.units) return;
@@ -3809,7 +3816,21 @@ export default function setup(api) {
       if (R && el.textContent !== R.nom) { el.textContent = R.nom; el.title = $t("Recrue de la caserne biohazard"); }
     }
   };
+  // onglet Zombie : il y a trop de tuiles pour une seule page, on les range en quatre rubriques
+  const RUBRIQUES = [["bat", $t("Bâtiments")], ["mur", $t("Murs")], ["portail", $t("Portails")], ["tourelle", $t("Tourelles")]];
+  let rubrique = "bat";
+  const rubriqueDe = (k) => /^(mur|portail|tourelle)_/.exec(k)?.[1] || "bat";
+  const ranger = (tuiles) => {
+    const boite = tuiles[0]?.parentElement; let barre = document.getElementById("zombies-rubriques");
+    if (!boite) { if (barre) barre.remove(); return; }
+    if (!barre) { barre = document.createElement("div"); barre.id = "zombies-rubriques"; barre.style.cssText = "display:flex;gap:4px;padding:6px 8px 0;flex-wrap:wrap";
+      for (const [k, nom] of RUBRIQUES) { const b = document.createElement("button"); b.type = "button"; b.dataset.zr = k; b.textContent = nom; b.className = "ui-btn ui-btn--sm"; b.onpointerdown = (ev) => ev.stopPropagation(); b.onclick = (ev) => { ev.stopPropagation(); rubrique = k; habillerTuiles(); }; barre.append(b); } }
+    if (barre.nextElementSibling !== boite) boite.parentElement.insertBefore(barre, boite);
+    for (const b of barre.children) { const on = b.dataset.zr === rubrique; b.setAttribute("aria-pressed", on); b.style.background = on ? "#e0a83a" : ""; b.style.color = on ? "#14181c" : ""; }
+    for (const t of tuiles) { const v = rubriqueDe(t.dataset.k.slice(16)) === rubrique ? "" : "none"; if (t.style.display !== v) t.style.display = v; }
+  };
   const habillerTuiles = () => {
+    ranger([...document.querySelectorAll('button.hud-tile[data-k^="mickael.zombies:"]')].filter((b) => b.dataset.sub !== "recent"));
     for (const b of document.querySelectorAll('button.hud-tile[data-k^="mickael.zombies:"]')) {
       const T = TUILES[b.dataset.k.slice(16)]; if (!T) continue;
       const ic = b.querySelector(".hud-tile__ic"), wd = b.querySelector(".hud-tile__wd");
@@ -3988,7 +4009,7 @@ export default function setup(api) {
     if (gj && fpsN % 10 === 0) try { gererPanneauRec(gj); } catch (err) { console.warn("[zombies] panneau", err); }
     try { const gT = g0(); if (gT) gererTransports(gT); } catch (err) { if (!S._errTr) { S._errTr = 1; console.warn("[zombies] transport des corps", err); } }
     if (fpsN % 6 === 0) try { habillerRoles(); } catch (_) {}
-    if (fpsN % 20 === 0) try { habillerTuiles(); } catch (err) { console.warn("[zombies] tuiles", err); }
+    if (performance.now() - (S._tuilesT || 0) > 120) try { S._tuilesT = performance.now(); habillerTuiles(); } catch (err) { console.warn("[zombies] tuiles", err); }
     if (gj && assiegees.size) for (const st of assiegees) {
       if (st.wrecked || !st.alive || st.removed || gj.time - (st._zHit ?? -99) > 4) { assiegees.delete(st); st._zHpMin = undefined; continue; }
       if (st.hp > st._zHpMin) st.hp = st._zHpMin;
