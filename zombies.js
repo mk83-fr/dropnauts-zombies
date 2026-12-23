@@ -3783,12 +3783,16 @@ export default function setup(api) {
     incinerateur: [$t("Incinérat."), "M3 21V11h11v10zM10 11V3h3.5v8M6 18.5c0-2 2-2.6 2-4.6 1.2 1 2.5 2.1 2.5 4.6a2.25 2.25 0 0 1-4.5 0zM16 21h5M18.5 21V16"],
   };
   // une seule icône pour tous les murs, une pour tous les portails, une pour toutes les tourelles
-  const ICONES = { mur: "M3 20V8h3V5h3v3h1.5V5h3v3H15V5h3v3h3v12zM3 12h18M3 16h18M9 8v4M15 8v4M6 12v4M12 12v4M18 12v4M9 16v4M15 16v4", portail: TUILES.portail[1], tourelle: "M6 21h12M8 21l2.5-5h3L16 21M12 16v-2M7 8h8v6H7zM15 9.5h7M15 12h7M9 8V5.5h4V8M7 11H4" };
+  const ICONES = { mur: "M3 20V8h3V5h3v3h1.5V5h3v3H15V5h3v3h3v12zM3 12h18M3 16h18M9 8v4M15 8v4M6 12v4M12 12v4M18 12v4M9 16v4M15 16v4", portail: TUILES.portail[1] };
+  // tourelles : une icône militaire (affût et étoile, vert) et une icône apocalypse (crâne sur trépied, orange)
+  const T_MIL = ["M6 21h12M8 21l2.5-5h3L16 21M12 16v-2M7 8h8v6H7zM15 9.5h7M15 12h7M7 11H4M11 1.2l.95 1.95 2.15.3-1.55 1.5.37 2.12L11 6.05l-1.92 1.02.37-2.12L7.9 3.45l2.15-.3z", "#a9c46c"];
+  const T_APO = ["M3.5 9.6a7.2 7.2 0 1 1 14.4 0c0 2.6-1.1 4.2-3 5.2v3.7H6.5v-3.7c-1.9-1-3-2.6-3-5.2zM7 9.6a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0M11.9 9.6a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0M10.7 12.4v1M9.3 18.5v-2M12.1 18.5v-2M17.9 7.8h4.6M17.9 10.8h4.6M4 21.8h13.4", "#f0904a"];
+  const APOCALYPSE = new Set(["recup", "brasier", "scies", "clous", "bobine"]);
   for (const [famille, noms] of Object.entries({
     mur: { fortune: $t("Barricade"), bois: $t("Rondins"), sacs: $t("Sacs"), toles: $t("Tôles"), epaves: $t("Épaves"), beton: $t("Béton"), pointes: $t("Pointes"), elec: $t("Électrifié"), conteneurs: $t("Conteneur"), rempart: $t("Rempart") },
     portail: { fortune: $t("P. fortune"), bois: $t("P. rondins"), sacs: $t("P. garde"), toles: $t("P. tôles"), epaves: $t("P. épaves"), beton: $t("P. blindé"), pointes: $t("P. pointes"), elec: $t("P. élec."), conteneurs: $t("P. conten."), rempart: $t("Herse") },
     tourelle: { jumelee: $t("Jumelée"), gatling: $t("Gatling"), grenades: $t("Grenades"), precision: $t("Précision"), roquettes: $t("Roquettes"), recup: $t("Récup'"), brasier: $t("Flammes"), scies: $t("Scies"), clous: $t("Cloueuse"), bobine: $t("Bobine") },
-  })) for (const [n, nom] of Object.entries(noms)) TUILES[famille + "_" + n] = [nom, ICONES[famille]];
+  })) for (const [n, nom] of Object.entries(noms)) TUILES[famille + "_" + n] = famille === "tourelle" ? [nom, ...(APOCALYPSE.has(n) ? T_APO : T_MIL)] : [nom, ICONES[famille]];
   // fiche d'une recrue : le jeu affiche le rôle de base (Rifleman, Recon…) ; on affiche le type de la caserne biohazard
   const habillerRoles = () => {
     const g = g0(); if (!g?.units) return;
@@ -3835,7 +3839,7 @@ export default function setup(api) {
       const T = TUILES[b.dataset.k.slice(16)]; if (!T) continue;
       const ic = b.querySelector(".hud-tile__ic"), wd = b.querySelector(".hud-tile__wd");
       // le jeu peut redessiner la tuile : on vérifie à chaque passage
-      if (ic && !ic.querySelector("svg[data-z]")) ic.innerHTML = '<svg data-z="1" class="ui-icon ui-icon--26" viewBox="0 0 24 24" aria-hidden="true"><path d="' + T[1] + '"></path></svg>';
+      if (ic && !ic.querySelector("svg[data-z]")) ic.innerHTML = '<svg data-z="1" class="ui-icon ui-icon--26" viewBox="0 0 24 24" aria-hidden="true"' + (T[2] ? ' style="color:' + T[2] + '"' : "") + '><path d="' + T[1] + '"></path></svg>';
       if (wd && wd.textContent !== T[0]) { wd.textContent = T[0]; if (T[0].length > 10) { wd.style.fontSize = "10.5px"; wd.style.letterSpacing = "-0.2px"; } }
     }
   };
