@@ -1,4 +1,4 @@
-import { $t, TX, nomsRecrue, choixLangue, choisirLangue } from "./langue.js?v=0.40.0";
+import { $t, TX, nomsRecrue, choixLangue, choisirLangue } from "./langue.js?v=0.44.0";
 // Mod Zombies v0.38.0 : démembrement (bras et jambes arrachés, jets de sang, gibs, taches) ; v0.37.0 : marcheurs animés (Polyart Zombies, Denys Almaral) ; v0.36.0 : modèles low-poly de Jungle Jim (CC BY 4.0) ; v0.35.0 : soldat antichar, file d'attente de recrutement ; v0.34.0 : caserne militaire (soldats de base, ligne façon Motor Pool) ; v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
@@ -31,9 +31,13 @@ const DIRS = { groupes: $t("Plusieurs endroits (groupes)"), tout: $t("Tout autou
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.40.0";
-import { RECETTES2, BATIMENTS2, POSITIONS } from "./nouveautes.js?v=0.40.0";
-import { RECETTE_CASERNE, BATIMENT_CASERNE } from "./caserne.js?v=0.40.0";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.44.0";
+import { RECETTES2, BATIMENTS2, POSITIONS } from "./nouveautes.js?v=0.44.0";
+import { MURS, BATIMENTS_MURS } from "./murs.js?v=0.44.0";
+import { RECETTES_TOURELLES, BATIMENTS_TOURELLES, creerTourelles } from "./tourelles.js?v=0.44.0";
+import { creerSonsTourelles } from "./sons-tourelles.js?v=0.44.0";
+import { RECETTES_PORTAILS, BATIMENTS_PORTAILS, creerPortails } from "./portails.js?v=0.44.0";
+import { RECETTE_CASERNE, BATIMENT_CASERNE } from "./caserne.js?v=0.44.0";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -42,10 +46,10 @@ export default function setup(api) {
   const g0 = () => window.__game;
   // --- bâtiments « Zombie » : modèles 3D + fiches ajoutées à la table BUILDABLES du jeu (API officielle des mods) ---
   const etatBat = window.__zombiesBatiments = { recettes: 0, ajoutes: 0, erreurs: [] };
-  for (const [id, r] of Object.entries({ ...RECETTES, ...RECETTES2, ...RECETTE_CASERNE })) {
+  for (const [id, r] of Object.entries({ ...RECETTES, ...RECETTES2, ...RECETTE_CASERNE, ...MURS, ...RECETTES_TOURELLES, ...RECETTES_PORTAILS })) {
     try { api.registerRecipe(id, r); etatBat.recettes++; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
   }
-  try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: { ...BATIMENTS, ...BATIMENTS2, ...BATIMENT_CASERNE } }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
+  try { etatBat.ajoutes = api.patchTable({ table: "BUILDABLES", add: { ...BATIMENTS, ...BATIMENTS2, ...BATIMENT_CASERNE, ...BATIMENTS_MURS, ...BATIMENTS_TOURELLES, ...BATIMENTS_PORTAILS } }).added; } catch (err) { etatBat.erreurs.push(String(err?.message || err)); }
   try { api.define({ "ui.buildsub.other": "Zombie" }); } catch (_) {}
   if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
   // les recrues du mod se sélectionnent et se dirigent comme l'escouade (hook « selectables » des systèmes du jeu)
@@ -55,18 +59,18 @@ export default function setup(api) {
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
-              butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", rampants: "oui", bond: "oui", mutations: "oui", apprentissage: "oui", memoire: {}, themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false,
+              butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", sonsTourelles: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", rampants: "oui", bond: "oui", mutations: "oui", apprentissage: "oui", memoire: {}, themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false,
               agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", agBreche: "oui", ragdoll: "oui", sculptes: "oui", modeleJJ: "oui", modelePA: "oui", gore: "oui", goreNiv: "1", _hordeAt: 0 };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA", "gore", "goreNiv", "sculptes"];
+  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "sonsTourelles", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA", "gore", "goreNiv", "sculptes"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
     if (r.memoire && typeof r.memoire === "object") for (const [k, v] of Object.entries(r.memoire)) if (Number.isFinite(+v) && +v > 0) S.memoire[k] = Math.round(+v);
-    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA", "gore", "sculptes"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "sonsTourelles", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA", "gore", "sculptes"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (["0.4", "1", "1.8"].includes(String(r.goreNiv))) S.goreNiv = String(r.goreNiv);
     if (r.projecteurs === "nuit" || r.projecteurs === "toujours") S.projecteurs = r.projecteurs;
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
@@ -669,7 +673,7 @@ export default function setup(api) {
   };
 
   const ciblesAmies = (g) => (g.units || []).filter(u => u.alive && u.side === "friendly" && !u.extracted && !u.mounted && !u.boarded && !u.interior && !u._zSoins);
-  const estMur = (s) => estGrillage(s) || s.kind === "barrier" || /wall|barrier|hesco/i.test(String(s.kind || "")) || !!(s.def?.wall || s.def?.barrier);
+  const estMur = (s) => estGrillage(s) || s.kind === "barrier" || /wall|barrier|hesco|:mur_/i.test(String(s.kind || "")) || !!(s.def?.wall || s.def?.barrier);
   // Dans le jeu, def.size est un tableau [largeur, profondeur] : on prend le plus grand côté.
   const rayonStructure = (s) => {
     const t = s.def?.size;
@@ -899,7 +903,7 @@ export default function setup(api) {
   // grimpeurs : franchissent un mur bas ou des sacs de sable au lieu de les casser
   const BAS = /sandbag|bag|barricade|hesco|barrier|wall|cover|sac/i;
   const franchir = (g, e, st) => {
-    if (!ag("agGrimpe") || e._zRampant || estGrillage(st) || st.kind === KP || BOSS.has(e._zombie) || e._zombie === "colosse" || e._zombie === "mastodonte") return false;
+    if (!ag("agGrimpe") || e._zRampant || estGrillage(st) || st.kind === KP || /:portail_/.test(st.kind) || BOSS.has(e._zombie) || e._zombie === "colosse" || e._zombie === "mastodonte") return false;
     if (!BAS.test(String(st.kind || "")) && !st.def?.cover) return false;
     const chance = e._zombie === "coureur" || e._zombie === "derive" ? 0.4 : e._zombie === "marcheur" ? 0.15 : 0.08;
     if (Math.random() >= chance) return false;
@@ -934,8 +938,9 @@ export default function setup(api) {
         g.fob.damageStructure(st, t.degats * (t.batiment || 1), null);
         murTouche(g, st);
         st._zHit = g.time; st._zHpMin = Math.min(st._zHpMin ?? st.hp, st.hp); assiegees.add(st);
+        if (/:(mur|portail)_pointes$/.test(st.kind) && e.alive) try { e._zPar = "barbeles"; e.damage(9, null, g, { zone: "torso" }); } catch (_) {} // mur à pointes
         if (estGrillage(st) && e.alive) try { e._zPar = "barbeles"; e.damage(3, null, g, { zone: "torso" }); } catch (_) {} // barbelés
-        if (st.kind === KE && e.alive) electrocuter(g, e, st);
+        if ((st.kind === KE || /:(mur|portail)_elec$/.test(st.kind)) && e.alive) electrocuter(g, e, st);
         touche = true;
         if (!st.wrecked && st.hp >= hp0) {
           // la structure ne perd rien (indestructible ?) : on l'ignore après 3 coups inutiles
@@ -1062,7 +1067,7 @@ export default function setup(api) {
     if (e._zombieExplose) return;
     e._zombieExplose = true;
     const centre = e._zDetonneCentre || e.pos;
-    try { g.explode(centre.x, centre.z, 13, 3.2, e); } catch (err) { console.warn("[zombies] explosion", err); }
+    try { g.explode(centre.x, centre.z, 0.8, 3.2, e); } catch (err) { console.warn("[zombies] explosion", err); }
     try { g.fx?.explosion?.(centre.x, centre.z, 13); } catch (_) {}
     if (e.alive) try { e.damage(99999, null, g, { zone: "torso" }); } catch (_) {}
   };
@@ -1236,7 +1241,7 @@ export default function setup(api) {
       }
       e._zActionAt = g.time + 13;
       e._zTitanAverti = false;
-      try { g.explode(e.pos.x, e.pos.z, 17, 4.2, null); } catch (err) { console.warn("[zombies] piétinement du Titan", err); }
+      try { g.explode(e.pos.x, e.pos.z, 1.3, 4.2, null); } catch (err) { console.warn("[zombies] piétinement du Titan", err); }
       emettre(g, e, "boss");
       return;
     }
@@ -1580,7 +1585,7 @@ export default function setup(api) {
       if (!ok && st._zFumee) { try { g.fx?.removeEmitter?.(st._zFumee); } catch (_) {} st._zFumee = null; }
     }
     // contact : un infecté collé au grillage électrifié (sans même frapper)
-    const elec = (g.fob?.structures || []).filter(st => st.kind === KE && enService(st) && sousTension(g, st));
+    const elec = (g.fob?.structures || []).filter(st => (st.kind === KE || /:(mur|portail)_elec$/.test(st.kind)) && enService(st) && sousTension(g, st));
     if (elec.length) for (const e of vivants) {
       if (!e.alive || g.time < (e._zChocAt || 0)) continue;
       for (const st of elec) {
@@ -2473,6 +2478,10 @@ export default function setup(api) {
     };
     try { son.flameLoop = wrapper; if (son.flameLoop === wrapper) JET.patch = { son, original, wrapper }; } catch (_) {}
   };
+  const SONS_T = creerSonsTourelles({ ctx: audio, sortie: () => maitre, actif: () => S.sonsTourelles !== "non" });
+  const TOURELLES = creerTourelles({ etourdir: (g, e, d) => { if (!e.alive || !e._zombie) return; e._zEtourdi = g.time + (BOSS.has(e._zombie) ? d * 0.3 : d); e.speed = 0; etourdis.add(e); }, sons: SONS_T, jeu: () => g0(), objet: objet3d, enService, sol, jet: (g, u) => jetFlamme(g, u) });
+  const PORTAILS = creerPortails({ objet: objet3d, enService, infectes: vivants });
+  window.__zombiesTourelles = TOURELLES.etat; window.__zombiesSonsT = SONS_T.etat;
   const debrancherJet = () => { const P = JET.patch; if (P && P.son.flameLoop === P.wrapper) P.son.flameLoop = P.original; JET.patch = null; };
 
   // ============ ÉVOLUTION (0.30) : rampants, bond des coureurs, mutations, apprentissage ============
@@ -3488,6 +3497,7 @@ export default function setup(api) {
   liste(pG, $t("Quantité de sang"), { 0.4: $t("Léger"), 1: "Normal", 1.8: $t("Extrême") }, "goreNiv", () => { if (GORE) GORE.options.niveau = +S.goreNiv || 1; });
   inter(pG, $t("Sons des infectés"), "sons", () => { if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } });
   liste(pG, "Volume", { 40: $t("Faible (40 %)"), 70: $t("Moyen (70 %)"), 100: $t("Normal (100 %)"), 140: $t("Fort (140 %)") }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; });
+  inter(pG, $t("Sons des tourelles"), "sonsTourelles", () => {}, $t("tirs, moteurs et mécanismes des dix tourelles automatiques"));
   inter(pG, $t("Son de la sirène d'alerte"), "sonSirene", () => { if (S.sonSirene !== "oui") arreterSirene(); }, $t("vrai signal national d'alerte"));
   inter(pG, $t("Réaction aux bruits"), "bruit", () => { S.bruits = []; }, $t("tirs et explosions attirent les infectés"));
   section(pG, $t("Apparence"));
@@ -3569,7 +3579,7 @@ export default function setup(api) {
   const boucle3 = setInterval(grognements, 500);
 
   // --- événements du jeu (api.on) ---
-  const offs = [];
+  const offs = [() => TOURELLES.arreter(g0()), () => SONS_T.arreter(), () => PORTAILS.arreter(g0())];
   try {
     offs.push(api.on("shot", (tireur) => {
       if (tireur && tireur.side === "friendly" && tireur.pos && !tireur._zombie) noter(tireur.pos.x, tireur.pos.z, ag("agReperage") ? 70 : 45);
@@ -3965,6 +3975,8 @@ export default function setup(api) {
     if (gj && GORE) try { const tg = performance.now(); GORE.pas(Math.min(0.05, (tg - (S._goreT || tg)) / 1000)); S._goreT = tg; } catch (err) { if (!S._errGore2) { S._errGore2 = 1; console.warn("[zombies] démembrement", err); } }
     if (gj) try { animerRagdolls(gj); } catch (err) { if (!S._errRag) { S._errRag = 1; console.warn("[zombies] ragdoll", err); } }
     if (gj) try { gererPortails(gj); } catch (err) { console.warn("[zombies] portail", err); }
+    if (gj) try { PORTAILS.animer(gj); } catch (err) { if (!S._errPrt) { S._errPrt = 1; console.warn("[zombies] portails", err); } }
+    if (gj) try { TOURELLES.animer(gj); } catch (err) { if (!S._errTrl) { S._errTrl = 1; console.warn("[zombies] tourelles", err); } }
     if (gj) try { animerTours(gj); } catch (err) { console.warn("[zombies] projecteur", err); }
     if (gj) try { animerLargage(gj); } catch (err) { console.warn("[zombies] hélicoptère", err); }
     if (gj) for (const u of gj.units) if (u._zRecrue && u._zRecrue !== "tireur" && u.alive) { if (u._lowProne) u._lowProne = false; if (u.forceProne) u.forceProne = 0; }
