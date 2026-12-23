@@ -1,38 +1,39 @@
+import { $t, TX, nomsRecrue, choixLangue, choisirLangue } from "./langue.js?v=0.40.0";
 // Mod Zombies v0.38.0 : démembrement (bras et jambes arrachés, jets de sang, gibs, taches) ; v0.37.0 : marcheurs animés (Polyart Zombies, Denys Almaral) ; v0.36.0 : modèles low-poly de Jungle Jim (CC BY 4.0) ; v0.35.0 : soldat antichar, file d'attente de recrutement ; v0.34.0 : caserne militaire (soldats de base, ligne façon Motor Pool) ; v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
 
 // Archétypes propres au mod : ils ne sont créés que par le système de vagues.
 const TYPES = {
-  marcheur:  { nom: "Infecté",   role: "zealot",  hp: 60,  v: 2.3, taille: 1.0,  teinte: 0x7fb069, degats: 8,  portee: 2.2, delai: 1.4 },
-  coureur:   { nom: "Coureur",   role: "zealot",  hp: 35,  v: 5.4, taille: 0.95, teinte: 0xb6c94a, degats: 7,  portee: 2.2, delai: 0.9 },
-  colosse:   { nom: "Colosse",   role: "zealot",  hp: 260, v: 2.0, taille: 1.3,  teinte: 0x4f7a4a, degats: 20, portee: 2.6, delai: 2.2, batiment: 2.4 },
-  cracheur:  { nom: "Cracheur",  role: "zealot",  hp: 40,  v: 2.6, taille: 1.0,  teinte: 0x4fd0a0, degats: 4,  portee: 2.0, delai: 1.6 },
-  hurleur:   { nom: "Hurleur",   role: "zealot",  hp: 70,  v: 2.5, taille: 1.05, teinte: 0xa070c8, degats: 8,  portee: 2.2, delai: 1.4 },
-  explosif:  { nom: "Explosif",  role: "zealot",  hp: 50,  v: 4.0, taille: 1.1,  teinte: 0xe08a3c },
-  combinaison: { nom: "Briseur pressurisé", role: "zealot", hp: 180, v: 1.8, taille: 1.12, teinte: 0x76828a, degats: 13, portee: 2.6, delai: 1.7, batiment: 1.8 },
-  derive:    { nom: "Dérivant", role: "zealot", hp: 42, v: 6.2, taille: 0.9, teinte: 0x91a7a5, degats: 6, portee: 2.1, delai: 0.75 },
+  marcheur:  { nom: $t("Infecté"),   role: "zealot",  hp: 60,  v: 2.3, taille: 1.0,  teinte: 0x7fb069, degats: 8,  portee: 2.2, delai: 1.4 },
+  coureur:   { nom: $t("Coureur"),   role: "zealot",  hp: 35,  v: 5.4, taille: 0.95, teinte: 0xb6c94a, degats: 7,  portee: 2.2, delai: 0.9 },
+  colosse:   { nom: $t("Colosse"),   role: "zealot",  hp: 260, v: 2.0, taille: 1.3,  teinte: 0x4f7a4a, degats: 20, portee: 2.6, delai: 2.2, batiment: 2.4 },
+  cracheur:  { nom: $t("Cracheur"),  role: "zealot",  hp: 40,  v: 2.6, taille: 1.0,  teinte: 0x4fd0a0, degats: 4,  portee: 2.0, delai: 1.6 },
+  hurleur:   { nom: $t("Hurleur"),   role: "zealot",  hp: 70,  v: 2.5, taille: 1.05, teinte: 0xa070c8, degats: 8,  portee: 2.2, delai: 1.4 },
+  explosif:  { nom: $t("Explosif"),  role: "zealot",  hp: 50,  v: 4.0, taille: 1.1,  teinte: 0xe08a3c },
+  combinaison: { nom: $t("Briseur pressurisé"), role: "zealot", hp: 180, v: 1.8, taille: 1.12, teinte: 0x76828a, degats: 13, portee: 2.6, delai: 1.7, batiment: 1.8 },
+  derive:    { nom: $t("Dérivant"), role: "zealot", hp: 42, v: 6.2, taille: 0.9, teinte: 0x91a7a5, degats: 6, portee: 2.1, delai: 0.75 },
   saboteur:  { nom: "Saboteur", role: "zealot", hp: 95, v: 3.1, taille: 1.0, teinte: 0xc07d48, degats: 8, portee: 2.4, delai: 1.1, batiment: 2.6 },
-  reine:     { nom: "Reine",      role: "zealot", hp: 700,  v: 2.1, taille: 3.0, teinte: 0x8a4fa0, degats: 18, portee: 4.2, delai: 1.8 },
-  mastodonte: { nom: "Mastodonte", role: "zealot", hp: 1100, v: 2.2, taille: 3.6, teinte: 0x5a4a3a, degats: 30, portee: 5.0, delai: 2.4, batiment: 3 },
-  porteur:   { nom: "Porteur",    role: "zealot", hp: 120,  v: 3.2, taille: 1.05, teinte: 0xd8b040, degats: 6, portee: 2.2, delai: 1.4 },
+  reine:     { nom: $t("Reine"),      role: "zealot", hp: 700,  v: 2.1, taille: 3.0, teinte: 0x8a4fa0, degats: 18, portee: 4.2, delai: 1.8 },
+  mastodonte: { nom: $t("Mastodonte"), role: "zealot", hp: 1100, v: 2.2, taille: 3.6, teinte: 0x5a4a3a, degats: 30, portee: 5.0, delai: 2.4, batiment: 3 },
+  porteur:   { nom: $t("Porteur"),    role: "zealot", hp: 120,  v: 3.2, taille: 1.05, teinte: 0xd8b040, degats: 6, portee: 2.2, delai: 1.4 },
   boss:      { nom: "Titan",     role: "zealot",  hp: 900, v: 2.4, taille: 3.3,  teinte: 0x2f4f2f, degats: 28, portee: 4.6, delai: 2.2 },
 };
 
 const DIFFS = {
-  facile:    { nom: "Facile",    base: 6,  croiss: 0.20, pv: 0.8, vit: 0.9 },
+  facile:    { nom: $t("Facile"),    base: 6,  croiss: 0.20, pv: 0.8, vit: 0.9 },
   normal:    { nom: "Normal",    base: 10, croiss: 0.30, pv: 1.0, vit: 1.0 },
-  cauchemar: { nom: "Cauchemar", base: 16, croiss: 0.45, pv: 1.3, vit: 1.15 },
-  furie:     { nom: "Furie",     base: 22, croiss: 0.6,  pv: 1.4, vit: 1.25, taille: 1.4, rythme: 0.65 },
+  cauchemar: { nom: $t("Cauchemar"), base: 16, croiss: 0.45, pv: 1.3, vit: 1.15 },
+  furie:     { nom: $t("Furie"),     base: 22, croiss: 0.6,  pv: 1.4, vit: 1.25, taille: 1.4, rythme: 0.65 },
 };
 
-const DIRS = { groupes: "Plusieurs endroits (groupes)", tout: "Tout autour (éparpillés)", hasard: "Un côté au hasard", nord: "Nord", sud: "Sud", est: "Est", ouest: "Ouest" };
+const DIRS = { groupes: $t("Plusieurs endroits (groupes)"), tout: $t("Tout autour (éparpillés)"), hasard: $t("Un côté au hasard"), nord: $t("Nord"), sud: $t("Sud"), est: $t("Est"), ouest: $t("Ouest") };
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.26.0";
-import { RECETTES2, BATIMENTS2, POSITIONS } from "./nouveautes.js?v=0.28.0";
-import { RECETTE_CASERNE, BATIMENT_CASERNE } from "./caserne.js?v=0.34.0";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.40.0";
+import { RECETTES2, BATIMENTS2, POSITIONS } from "./nouveautes.js?v=0.40.0";
+import { RECETTE_CASERNE, BATIMENT_CASERNE } from "./caserne.js?v=0.40.0";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -48,7 +49,7 @@ export default function setup(api) {
   try { api.define({ "ui.buildsub.other": "Zombie" }); } catch (_) {}
   if (etatBat.erreurs.length) console.warn("[zombies] bâtiments", etatBat.erreurs);
   // les recrues du mod se sélectionnent et se dirigent comme l'escouade (hook « selectables » des systèmes du jeu)
-  try { api.registerSystem({ name: "recrues", selectables: (game) => (game?.units || []).filter(u => u.alive && !u._zSoins && !(game.squad || []).includes(u) && (u._zRecrue || (typeof u.name === "string" && /^(Infirmier NBC|Anti-émeute|Brancardier|Lance-flammes|Tireur d'élite) /.test(u.name)))) }); } catch (err) { console.warn("[zombies] sélection des recrues", err); }
+  try { api.registerSystem({ name: "recrues", selectables: (game) => (game?.units || []).filter(u => u.alive && !u._zSoins && !(game.squad || []).includes(u) && (u._zRecrue || (typeof u.name === "string" && /^(Infirmier NBC|Anti-émeute|Brancardier|Lance-flammes|Tireur d'élite|CBRN Medic|Riot Guard|Stretcher Bearer|Flamethrower|Sniper) /.test(u.name)))) }); } catch (err) { console.warn("[zombies] sélection des recrues", err); }
   const KD = "mickael.zombies:decontamination", KH = "mickael.zombies:hopital", KG = "mickael.zombies:grillage", KP = "mickael.zombies:portail", KR = "mickael.zombies:recrutement", KT = "mickael.zombies:tour", KI = "mickael.zombies:incinerateur", KE = "mickael.zombies:grillage_elec", KGEN = "mickael.zombies:generateur", KS = "mickael.zombies:sirene";
   const estGrillage = (s) => s.kind === KG || s.kind === KE;
   const S = { diff: "normal", dir: "groupes", sons: "oui", anim: "oui", modele: "oui", auto: "non", intervalle: 90, taille: 0, // taille 0 = automatique
@@ -88,10 +89,10 @@ export default function setup(api) {
   // --- tirage des types selon le numéro de vague ---
   // Vagues thématiques : composition imposée (à partir de la vague 2, jamais pendant un Titan).
   const THEMES = {
-    meute:       { nom: "Meute de coureurs", min: 2, facteur: 0.8, poids: { coureur: 6, derive: 3, marcheur: 1 } },
-    chimique:    { nom: "Nuée chimique", min: 3, facteur: 0.6, poids: { cracheur: 5, explosif: 3, hurleur: 1, marcheur: 2 } },
-    blindee:     { nom: "Horde blindée", min: 5, facteur: 0.4, poids: { colosse: 3, combinaison: 4, saboteur: 2, marcheur: 1 } },
-    silencieuse: { nom: "Horde silencieuse", min: 3, facteur: 1, poids: null, dist: [26, 42] },
+    meute:       { nom: $t("Meute de coureurs"), min: 2, facteur: 0.8, poids: { coureur: 6, derive: 3, marcheur: 1 } },
+    chimique:    { nom: $t("Nuée chimique"), min: 3, facteur: 0.6, poids: { cracheur: 5, explosif: 3, hurleur: 1, marcheur: 2 } },
+    blindee:     { nom: $t("Horde blindée"), min: 5, facteur: 0.4, poids: { colosse: 3, combinaison: 4, saboteur: 2, marcheur: 1 } },
+    silencieuse: { nom: $t("Horde silencieuse"), min: 3, facteur: 1, poids: null, dist: [26, 42] },
   };
   const choisirTheme = (n) => {
     if (S.themes !== "oui" || n < 2 || Math.random() > 0.4) return null;
@@ -162,7 +163,7 @@ export default function setup(api) {
     e.calm = false; e.neutral = false;
     if (e.ai) e.ai.calm = false;
     e._zombie = cle;
-    e.name = "Infecté " + t.nom.toLowerCase(); e.ident = null; e._keepName = true;
+    e.name = $t("Infecté ") + t.nom.toLowerCase(); e.ident = null; e._keepName = true;
     prendreLeControle(e);
     const pv = Math.round(t.hp * d.pv * (1 + Math.min(1.5, 0.06 * Math.max(0, S.vague - 1))));
     e.maxHp = pv; e.hp = pv; e.speed = t.v * d.vit; e._zVitBase = e.speed; e.fearless = true;
@@ -582,7 +583,7 @@ export default function setup(api) {
     if (!st || !estMur(st) || S.agBreche !== "oui") return;
     if (murDebout(st)) { if (!murDebout(S._murCible)) S._murCible = st; return; }
     const p = positionStructure(st);
-    if (p) { S._breche = { x: p.x, z: p.z }; S._brecheT = null; S._murCible = null; if (g.time - (S._brecheMsg || -99) > 30) { S._brecheMsg = g.time; try { g.alert?.("Les infectés ont ouvert une brèche dans le mur !", "warn", 4); } catch (_) {} } }
+    if (p) { S._breche = { x: p.x, z: p.z }; S._brecheT = null; S._murCible = null; if (g.time - (S._brecheMsg || -99) > 30) { S._brecheMsg = g.time; try { g.alert?.($t("Les infectés ont ouvert une brèche dans le mur !"), "warn", 4); } catch (_) {} } }
   };
   const structuresAmies = (g, e = null) => (g.fob?.structures || []).filter(s => murAutorise(g, s) && s.alive && s.built && !s.wrecked && !s.removed && !(s.hp <= 0) && !s.def?.laid && !DECOR.has(s.kind) && (!s.def?.drag || estGrillage(s) || (e?._zombie === "colosse" && estMur(s))));
   const positionStructure = (s) => s.pos || (Number.isFinite(s.x) && Number.isFinite(s.z) ? { x: s.x, z: s.z } : null);
@@ -761,7 +762,7 @@ export default function setup(api) {
         if (Math.hypot(z.pos.x - e.pos.x, z.pos.z - e.pos.z) < 25) { traquer(g, z, p0.u, 15); z._zNextTag = 0; n++; }
       }
       traquer(g, e, p0.u, 15);
-      if (n >= 4 && g.time - (S._meuteMsg || -99) > 20) { S._meuteMsg = g.time; S.msg = "Une meute d'infectés charge " + nomUnite(p0.u) + " !"; try { g.alert?.(S.msg, "warn", 3); } catch (_) {} }
+      if (n >= 4 && g.time - (S._meuteMsg || -99) > 20) { S._meuteMsg = g.time; S.msg = $t("Une meute d'infectés charge ") + nomUnite(p0.u) + $t(" !"); try { g.alert?.(S.msg, "warn", 3); } catch (_) {} }
     }
   };
   // au contact d'un soldat : frénésie, acharnement, agrippement
@@ -771,7 +772,7 @@ export default function setup(api) {
     if (ag("agAcharne")) traquer(g, e, u, 25);
     if (ag("agAgrippe") && (e._zombie === "marcheur" || e._zombie === "porteur" || e._zombie === "combinaison") && Math.random() < 0.25 && u._zTenue !== "emeute") {
       appliquerRalentissement(u, g, "agrippe", 3, 0.35);
-      if (g.time - (S._agrippeMsg || -99) > 15) { S._agrippeMsg = g.time; try { g.alert?.(nomUnite(u) + " est agrippé par un infecté !", "warn", 2.5); } catch (_) {} }
+      if (g.time - (S._agrippeMsg || -99) > 15) { S._agrippeMsg = g.time; try { g.alert?.(nomUnite(u) + $t(" est agrippé par un infecté !"), "warn", 2.5); } catch (_) {} }
     }
   };
   // grimpeurs : franchissent un mur bas ou des sacs de sable au lieu de les casser
@@ -843,13 +844,13 @@ export default function setup(api) {
   // Un allié qui meurt infecté se relève en infecté ; le spray anti-infection le sauve.
   // --- degrés d'infection selon la blessure ---
   const DEGRES = {
-    1: { nom: "légère", cause: "griffé", fievre: 1, plancher: 0.2, ralenti: 0.9, duree: 30, soins: 8, couleur: [0.85, 1, 0.3] },
-    2: { nom: "modérée", cause: "mordu", fievre: 3, plancher: 0.2, ralenti: 0.8, duree: 60, soins: 15, couleur: [0.4, 1, 0.3] },
-    3: { nom: "chimique", cause: "aspergé d'acide", fievre: 4, plancher: 0.15, ralenti: 0.75, duree: 45, soins: 20, couleur: [0.3, 0.9, 1] },
-    4: { nom: "grave", cause: "lacéré", fievre: 6, plancher: 0, ralenti: 0.6, duree: Infinity, soins: 30, couleur: [1, 0.25, 0.2] },
+    1: { nom: $t("légère"), cause: $t("griffé"), fievre: 1, plancher: 0.2, ralenti: 0.9, duree: 30, soins: 8, couleur: [0.85, 1, 0.3] },
+    2: { nom: $t("modérée"), cause: $t("mordu"), fievre: 3, plancher: 0.2, ralenti: 0.8, duree: 60, soins: 15, couleur: [0.4, 1, 0.3] },
+    3: { nom: $t("chimique"), cause: $t("aspergé d'acide"), fievre: 4, plancher: 0.15, ralenti: 0.75, duree: 45, soins: 20, couleur: [0.3, 0.9, 1] },
+    4: { nom: $t("grave"), cause: $t("lacéré"), fievre: 6, plancher: 0, ralenti: 0.6, duree: Infinity, soins: 30, couleur: [1, 0.25, 0.2] },
   };
   const DEGRE_SOURCE = { coureur: 1, derive: 1, hurleur: 1, marcheur: 2, saboteur: 2, combinaison: 2, porteur: 2, cracheur: 3, acide: 3, colosse: 4, boss: 4, reine: 4, mastodonte: 4 };
-  const nomUnite = (u) => u.name || (u.civilian ? "Un civil" : "Un allié");
+  const nomUnite = (u) => u.name || (u.civilian ? $t("Un civil") : $t("Un allié"));
   const infecter = (u, g, degre = 2) => {
     if (typeof u.speed !== "number" || u.speed <= 0 || u._zSoins) return;
     if (g.time < (u._zImmun || 0)) return; // décontaminé récemment
@@ -862,7 +863,7 @@ export default function setup(api) {
     else { inf.fin = Math.max(inf.fin, g.time + Math.min(D.duree, 30)); return; }
     appliquerRalentissement(u, g, "infection", Math.min(D.duree, 600), D.ralenti);
     infectes.add(u);
-    S.msg = nomUnite(u) + " a été " + D.cause + " : infection " + D.nom + (degre === 4 ? " — direction l'hôpital, vite !" : ".");
+    S.msg = nomUnite(u) + $t(" a été ") + D.cause + $t(" : infection ") + D.nom + (degre === 4 ? $t(" — direction l'hôpital, vite !") : ".");
     if (degre === 4 || g.time - (S._alerteInf || -99) > 3) { S._alerteInf = g.time; try { g.alert?.(S.msg, "warn", 4); } catch (_) {} }
   };
   const guerirInfection = (u) => { delete u._zInf; infectes.delete(u); };
@@ -877,8 +878,8 @@ export default function setup(api) {
           const z = creer(g, u.pos.x, u.pos.z, "marcheur", null);
           if (z) {
             try { g.invalidateTargets?.(); } catch (_) {}
-            try { g.alert?.("Un allié infecté se relève en zombie !", "warn", 4); } catch (_) {}
-            S.msg = "Un allié mort de l’infection s’est relevé en infecté.";
+            try { g.alert?.($t("Un allié infecté se relève en zombie !"), "warn", 4); } catch (_) {}
+            S.msg = $t("Un allié mort de l’infection s’est relevé en infecté.");
           }
         } catch (err) { console.warn("[zombies] transformation", err); }
         continue;
@@ -888,14 +889,14 @@ export default function setup(api) {
       if (limite < Infinity) {
         if (inf.alerteT === undefined && g.time - inf.debut >= limite - 20) {
           inf.alerteT = g.time;
-          try { g.alert?.(nomUnite(u) + " va se transformer dans 20 s ! Hôpital, décontamination ou spray.", "warn", 5); } catch (_) {}
+          try { g.alert?.(nomUnite(u) + $t(" va se transformer dans 20 s ! Hôpital, décontamination ou spray."), "warn", 5); } catch (_) {}
         } else if (g.time - inf.debut >= limite) {
           const x = u.pos.x, z = u.pos.z;
           infectes.delete(u); delete u._zInf;
           try { u.damage(99999, null, g, { zone: "torso" }); } catch (_) {}
           if (vivants.size < MAX_VIVANTS + 10 && creer(g, x, z, "marcheur", null)) {
             try { g.invalidateTargets?.(); } catch (_) {}
-            S.msg = nomUnite(u) + " s'est transformé en infecté !";
+            S.msg = nomUnite(u) + $t(" s'est transformé en infecté !");
             try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
           }
           continue;
@@ -918,7 +919,7 @@ export default function setup(api) {
   const butin = (g, e) => {
     if (e._zombie === "porteur" && g.fob) {
       g.fob.supply = (g.fob.supply || 0) + 25; S.butinTotal += 25;
-      S.msg = "Porteur abattu : +25 ravitaillements récupérés !";
+      S.msg = $t("Porteur abattu : +25 ravitaillements récupérés !");
       try { g.alert?.(S.msg, "warn", 5); } catch (_) {}
       return;
     }
@@ -932,7 +933,7 @@ export default function setup(api) {
     if (e._zDetonneAt) return;
     e._zDetonneCentre = { x: centre.x, z: centre.z };
     e._zDetonneAt = g.time + 2.5;
-    try { g.alert?.("Explosif ! Détonation imminente sur les défenses regroupées.", "warn", 3); } catch (_) {}
+    try { g.alert?.($t("Explosif ! Détonation imminente sur les défenses regroupées."), "warn", 3); } catch (_) {}
     emettre(g, e, "explosif");
   };
 
@@ -1066,7 +1067,7 @@ export default function setup(api) {
       }
       if (n) {
         try { g.invalidateTargets?.(); } catch (_) {}
-        if (!e._zReineAvertie) { e._zReineAvertie = true; try { g.alert?.("La Reine engendre des coureurs ! Abats-la vite.", "warn", 4); } catch (_) {} }
+        if (!e._zReineAvertie) { e._zReineAvertie = true; try { g.alert?.($t("La Reine engendre des coureurs ! Abats-la vite."), "warn", 4); } catch (_) {} }
         emettre(g, e, "reine");
       }
       return;
@@ -1076,7 +1077,7 @@ export default function setup(api) {
       if (!c || c.distance < 4) { e._zChargeAverti = false; e._zActionAt = g.time + 1; return; }
       if (!e._zChargeAverti) {
         e._zChargeAverti = true; e._zActionAt = g.time + 1.5;
-        try { g.alert?.("Le Mastodonte prend son élan !", "warn", 2); } catch (_) {}
+        try { g.alert?.($t("Le Mastodonte prend son élan !"), "warn", 2); } catch (_) {}
         emettre(g, e, "mastodonte");
         return;
       }
@@ -1091,7 +1092,7 @@ export default function setup(api) {
       const { unite } = cible;
       S.zonesAcide.push({ x: unite.pos.x, z: unite.pos.z, warningUntil: g.time + 1.2, nextDamage: g.time + 1.2, until: g.time + 4.2, source: e });
       try { g.fx?.glow?.spawn({ x: unite.pos.x, y: 0.18, z: unite.pos.z, vx: 0, vy: 0, vz: 0, life: 1.1, s0: 2.2, s1: 1.5, a: 0.75, c0: [0.25, 0.95, 0.35] }); } catch (_) {}
-      try { g.alert?.("Crachat acide imminent ! Écarte les soldats de la zone.", "warn", 2); } catch (_) {}
+      try { g.alert?.($t("Crachat acide imminent ! Écarte les soldats de la zone."), "warn", 2); } catch (_) {}
       emettre(g, e, "crachat");
       return;
     }
@@ -1101,7 +1102,7 @@ export default function setup(api) {
       e._zActionAt = g.time + 8.5;
       try { g.fob?.damageStructure?.(cible.structure, 55, e); murTouche(g, cible.structure); } catch (err) { console.warn("[zombies] coup du Colosse sur un mur", err); }
       try { g.fx?.explosion?.(cible.pos.x, cible.pos.z, 5); } catch (_) {}
-      try { g.alert?.("Le Colosse frappe un mur !", "warn", 2); } catch (_) {}
+      try { g.alert?.($t("Le Colosse frappe un mur !"), "warn", 2); } catch (_) {}
       return;
     }
     if (e._zombie === "boss") {
@@ -1109,7 +1110,7 @@ export default function setup(api) {
       if (!cible) { e._zTitanAverti = false; e._zActionAt = g.time + 2; return; }
       if (!e._zTitanAverti) {
         e._zTitanAverti = true; e._zActionAt = g.time + 2;
-        try { g.alert && g.alert("Le Titan prépare un piétinement ! Éloigne tes unités.", "warn", 2); } catch (_) {}
+        try { g.alert && g.alert($t("Le Titan prépare un piétinement ! Éloigne tes unités."), "warn", 2); } catch (_) {}
         return;
       }
       e._zActionAt = g.time + 13;
@@ -1122,25 +1123,25 @@ export default function setup(api) {
 
   // --- nouvelles unités : recrutées par le mod près d'un bâtiment Zombie (les soldats existants ne changent pas) ---
   const RECRUES = {
-    infirmier:   { nom: "Infirmier NBC", role: "medic", arme: "smg", pv: 120, cout: 25, bat: [KR], batNom: "Caserne biohazard" },
-    emeute:      { nom: "Anti-émeute", role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KR], batNom: "Caserne biohazard" },
-    brancardier: { nom: "Brancardier", role: "engineer", arme: "smg", pv: 110, cout: 20, bat: [KR], batNom: "Caserne biohazard" },
-    lanceflammes: { nom: "Lance-flammes", role: "rifleman", arme: "flamer", pv: 150, cout: 35, bat: [KR], batNom: "Caserne biohazard" },
-    tireur:      { nom: "Tireur d'élite", role: "recon", arme: "antiMateriel", pv: 100, cout: 40, bat: [KR], batNom: "Caserne biohazard" },
+    infirmier:   { nom: $t("Infirmier NBC"), role: "medic", arme: "smg", pv: 120, cout: 25, bat: [KR], batNom: $t("Caserne biohazard") },
+    emeute:      { nom: $t("Anti-émeute"), role: "rifleman", arme: "smg", pv: 170, cout: 30, bat: [KR], batNom: $t("Caserne biohazard") },
+    brancardier: { nom: $t("Brancardier"), role: "engineer", arme: "smg", pv: 110, cout: 20, bat: [KR], batNom: $t("Caserne biohazard") },
+    lanceflammes: { nom: $t("Lance-flammes"), role: "rifleman", arme: "flamer", pv: 150, cout: 35, bat: [KR], batNom: $t("Caserne biohazard") },
+    tireur:      { nom: $t("Tireur d'élite"), role: "recon", arme: "antiMateriel", pv: 100, cout: 40, bat: [KR], batNom: $t("Caserne biohazard") },
   };
   const MAX_RECRUES = 4;
   const PRENOMS = ["Moreau", "Lefèvre", "Garnier", "Faure", "Rousseau", "Blanc", "Guerin", "Muller", "Henry", "Roussel", "Nicolas", "Perrin", "Morin", "Mathieu", "Clement", "Gauthier"];
   // reconnaît une recrue après un rechargement de partie grâce à son nom
-  const typeRecrue = (u) => u._zRecrue || (u.side === "friendly" && typeof u.name === "string" ? Object.keys(RECRUES).find(k => u.name.startsWith(RECRUES[k].nom + " ")) : null) || null;
+  const typeRecrue = (u) => u._zRecrue || (u.side === "friendly" && typeof u.name === "string" ? Object.keys(RECRUES).find(k => nomsRecrue(RECRUES[k].nom).some((n) => u.name.startsWith(n + " "))) : null) || null;
   const recruter = (type, bat = null) => {
     const g = g0(); if (!g) return;
     const R = RECRUES[type];
     const bats = (g.fob?.structures || []).filter(st => R.bat.includes(st.kind) && st.built && st.alive && !st.wrecked);
-    if (!bats.length) { S.msg = "Il faut d'abord construire : " + R.batNom + " (onglet Défense, groupe Zombie)."; return; }
+    if (!bats.length) { S.msg = $t("Il faut d'abord construire : ") + R.batNom + $t(" (onglet Défense, groupe Zombie)."); return; }
     const n = g.units.filter(u => u.alive && typeRecrue(u) === type).length;
-    if (n >= MAX_RECRUES) { S.msg = "Maximum atteint : " + MAX_RECRUES + " " + R.nom.toLowerCase() + "s."; return; }
-    if ((g.fob?.supply || 0) < R.cout) { S.msg = "Pas assez de ravitaillement (" + R.cout + " requis)."; return; }
-    if (!classeSoldat(g)) { S.msg = "Aucune unité alliée de référence : recrutement impossible pour l'instant."; return; }
+    if (n >= MAX_RECRUES) { S.msg = $t("Maximum atteint : ") + MAX_RECRUES + " " + R.nom.toLowerCase() + "s."; return; }
+    if ((g.fob?.supply || 0) < R.cout) { S.msg = $t("Pas assez de ravitaillement (") + R.cout + $t(" requis)."); return; }
+    if (!classeSoldat(g)) { S.msg = $t("Aucune unité alliée de référence : recrutement impossible pour l'instant."); return; }
     const st = bat && bats.includes(bat) ? bat : bats[Math.floor(Math.random() * bats.length)];
     // sortie par le sas d'entrée (devant l'arche de décontamination)
     const y = st.yaw || 0, lx = -2.4 + (Math.random() - 0.5) * 1.2, lz = 6.3;
@@ -1150,9 +1151,9 @@ export default function setup(api) {
     try {
       const u = creerRecrue(g, type, p.x, p.z);
       g.fob.supply -= R.cout;
-      S.msg = u.name + " sort de la caserne biohazard (−" + R.cout + " ravitaillement).";
+      S.msg = u.name + $t(" sort de la caserne biohazard (−") + R.cout + $t(" ravitaillement).");
       try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
-    } catch (err) { console.warn("[zombies] recrutement", err); S.msg = "Recrutement impossible : " + (err?.message || err); }
+    } catch (err) { console.warn("[zombies] recrutement", err); S.msg = $t("Recrutement impossible : ") + (err?.message || err); }
   };
   // classe d'un vrai soldat (pas un véhicule ni un civil) pour créer une recrue
   const classeSoldat = (g) => {
@@ -1422,7 +1423,7 @@ export default function setup(api) {
       try { g.fx?.glow?.spawn({ x: c.x, y: 0.6, z: c.z, vx: 0, vy: 0.8, vz: 0, life: 1.4, s0: 1.4, s1: 0.4, a: 0.8, c0: [0.45, 1, 0.3] }); } catch (_) {}
     }
     if (n) {
-      S.msg = n > 1 ? n + " infectés morts se relèvent ! Brûlez les corps (incinérateur, lance-flammes)." : "Un infecté mort se relève ! Brûlez les corps (incinérateur, lance-flammes).";
+      S.msg = n > 1 ? n + $t(" infectés morts se relèvent ! Brûlez les corps (incinérateur, lance-flammes).") : $t("Un infecté mort se relève ! Brûlez les corps (incinérateur, lance-flammes).");
       if (g.time - (S._alerteReveil || -99) > 20) { S._alerteReveil = g.time; try { g.alert?.(S.msg, "warn", 4); } catch (_) {} }
       try { g.invalidateTargets?.(); } catch (_) {}
     }
@@ -1577,7 +1578,7 @@ export default function setup(api) {
   const ALT_HELICO = 26, CABLE = 6;
   const directionTexte = (dx, dz) => {
     const a = Math.atan2(-dz, dx) * 180 / Math.PI; // nord = -z
-    const noms = ["à l'est", "au nord-est", "au nord", "au nord-ouest", "à l'ouest", "au sud-ouest", "au sud", "au sud-est"];
+    const noms = [$t("à l'est"), $t("au nord-est"), $t("au nord"), $t("au nord-ouest"), $t("à l'ouest"), $t("au sud-ouest"), $t("au sud"), $t("au sud-est")];
     return noms[((Math.round(a / 45) % 8) + 8) % 8];
   };
   const centreBase = (g) => {
@@ -1593,14 +1594,14 @@ export default function setup(api) {
     LARG = null;
   };
   const lancerLargage = (g, force = false) => {
-    if (LARG && LARG.g === g) { S.msg = "Un largage est déjà en cours."; return false; }
-    if (!vagueEnCours) { S.msg = "Les largages n'arrivent que pendant une vague : lancez une vague d'abord."; return false; }
+    if (LARG && LARG.g === g) { S.msg = $t("Un largage est déjà en cours."); return false; }
+    if (!vagueEnCours) { S.msg = $t("Les largages n'arrivent que pendant une vague : lancez une vague d'abord."); return false; }
     if (LARG) nettoyerLargage();
-    if (!FORGE) { S.msg = "Largage indisponible (modèles 3D non chargés)."; return false; }
-    const c = centreBase(g); if (!c) { S.msg = "Aucune base ni unité alliée : largage impossible."; return false; }
-    const p = point(g, { pos: c }, Math.random() * Math.PI * 2, 18, 45); if (!p) { S.msg = "Pas de zone de largage libre."; return false; }
+    if (!FORGE) { S.msg = $t("Largage indisponible (modèles 3D non chargés)."); return false; }
+    const c = centreBase(g); if (!c) { S.msg = $t("Aucune base ni unité alliée : largage impossible."); return false; }
+    const p = point(g, { pos: c }, Math.random() * Math.PI * 2, 18, 45); if (!p) { S.msg = $t("Pas de zone de largage libre."); return false; }
     const corps = objet3d("helico"), rotor = objet3d("rotor"), queue = objet3d("rotor_queue"), caisse = objet3d("caisse");
-    if (!corps || !rotor || !caisse) { S.msg = "Largage indisponible (modèles 3D non chargés)."; return false; }
+    if (!corps || !rotor || !caisse) { S.msg = $t("Largage indisponible (modèles 3D non chargés)."); return false; }
     placer(rotor, "rotor", ...POSITIONS.rotor, "helico"); corps.add(rotor);
     if (queue) { placer(queue, "rotor_queue", ...POSITIONS.queue, "helico"); corps.add(queue); }
     const a = Math.random() * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
@@ -1611,7 +1612,7 @@ export default function setup(api) {
     if (cable) g.scene.add(cable);
     LARG = { g, phase: "approche", t: g.time, x: p.x, z: p.z, dx, dz, a, corps, rotor, queue, caisse, cable, para: null, cy: 0, vy: 0, fumee: null, sol: sol(g, p.x, p.z), degats: 0, prev: g.time };
     S.largageAt = g.time + 180 + Math.random() * 120;
-    const txt = "Largage de ravitaillement en approche " + directionTexte(p.x - c.x, p.z - c.z) + " de la base : récupérez la caisse (fumée verte) avant les infectés !";
+    const txt = $t("Largage de ravitaillement en approche ") + directionTexte(p.x - c.x, p.z - c.z) + $t(" de la base : récupérez la caisse (fumée verte) avant les infectés !");
     S.msg = txt; try { g.alert?.(txt, "warn", 6); } catch (_) {}
     return true;
   };
@@ -1679,7 +1680,7 @@ export default function setup(api) {
     // la caisse ne contient que du ravitaillement (plus de soldat en renfort)
     const n = Math.round(30 + 8 * Math.min(10, S.vague) + Math.random() * 20);
     if (g.fob) g.fob.supply = (g.fob.supply || 0) + n;
-    const txt = nomUnite(u) + " récupère la caisse : +" + n + " ravitaillements !";
+    const txt = nomUnite(u) + $t(" récupère la caisse : +") + n + $t(" ravitaillements !");
     try { g.fx?.glow?.spawn({ x: L.x, y: 1.2, z: L.z, vx: 0, vy: 1, vz: 0, life: 1.2, s0: 1.6, s1: 0.4, a: 0.8, c0: [0.4, 1, 0.5] }); } catch (_) {}
     S.msg = txt; try { g.alert?.(txt, "warn", 5); } catch (_) {}
   };
@@ -1702,10 +1703,10 @@ export default function setup(api) {
     for (const e of vivants) if (e.alive && Math.hypot(e.pos.x - L.x, e.pos.z - L.z) < 2.2) { L.degats++; L.menaceT = g.time; }
     if (L.degats >= 4) {
       try { g.fx?.impact?.(L.x, 0.6, L.z, "wood"); } catch (_) {}
-      S.msg = "Les infectés ont détruit la caisse de ravitaillement !"; try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
+      S.msg = $t("Les infectés ont détruit la caisse de ravitaillement !"); try { g.alert?.(S.msg, "warn", 4); } catch (_) {}
       nettoyerLargage(); return;
     }
-    if (g.time - L.pose > 240) { S.msg = "La caisse de ravitaillement n'a pas été récupérée à temps."; nettoyerLargage(); }
+    if (g.time - L.pose > 240) { S.msg = $t("La caisse de ravitaillement n'a pas été récupérée à temps."); nettoyerLargage(); }
   };
   // ============ REPÈRES DU LARGAGE (écran + mini-carte) ============
   // Hooks de système du jeu : « hud » (dessin sur l'écran) et « minimap » (dessin sur la mini-carte).
@@ -1718,11 +1719,11 @@ export default function setup(api) {
   };
   const envoyerChercher = () => {
     const g = g0(); const L = LARG;
-    if (!g || !L || !L.pose || L.g !== g) { S.msg = "Aucune caisse au sol pour l'instant."; return; }
+    if (!g || !L || !L.pose || L.g !== g) { S.msg = $t("Aucune caisse au sol pour l'instant."); return; }
     const { u } = plusProche(g, L.x, L.z);
-    if (!u) { S.msg = "Aucun soldat disponible."; return; }
-    if (!allerA(g, u, L.x, L.z)) { S.msg = "Chemin introuvable jusqu'à la caisse."; return; }
-    S.msg = nomUnite(u) + " part chercher la caisse de ravitaillement.";
+    if (!u) { S.msg = $t("Aucun soldat disponible."); return; }
+    if (!allerA(g, u, L.x, L.z)) { S.msg = $t("Chemin introuvable jusqu'à la caisse."); return; }
+    S.msg = nomUnite(u) + $t(" part chercher la caisse de ravitaillement.");
   };
   const etiquette = (ctx, x, y, l1, l2, coul) => {
     ctx.font = "700 13px 'Barlow Condensed','Arial Narrow',sans-serif";
@@ -1745,7 +1746,7 @@ export default function setup(api) {
     const { d } = plusProche(g, L.x, L.z);
     const dist = Number.isFinite(d) ? Math.round(d) + " m" : "";
     const reste = L.pose ? Math.max(0, Math.ceil(240 - (g.time - L.pose))) : 0;
-    const l2 = menace ? "INFECTÉS DESSUS !" : L.pose ? (dist ? dist + " · " : "") + "disparaît dans " + Math.floor(reste / 60) + ":" + String(reste % 60).padStart(2, "0") : "largage en cours" + (dist ? " · " + dist : "");
+    const l2 = menace ? $t("INFECTÉS DESSUS !") : L.pose ? (dist ? dist + " · " : "") + $t("disparaît dans ") + Math.floor(reste / 60) + ":" + String(reste % 60).padStart(2, "0") : $t("largage en cours") + (dist ? " · " + dist : "");
     const derriere = p.z > 1, M = 26;
     const dedans = !derriere && p.x > M && p.x < W - M && p.y > M + 40 && p.y < H - M;
     ctx.save();
@@ -1754,7 +1755,7 @@ export default function setup(api) {
         const q = g.pr.worldToScreen(new V(L.x, L.sol + 0.05, L.z));
         ctx.strokeStyle = coul; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(q.x, q.y, 16, 7, 0, 0, Math.PI * 2); ctx.stroke();
       }
-      etiquette(ctx, p.x, p.y - 4, "RAVITAILLEMENT", l2, coul);
+      etiquette(ctx, p.x, p.y - 4, $t("RAVITAILLEMENT"), l2, coul);
     } else {          // flèche au bord de l'écran, dans la direction de la caisse
       let dx = p.x - W / 2, dy = p.y - H / 2; if (derriere) { dx = -dx; dy = -dy; }
       const k = Math.min((W / 2 - M) / Math.max(1e-3, Math.abs(dx)), (H / 2 - M - 20) / Math.max(1e-3, Math.abs(dy)));
@@ -1764,7 +1765,7 @@ export default function setup(api) {
       ctx.fillStyle = coul; ctx.globalAlpha = 0.6 + 0.4 * (g.time * 2 % 1 < 0.6 ? 1 : 0); ctx.fill();
       ctx.setTransform(tr); ctx.globalAlpha = 1;
       const lx = Math.max(70, Math.min(W - 70, ex - Math.cos(a) * 60)), ly = Math.max(80, Math.min(H - 20, ey - Math.sin(a) * 30 + 16));
-      etiquette(ctx, lx, ly, "RAVITAILLEMENT", menace ? "INFECTÉS DESSUS !" : dist, coul);
+      etiquette(ctx, lx, ly, $t("RAVITAILLEMENT"), menace ? $t("INFECTÉS DESSUS !") : dist, coul);
     }
     ctx.restore();
   };
@@ -1798,7 +1799,7 @@ export default function setup(api) {
       ctx.save();
       ctx.font = "600 11px 'Barlow Condensed','Arial Narrow',sans-serif"; ctx.textAlign = "center";
       ctx.fillStyle = "rgba(10,12,14,0.8)"; ctx.fillRect(p.x - 34, p.y - 22, 68, 20);
-      ctx.fillStyle = "#ffb347"; ctx.fillText("RECHARGEMENT", p.x, p.y - 11);
+      ctx.fillStyle = "#ffb347"; ctx.fillText($t("RECHARGEMENT"), p.x, p.y - 11);
       ctx.fillStyle = "rgba(255,255,255,0.18)"; ctx.fillRect(p.x - 30, p.y - 8, 60, 4);
       ctx.fillStyle = "#ff7a1a"; ctx.fillRect(p.x - 30, p.y - 8, 60 * k, 4);
       ctx.restore();
@@ -1822,7 +1823,7 @@ export default function setup(api) {
       for (const u of amis) {
         const d = Math.hypot(u.pos.x - st.x, u.pos.z - st.z) - r0;
         if (st.kind === KD && d < 5) {
-          if (u._zInf) guerir(u, "Décontamination : infection éliminée.");
+          if (u._zInf) guerir(u, $t("Décontamination : infection éliminée."));
           u._zImmun = g.time + 30;
         } else if (st.kind === KH && d < 12) {
           if (typeof u.hp === "number" && typeof u.maxHp === "number" && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + 4);
@@ -1856,7 +1857,7 @@ export default function setup(api) {
     u._zSoins = null; cacher(u, false);
     if (gueri) { guerirInfection(u); u._zImmun = g.time + 20; }
     u.post = { x: so.x, z: so.z, settle: true }; u.postT = g.time;
-    const msg = nomUnite(u) + (gueri ? " sort de l'hôpital, guéri(e)." : " sort de l'hôpital détruit, toujours infecté !");
+    const msg = nomUnite(u) + (gueri ? $t(" sort de l'hôpital, guéri(e).") : $t(" sort de l'hôpital détruit, toujours infecté !"));
     S.msg = msg; try { g.alert?.(msg, "warn", 3); } catch (_) {}
   };
   const gererHopital = (g) => {
@@ -1883,7 +1884,7 @@ export default function setup(api) {
         u._zSoins = { st: best, fin: g.time + D.soins, x: e.x, z: e.z };
         try { u.setPath?.(null); } catch (_) {}
         u.order = null; u.target = null; cacher(u, true);
-        S.msg = nomUnite(u) + " entre à l'hôpital (infection " + D.nom + " : " + D.soins + " s de soins).";
+        S.msg = nomUnite(u) + $t(" entre à l'hôpital (infection ") + D.nom + $t(" : ") + D.soins + $t(" s de soins).");
         try { g.alert?.(S.msg, "warn", 3); } catch (_) {}
         try { g.invalidateTargets?.(); } catch (_) {}
         continue;
@@ -1976,17 +1977,17 @@ export default function setup(api) {
     let specs;
     if (type === "nuee") {
       specs = Array.from({ length: 10 }, () => ({ cle: "coureur", lot, ancre: a, cap: null, centre }));
-      S.msg = "Nuée surprise ! Des coureurs chargent sur un flanc.";
+      S.msg = $t("Nuée surprise ! Des coureurs chargent sur un flanc.");
     } else if (type === "porteur") {
       specs = [{ cle: "porteur", lot, ancre: a, cap: null, centre }, ...Array.from({ length: 4 }, () => ({ cle: "marcheur", lot, ancre: a, cap: null, centre }))];
-      S.msg = "Un porteur infecté transporte du ravitaillement ! Abats-le pour récupérer sa cargaison (+25).";
+      S.msg = $t("Un porteur infecté transporte du ravitaillement ! Abats-le pour récupérer sa cargaison (+25).");
     } else {
       specs = Array.from({ length: 5 }, (_, i) => ({ cle: i < 3 ? "derive" : "saboteur", lot, ancre: a, cap: null, centre }));
-      S.msg = "Brèche latérale ! Des infectés contournent les défenses.";
+      S.msg = $t("Brèche latérale ! Des infectés contournent les défenses.");
     }
     if (lot) lot._attente = (lot._attente || 0) + specs.length;
     file.push(...specs);
-    if (!annoncer(g, S.msg)) S.msg = "Aucune sirène d'alerte : les hordes arrivent sans prévenir.";
+    if (!annoncer(g, S.msg)) S.msg = $t("Aucune sirène d'alerte : les hordes arrivent sans prévenir.");
   };
 
   const pointProche = (g, ancreUnite, distance = 3) => {
@@ -2000,35 +2001,35 @@ export default function setup(api) {
   // Maj + clic pour en poser plusieurs.
   const retirerMesh = (m) => { try { m?.parent?.remove(m); } catch (_) {} };
   const PIEGES = {
-    leurre: { nom: "Leurre sonore", cout: 4, rayon: 1.6, modele: "leurre",
-      verifier: (g) => g.time < (S._leurreReady || 0) ? "Le leurre sonore refroidit encore (" + Math.ceil(S._leurreReady - g.time) + " s)." : (g.fob?.supply || 0) < 4 ? "Il faut 4 ravitaillements pour fabriquer un leurre." : null,
+    leurre: { nom: $t("Leurre sonore"), cout: 4, rayon: 1.6, modele: "leurre",
+      verifier: (g) => g.time < (S._leurreReady || 0) ? $t("Le leurre sonore refroidit encore (") + Math.ceil(S._leurreReady - g.time) + " s)." : (g.fob?.supply || 0) < 4 ? $t("Il faut 4 ravitaillements pour fabriquer un leurre.") : null,
       poser: (g, x, z, mesh) => {
         g.fob.supply -= 4;
         if (S.leurre?.mesh) retirerMesh(S.leurre.mesh);
         S.leurre = { x, z, until: g.time + 16, mesh }; S._leurreReady = g.time + 30;
         bipLeurre(g, x, z);
         try { g.fx?.glow?.spawn({ x, y: 1.5, z, vx: 0, vy: 0, vz: 0, life: 0.5, s0: 0.8, s1: 0.2, a: 0.85, c0: [0.2, 0.75, 1] }); } catch (_) {}
-        return "Leurre sonore actif pendant 16 s : il attire les infectés à 55 m (−4 ravitaillements).";
+        return $t("Leurre sonore actif pendant 16 s : il attire les infectés à 55 m (−4 ravitaillements).");
       } },
-    mine: { nom: "Mine improvisée", cout: 8, rayon: 4.5, modele: "mine",
-      verifier: (g) => { S.pieges = S.pieges.filter(x => x.until > g.time); return S.pieges.length >= 3 ? "Maximum de 3 mines improvisées actives." : (g.fob?.supply || 0) < 8 ? "Il faut 8 ravitaillements pour fabriquer une mine." : null; },
+    mine: { nom: $t("Mine improvisée"), cout: 8, rayon: 4.5, modele: "mine",
+      verifier: (g) => { S.pieges = S.pieges.filter(x => x.until > g.time); return S.pieges.length >= 3 ? $t("Maximum de 3 mines improvisées actives.") : (g.fob?.supply || 0) < 8 ? $t("Il faut 8 ravitaillements pour fabriquer une mine.") : null; },
       poser: (g, x, z, mesh) => {
         g.fob.supply -= 8;
         S.pieges.push({ x, z, armed: g.time + 2, until: g.time + 65, mesh });
-        return "Mine improvisée posée : armement en 2 s, durée 65 s, explosion de 4,5 m (−8 ravitaillements).";
+        return $t("Mine improvisée posée : armement en 2 s, durée 65 s, explosion de 4,5 m (−8 ravitaillements).");
       } },
-    barbeles: { nom: "Barbelés", cout: 6, rayon: 4.5, modele: "barbeles_zone",
-      verifier: (g) => { S.barbeles = S.barbeles.filter(b => b.until > g.time); return S.barbeles.length >= 3 ? "Trois barbelés au maximum." : (g.fob?.supply || 0) < 6 ? "Il faut 6 ravitaillements pour poser des barbelés." : null; },
+    barbeles: { nom: $t("Barbelés"), cout: 6, rayon: 4.5, modele: "barbeles_zone",
+      verifier: (g) => { S.barbeles = S.barbeles.filter(b => b.until > g.time); return S.barbeles.length >= 3 ? $t("Trois barbelés au maximum.") : (g.fob?.supply || 0) < 6 ? $t("Il faut 6 ravitaillements pour poser des barbelés.") : null; },
       poser: (g, x, z, mesh) => {
         g.fob.supply -= 6;
         S.barbeles.push({ x, z, until: g.time + 120, mesh });
-        return "Barbelés posés : infectés ralentis et blessés dans la zone pendant 2 min (−6 ravitaillements).";
+        return $t("Barbelés posés : infectés ralentis et blessés dans la zone pendant 2 min (−6 ravitaillements).");
       } },
   };
   // anciennes commandes (outils de test) : posent près d'un Dropnaut, sans passer par la souris
   const poserPres = (type) => {
     const g = g0(), a = g && (ancre(g) || ciblesAmies(g)[0]), P = PIEGES[type];
-    if (!g || !a) { S.msg = "Aucun Dropnaut disponible."; return; }
+    if (!g || !a) { S.msg = $t("Aucun Dropnaut disponible."); return; }
     const err = P.verifier(g); if (err) { S.msg = err; return; }
     const q = pointProche(g, a, 6), m = objet3d(P.modele);
     if (m) { placer(m, P.modele, q.x, sol(g, q.x, q.z), q.z); g.scene.add(m); }
@@ -2061,9 +2062,9 @@ export default function setup(api) {
     const anneau = fx ? fx.tache : null;
     if (anneau) { anneau.material.opacity = 0.22; anneau.visible = false; g.scene.add(anneau); }
     PLACE = { type, P, fantome, anneau, ok: false, x: 0, z: 0, g };
-    bandeau.textContent = "Poser : " + P.nom + " (" + P.cout + " ravit.)  ·  clic gauche : poser  ·  Maj + clic : plusieurs  ·  clic droit / Échap : annuler";
+    bandeau.textContent = $t("Poser : ") + P.nom + " (" + P.cout + $t(" ravit.)  ·  clic gauche : poser  ·  Maj + clic : plusieurs  ·  clic droit / Échap : annuler");
     bandeau.style.display = "block"; document.documentElement.style.cursor = "crosshair";
-    S.msg = "Choisissez l'emplacement sur le terrain.";
+    S.msg = $t("Choisissez l'emplacement sur le terrain.");
   };
   const versSol = (g, ev) => {
     const pr = g.pr; if (!pr?.screenToGround) return null;
@@ -2092,11 +2093,11 @@ export default function setup(api) {
     if (dansMenu(ev)) return;                                   // le menu reste utilisable
     avaler(ev); avalerJusqua = performance.now() + 350;
     if (ev.type !== "pointerdown") return;
-    if (ev.button === 2) { annulerPlacement("Pose annulée."); return; }
+    if (ev.button === 2) { annulerPlacement($t("Pose annulée.")); return; }
     if (ev.button !== 0) return;
     surDeplacement(ev);
     const g = g0(); if (!g) return;
-    if (!PLACE.ok) { S.msg = "Emplacement impossible ici (obstacle) : choisissez un autre endroit."; return; }
+    if (!PLACE.ok) { S.msg = $t("Emplacement impossible ici (obstacle) : choisissez un autre endroit."); return; }
     const err = PLACE.P.verifier(g); if (err) { annulerPlacement(err); return; }
     const m = objet3d(PLACE.P.modele);
     if (m) { placer(m, PLACE.P.modele, PLACE.x, sol(g, PLACE.x, PLACE.z), PLACE.z); g.scene.add(m); }
@@ -2106,7 +2107,7 @@ export default function setup(api) {
     if (ev.shiftKey && !PLACE.P.verifier(g)) { try { maj(); } catch (_) {} return; }
     annulerPlacement(); S.msg = S.msg; void type;
   };
-  const surTouche = (ev) => { if (PLACE && ev.key === "Escape") { avaler(ev); annulerPlacement("Pose annulée."); } };
+  const surTouche = (ev) => { if (PLACE && ev.key === "Escape") { avaler(ev); annulerPlacement($t("Pose annulée.")); } };
   const evPose = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "contextmenu", "auxclick"];
   window.addEventListener("pointermove", surDeplacement, true);
   for (const t of evPose) window.addEventListener(t, surClic, true);
@@ -2121,16 +2122,16 @@ export default function setup(api) {
 
   const sprayAntiInfection = () => {
     const g = g0();
-    if (!g || (g.fob?.supply || 0) < 5) { S.msg = "Il faut 5 ravitaillements pour préparer le spray."; return; }
+    if (!g || (g.fob?.supply || 0) < 5) { S.msg = $t("Il faut 5 ravitaillements pour préparer le spray."); return; }
     const ref = ancre(g) || ciblesAmies(g)[0];
-    if (!ref) { S.msg = "Aucun Dropnaut disponible pour administrer le spray."; return; }
+    if (!ref) { S.msg = $t("Aucun Dropnaut disponible pour administrer le spray."); return; }
     const malade = ciblesAmies(g).filter(u => u._zEffects?.infection).sort((a, b) => Math.hypot(a.pos.x - ref.pos.x, a.pos.z - ref.pos.z) - Math.hypot(b.pos.x - ref.pos.x, b.pos.z - ref.pos.z))[0];
-    if (!malade) { S.msg = "Aucun allié infecté à soigner."; return; }
+    if (!malade) { S.msg = $t("Aucun allié infecté à soigner."); return; }
     g.fob.supply -= 5;
     delete malade._zEffects.infection; delete malade._zInf; infectes.delete(malade);
     if (Object.keys(malade._zEffects).length) malade.speed = malade._zBaseSpeed * Math.min(1, ...Object.values(malade._zEffects).map(x => x.facteur));
     else { malade.speed = malade._zBaseSpeed; delete malade._zBaseSpeed; delete malade._zEffects; }
-    S.msg = "Infection neutralisée sur l’allié le plus proche (coût : 5 ravitaillements).";
+    S.msg = $t("Infection neutralisée sur l’allié le plus proche (coût : 5 ravitaillements).");
   };
 
   const gererBarbeles = (g) => {
@@ -2165,7 +2166,7 @@ export default function setup(api) {
       for (const e of [...vivants]) if (e.alive && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= 4.5) {
         try { e._zPar = "mine"; evoSouffle(p.x, p.z, 1); e.damage(e._zombie === "colosse" || BOSS.has(e._zombie) ? 100 : 180, null, g, { zone: "torso" }); } catch (_) {}
       }
-      try { g.alert?.("Une mine improvisée a explosé !", "warn", 3); } catch (_) {}
+      try { g.alert?.($t("Une mine improvisée a explosé !"), "warn", 3); } catch (_) {}
       return false;
     });
   };
@@ -2190,12 +2191,12 @@ export default function setup(api) {
     const g = g0(); if (!g) return;
     if (file.length || [...vivants].some(e => e.alive)) {
       if (!manuel) S.derniere = g.time;
-      S.msg = "La vague actuelle doit être terminée avant d'en lancer une autre.";
+      S.msg = $t("La vague actuelle doit être terminée avant d'en lancer une autre.");
       return;
     }
     S.arretVagues = false;
     const a = ancre(g);
-    if (!a) { S.msg = "Aucun Dropnaut au sol : pas de vague."; return; }
+    if (!a) { S.msg = $t("Aucun Dropnaut au sol : pas de vague."); return; }
     S.vague++;
     S.bilan = { t0: g.time, types: {}, perdus: 0, infectes: 0, tuesAvant: S.tues };
     // +50 infectés à chaque vague : 50, 100, 150, 200...
@@ -2238,13 +2239,13 @@ export default function setup(api) {
     lot._attente = specs.length;
     file.push(...specs);
     S.derniere = g.time;
-    const lieu = S.dir === "groupes" ? "en " + nbGroupes + " groupes, de points différents" : cap === null ? "de partout" : "du côté " + (S.dir === "hasard" ? "d'une direction inconnue" : S.dir);
+    const lieu = S.dir === "groupes" ? $t("en ") + nbGroupes + $t(" groupes, de points différents") : cap === null ? $t("de partout") : (S.dir === "hasard" ? $t("d'une direction inconnue") : $t("du côté ") + TX(S.dir));
     const nomBoss = boss ? TYPES[cleBoss].nom : "";
-    S.msg = "Vague " + S.vague + (theme ? " (" + theme.nom + ")" : "") + (sanglante ? " (NUIT SANGLANTE)" : "") + " : " + specs.length + " infectés arrivent " + lieu + (boss ? ", menés par : " + nomBoss.toUpperCase() + " !" : " !");
-    if (theme === THEMES.silencieuse) S.msg += " Aucune alerte : restez attentifs.";
+    S.msg = $t("Vague ") + S.vague + (theme ? " (" + theme.nom + ")" : "") + (sanglante ? $t(" (NUIT SANGLANTE)") : "") + $t(" : ") + specs.length + $t(" infectés arrivent ") + lieu + (boss ? $t(", menés par : ") + nomBoss.toUpperCase() + $t(" !") : $t(" !"));
+    if (theme === THEMES.silencieuse) S.msg += $t(" Aucune alerte : restez attentifs.");
     if (evoTextes) S.msg += evoTextes;
-    else if (!annoncer(g, (boss ? nomBoss + " mène la horde ! " : sanglante ? "NUIT SANGLANTE : horde double, prime double ! " : theme ? theme.nom + " ! " : "Une horde approche ! ") + "Vague " + S.vague + " · " + specs.length + " infectés " + lieu + ".", 7))
-      S.msg = "Aucune sirène d'alerte : les hordes arrivent sans prévenir. Construisez une sirène (Défense › Zombie).";
+    else if (!annoncer(g, (boss ? nomBoss + $t(" mène la horde ! ") : sanglante ? $t("NUIT SANGLANTE : horde double, prime double ! ") : theme ? theme.nom + $t(" ! ") : $t("Une horde approche ! ")) + $t("Vague ") + S.vague + " · " + specs.length + $t(" infectés ") + lieu + ".", 7))
+      S.msg = $t("Aucune sirène d'alerte : les hordes arrivent sans prévenir. Construisez une sirène (Défense › Zombie).");
   };
 
   // Fait apparaître une partie de la file (appelé toutes les 250 ms)
@@ -2282,17 +2283,17 @@ export default function setup(api) {
     S.evenementAt = 0; S._evenementLot = null;
     vagueEnCours = null;
     if (g) S.derniere = g.time;
-    S.msg = "Vagues arrêtées. Les infectés déjà présents restent sur la carte.";
+    S.msg = $t("Vagues arrêtées. Les infectés déjà présents restent sur la carte.");
   };
 
   const supprimer = () => {
     const g = g0(); let n = 0;
     arreterVagues();
     g.enemies.forEach(e => { if (e._zombie && e.alive) { e._silence = true; try { e.damage(99999, null, g, { zone: "torso" }); n++; } catch (_) {} } });
-    S.msg = "Vagues arrêtées ; " + n + " infectés supprimés.";
+    S.msg = $t("Vagues arrêtées ; ") + n + $t(" infectés supprimés.");
   };
 
-  const raz = () => { S.vague = 0; S.tues = 0; S.survecues = 0; S.brules = 0; S.releves = 0; S.memoire = {}; S._sale = true; S.msg = "Compteurs (et mémoire de la horde) remis à zéro."; };
+  const raz = () => { S.vague = 0; S.tues = 0; S.survecues = 0; S.brules = 0; S.releves = 0; S.memoire = {}; S._sale = true; S.msg = $t("Compteurs (et mémoire de la horde) remis à zéro."); };
 
   // --- tick 1 fois/seconde : morts, explosions, hurleurs, vagues auto ---
   // ============ LANCE-FLAMMES : grande traînée de feu du canon jusqu'à la cible ============
@@ -2374,21 +2375,21 @@ export default function setup(api) {
     return null;
   };
   const APPRIS = {
-    tourelles: { nom: "vos tourelles", effet: "plus de saboteurs et d'explosifs, une partie de la horde vise les tourelles", poids: { saboteur: 3, explosif: 2, colosse: 1.5 } },
-    soldats:   { nom: "vos tireurs", effet: "plus de coureurs, de dérivants et d'infectés blindés", poids: { coureur: 2, derive: 2, combinaison: 1.5 } },
-    barbeles:  { nom: "les barbelés et clôtures", effet: "les barbelés les blessent deux fois moins, plus de colosses et de briseurs", poids: { colosse: 2, combinaison: 2 } },
-    electrique:{ nom: "les clôtures électriques", effet: "les décharges les blessent et les étourdissent moins", poids: { combinaison: 2, colosse: 1 } },
-    mine:      { nom: "les mines", effet: "les mines leur font deux fois moins de dégâts", poids: { coureur: 1.5, colosse: 1 } },
-    vehicules: { nom: "vos véhicules", effet: "plus d'explosifs et de colosses", poids: { explosif: 2.5, colosse: 1.5 } },
+    tourelles: { nom: $t("vos tourelles"), effet: $t("plus de saboteurs et d'explosifs, une partie de la horde vise les tourelles"), poids: { saboteur: 3, explosif: 2, colosse: 1.5 } },
+    soldats:   { nom: $t("vos tireurs"), effet: $t("plus de coureurs, de dérivants et d'infectés blindés"), poids: { coureur: 2, derive: 2, combinaison: 1.5 } },
+    barbeles:  { nom: $t("les barbelés et clôtures"), effet: $t("les barbelés les blessent deux fois moins, plus de colosses et de briseurs"), poids: { colosse: 2, combinaison: 2 } },
+    electrique:{ nom: $t("les clôtures électriques"), effet: $t("les décharges les blessent et les étourdissent moins"), poids: { combinaison: 2, colosse: 1 } },
+    mine:      { nom: $t("les mines"), effet: $t("les mines leur font deux fois moins de dégâts"), poids: { coureur: 1.5, colosse: 1 } },
+    vehicules: { nom: $t("vos véhicules"), effet: $t("plus d'explosifs et de colosses"), poids: { explosif: 2.5, colosse: 1.5 } },
   };
 
   // --- mutations (dès la vague 6, deux mutations dès la vague 15) ---
   const MUTATIONS = {
-    enrages:   { nom: "Enragés", effet: "vitesse +30 %" },
-    carapace:  { nom: "Carapace", effet: "dégâts subis -30 %" },
-    regen:     { nom: "Régénération", effet: "regagnent 3 % de vie par seconde hors combat" },
-    ignifuges: { nom: "Ignifugés", effet: "le feu leur fait 70 % de dégâts en moins" },
-    venimeux:  { nom: "Venimeux", effet: "coups +30 % et infections plus graves" },
+    enrages:   { nom: $t("Enragés"), effet: $t("vitesse +30 %") },
+    carapace:  { nom: "Carapace", effet: $t("dégâts subis -30 %") },
+    regen:     { nom: $t("Régénération"), effet: $t("regagnent 3 % de vie par seconde hors combat") },
+    ignifuges: { nom: $t("Ignifugés"), effet: $t("le feu leur fait 70 % de dégâts en moins") },
+    venimeux:  { nom: $t("Venimeux"), effet: $t("coups +30 % et infections plus graves") },
   };
   const MUT_MIN = 6, MUT_DOUBLE = 15;
   const aMut = (e, k) => !!e._zMut && e._zMut.includes(k);
@@ -2399,7 +2400,7 @@ export default function setup(api) {
     if (S.mutations === "oui" && S.vague >= MUT_MIN) {
       const cles = Object.keys(MUTATIONS).sort(() => Math.random() - 0.5);
       lot._mutations = cles.slice(0, S.vague >= MUT_DOUBLE ? 2 : 1);
-      textes.push("MUTATION : " + lot._mutations.map(k => MUTATIONS[k].nom + " (" + MUTATIONS[k].effet + ")").join(" + "));
+      textes.push($t("MUTATION : ") + lot._mutations.map(k => MUTATIONS[k].nom + " (" + MUTATIONS[k].effet + ")").join(" + "));
     }
     // apprentissage : la défense qui a le plus tué ces dernières vagues
     if (S.apprentissage === "oui") {
@@ -2413,7 +2414,7 @@ export default function setup(api) {
           let r = Math.random() * tp;
           for (const [k, p] of Object.entries(A.poids)) { r -= p; if (r < 0) { sp.cle = k; break; } }
         }
-        textes.push("La horde a appris à se méfier de " + A.nom + " : " + A.effet + ".");
+        textes.push($t("La horde a appris à se méfier de ") + A.nom + $t(" : ") + A.effet + ".");
       }
     }
     lot._tueurs = {};
@@ -2464,7 +2465,7 @@ export default function setup(api) {
     e._zMeleeAt = g.time + 1.2; e._zBond = null;
     try { g.fx?.decal?.(e.pos.x, e.pos.z, "blood", 1.2); } catch (_) {}
     try { if (S.gore === "oui" && e._zm) { const dr = dirCoup(e, src); for (const n of ["jambeG", "jambeD"]) if (Math.random() < 0.85 || n === "jambeG") couperZ(g, e, n, dr, souffle ? 7 : 4.5); } } catch (err) { console.warn("[zombies] démembrement", err); }
-    if (g.time - (S._alerteRamp || -99) > 20) { S._alerteRamp = g.time; try { g.alert?.("Des infectés mutilés rampent encore : achevez-les !", "warn", 3); } catch (_) {} }
+    if (g.time - (S._alerteRamp || -99) > 20) { S._alerteRamp = g.time; try { g.alert?.($t("Des infectés mutilés rampent encore : achevez-les !"), "warn", 3); } catch (_) {} }
     return true;
   };
 
@@ -2562,8 +2563,8 @@ export default function setup(api) {
   const evoTexte = () => {
     const l = vagueEnCours; if (!l) return "";
     let t = "";
-    if (l._mutations) t += " · mutation : " + l._mutations.map(k => MUTATIONS[k].nom).join(" + ");
-    if (l._appris) t += " · adaptée à " + APPRIS[l._appris].nom;
+    if (l._mutations) t += $t(" · mutation : ") + l._mutations.map(k => MUTATIONS[k].nom).join(" + ");
+    if (l._appris) t += $t(" · adaptée à ") + APPRIS[l._appris].nom;
     return t;
   };
 
@@ -2594,7 +2595,7 @@ export default function setup(api) {
     S._partie = cle;
     const p = lireProg()[cle];
     for (const k of CHAMPS_PROG) S[k] = p && Number.isFinite(+p[k]) ? Math.max(0, Math.floor(+p[k])) : 0;
-    if (p && S.vague > 0) S.msg = "Partie reprise : vague " + S.vague + " (" + S.tues + " infectés tués).";
+    if (p && S.vague > 0) S.msg = $t("Partie reprise : vague ") + S.vague + " (" + S.tues + $t(" infectés tués).");
     S._progSig = CHAMPS_PROG.map(k => S[k]).join(",");
   };
   const tick = () => {
@@ -2637,7 +2638,7 @@ export default function setup(api) {
         if (a) {
           const cap = Math.random() * Math.PI * 2, nb = 8 + 2 * Math.min(S.vague, 8);
           for (let i = 0; i < nb; i++) file.push({ cle: Math.random() < 0.45 ? "coureur" : "marcheur", lot: null, dist: [38, 52], ancre: a, cap, centre: null });
-          S.msg = "Des infectés surgissent sans prévenir !";
+          S.msg = $t("Des infectés surgissent sans prévenir !");
         }
       }
     }
@@ -2655,7 +2656,7 @@ export default function setup(api) {
         }
         if (!S.arretVagues && e._zombie === "hurleur" && g.time - e._hurlerT > 14 && vivants.size < MAX_VIVANTS) {
           e._hurlerT = g.time; e._zHowlUntil = g.time + 9; crierHurleur();
-          try { g.alert?.("Le Hurleur crie : ses renforts arrivent, il est vulnérable !", "warn", 3); } catch (_) {}
+          try { g.alert?.($t("Le Hurleur crie : ses renforts arrivent, il est vulnérable !"), "warn", 3); } catch (_) {}
           let renforts = 0;
           for (let i = 0; i < 3 && vivants.size < MAX_VIVANTS; i++) {
             const a = Math.random() * Math.PI * 2;
@@ -2663,7 +2664,7 @@ export default function setup(api) {
             if (p) try { const q = Array.isArray(p) ? { x: g.nav.minX + p[0] + 0.5, z: g.nav.minZ + p[1] + 0.5 } : p; if (creer(g, q.x, q.z, "coureur", e._lotVague)) renforts++; } catch (_) {}
           }
           if (renforts) try { g.invalidateTargets?.(); } catch (_) {}
-          S.msg = "Un Hurleur appelle des renforts !";
+          S.msg = $t("Un Hurleur appelle des renforts !");
         }
         continue;
       }
@@ -2691,12 +2692,12 @@ export default function setup(api) {
       if (!reste) { S.survecues++;
         let prime = 0;
         if (S.butin === "oui" && g.fob) { prime = Math.round((4 + 2 * S.vague) * (vagueEnCours?._theme ? 1.25 : 1) * (vagueEnCours?._sanglante ? 2 : 1)); g.fob.supply = (g.fob.supply || 0) + prime; S.butinTotal += prime; }
-        S.msg = "Vague " + S.vague + " survécue !" + (prime ? " Prime : +" + prime + " ravitaillements." : "");
+        S.msg = $t("Vague ") + S.vague + $t(" survécue !") + (prime ? $t(" Prime : +") + prime + $t(" ravitaillements.") : "");
         if (S.bilan) {
-          const b = S.bilan, dur = Math.round(g.time - b.t0), noms = { marcheur: "marcheurs", coureur: "coureurs", saboteur: "saboteurs", combinaison: "combinaisons", derive: "dérivés", hurleur: "hurleurs", explosif: "explosifs", cracheur: "cracheurs", colosse: "colosses", boss: "titan", reine: "reine", mastodonte: "mastodonte", porteur: "porteur" };
+          const b = S.bilan, dur = Math.round(g.time - b.t0), noms = { marcheur: $t("marcheurs"), coureur: $t("coureurs"), saboteur: "saboteurs", combinaison: $t("combinaisons"), derive: $t("dérivés"), hurleur: $t("hurleurs"), explosif: $t("explosifs"), cracheur: $t("cracheurs"), colosse: $t("colosses"), boss: "titan", reine: "reine", mastodonte: "mastodonte", porteur: "porteur" };
           const det = Object.entries(b.types).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => v + " " + (noms[k] || k)).join(", ");
-          const bilan = "Bilan vague " + S.vague + " : " + Math.floor(dur / 60) + " min " + (dur % 60) + " s, " + (S.tues - b.tuesAvant) + " tués" + (det ? " (" + det + ")" : "") + ", " + b.perdus + " bâtiment(s) perdu(s)" + (b.infectes ? ", " + b.infectes + " allié(s) infecté(s)" : "") + (b.perdus === 0 && !b.infectes ? " — vague parfaite !" : "") + ".";
-          S.msg = bilan + (prime ? " Prime +" + prime + "." : "");
+          const bilan = $t("Bilan vague ") + S.vague + $t(" : ") + Math.floor(dur / 60) + " min " + (dur % 60) + " s, " + (S.tues - b.tuesAvant) + $t(" tués") + (det ? " (" + det + ")" : "") + ", " + b.perdus + $t(" bâtiment(s) perdu(s)") + (b.infectes ? ", " + b.infectes + $t(" allié(s) infecté(s)") : "") + (b.perdus === 0 && !b.infectes ? $t(" — vague parfaite !") : "") + ".";
+          S.msg = bilan + (prime ? $t(" Prime +") + prime + "." : "");
           try { g.alert?.(bilan, "warn", 8); } catch (_) {}
           S.bilan = null;
         }
@@ -2707,7 +2708,7 @@ export default function setup(api) {
     if (S.auto === "intervalle" && g.time - S.derniere > delaiVagues()) vague(false);
     if (S.auto === "nuit") {
       const n = nuit();
-      if (n && !S.nuitAvant) { try { g.alert && g.alert("La nuit tombe... les infectés rôdent.", "warn", 5); } catch (_) {} S.derniere = g.time - delaiVagues() + 20; }
+      if (n && !S.nuitAvant) { try { g.alert && g.alert($t("La nuit tombe... les infectés rôdent."), "warn", 5); } catch (_) {} S.derniere = g.time - delaiVagues() + 20; }
       if (n && g.time - S.derniere > delaiVagues()) vague(false);
       S.nuitAvant = n;
     }
@@ -2749,19 +2750,19 @@ export default function setup(api) {
   // ============ CASERNE MILITAIRE (0.34) : soldats de base du jeu, ligne de recrutement façon Motor Pool ============
   const KM = "mickael.zombies:caserne_militaire";
   const SOLDATS = {
-    rifleman: { nom: "Fusilier", groupe: "infanterie", cout: 15, duree: 20, desc: "Soldat polyvalent au fusil d'assaut : tient une position et suit l'escouade." },
-    gunner:   { nom: "Mitrailleur", groupe: "infanterie", cout: 25, duree: 30, desc: "Mitrailleuse : tir de suppression, idéal pour faucher les hordes." },
-    recon:    { nom: "Éclaireur", groupe: "infanterie", cout: 25, duree: 30, desc: "Fusil de précision : longue portée, repère les menaces de loin." },
-    medic:    { nom: "Infirmier", groupe: "soutien", cout: 20, duree: 25, desc: "Pistolet-mitrailleur : soigne et relève les blessés de l'escouade." },
-    engineer: { nom: "Ingénieur", groupe: "soutien", cout: 20, duree: 25, desc: "Fusil à pompe : construit et répare. Près de la caserne, il divise par deux le temps de formation." },
-    leader:   { nom: "Chef d'escouade", groupe: "commandement", cout: 30, duree: 35, desc: "Fusil d'assaut, grade caporal : mène et motive l'escouade." },
-    antichar: { nom: "Antichar", groupe: "appui", role: "rifleman", arme: "rpg", cout: 40, duree: 40, desc: "Lance-roquettes : 4 roquettes réservées aux gros infectés (Colosse, Mastodonte, Reine, Titan), dégâts triplés sur eux. Contre les autres, il tire au pistolet pour économiser ses roquettes. Il recharge une roquette toutes les 20 s près d'une caserne militaire." },
+    rifleman: { nom: $t("Fusilier"), groupe: "infanterie", cout: 15, duree: 20, desc: $t("Soldat polyvalent au fusil d'assaut : tient une position et suit l'escouade.") },
+    gunner:   { nom: $t("Mitrailleur"), groupe: "infanterie", cout: 25, duree: 30, desc: $t("Mitrailleuse : tir de suppression, idéal pour faucher les hordes.") },
+    recon:    { nom: $t("Éclaireur"), groupe: "infanterie", cout: 25, duree: 30, desc: $t("Fusil de précision : longue portée, repère les menaces de loin.") },
+    medic:    { nom: $t("Infirmier"), groupe: "soutien", cout: 20, duree: 25, desc: $t("Pistolet-mitrailleur : soigne et relève les blessés de l'escouade.") },
+    engineer: { nom: $t("Ingénieur"), groupe: "soutien", cout: 20, duree: 25, desc: $t("Fusil à pompe : construit et répare. Près de la caserne, il divise par deux le temps de formation.") },
+    leader:   { nom: $t("Chef d'escouade"), groupe: "commandement", cout: 30, duree: 35, desc: $t("Fusil d'assaut, grade caporal : mène et motive l'escouade.") },
+    antichar: { nom: $t("Antichar"), groupe: "appui", role: "rifleman", arme: "rpg", cout: 40, duree: 40, desc: $t("Lance-roquettes : 4 roquettes réservées aux gros infectés (Colosse, Mastodonte, Reine, Titan), dégâts triplés sur eux. Contre les autres, il tire au pistolet pour économiser ses roquettes. Il recharge une roquette toutes les 20 s près d'une caserne militaire.") },
   };
   const roleDe = (t) => SOLDATS[t]?.role || t;
   const GROS = new Set(["colosse", "mastodonte", "reine", "boss"]);
   const estAntichar = (u) => !!u && u.recruitedVia === "caserne" && u.weaponKey === "rpg";
-  const GROUPES_CM = { infanterie: "Infanterie", appui: "Appui lourd", soutien: "Soutien", commandement: "Commandement" };
-  const ARMES_FR = { rifle: "Fusil d'assaut", mg: "Mitrailleuse", smg: "Pistolet-mitrailleur", shotgun: "Fusil à pompe", marksman: "Fusil de précision", rpg: "Lance-roquettes", sidearm: "Pistolet" };
+  const GROUPES_CM = { infanterie: $t("Infanterie"), appui: $t("Appui lourd"), soutien: $t("Soutien"), commandement: $t("Commandement") };
+  const ARMES_FR = { rifle: $t("Fusil d'assaut"), mg: $t("Mitrailleuse"), smg: $t("Pistolet-mitrailleur"), shotgun: $t("Fusil à pompe"), marksman: $t("Fusil de précision"), rpg: $t("Lance-roquettes"), sidearm: $t("Pistolet") };
   const MAX_PAR_CASERNE = 6;
   const MAX_FILE = 5;   // soldats en attente derrière celui en formation
   // tables du jeu (trouvées par leur forme, les noms changent à chaque version du jeu)
@@ -2802,11 +2803,11 @@ export default function setup(api) {
   const placesLibres = (g) => casernes(g).length * MAX_PAR_CASERNE - soldatsCaserne(g).length - casernes(g).reduce((n, st) => n + enCours(st), 0);
   // pourquoi ne peut-on pas former ce soldat ici ? (null = possible)
   const blocageCM = (g, st, type) => {
-    if (!st || !casernes(g).includes(st)) return "Cette caserne n'existe plus";
-    if ((st._zFile?.length || 0) >= MAX_FILE) return "File d'attente pleine (" + MAX_FILE + " soldats en attente)";
-    if (placesLibres(g) <= 0) return "Effectif complet : " + MAX_PAR_CASERNE + " soldats par caserne";
+    if (!st || !casernes(g).includes(st)) return $t("Cette caserne n'existe plus");
+    if ((st._zFile?.length || 0) >= MAX_FILE) return $t("File d'attente pleine (") + MAX_FILE + $t(" soldats en attente)");
+    if (placesLibres(g) <= 0) return $t("Effectif complet : ") + MAX_PAR_CASERNE + $t(" soldats par caserne");
     const c = SOLDATS[type]?.cout || 0;
-    if ((g.fob?.supply || 0) < c) return "Il faut " + c + " de ravitaillement (" + Math.floor(g.fob?.supply || 0) + " disponible)";
+    if ((g.fob?.supply || 0) < c) return $t("Il faut ") + c + $t(" de ravitaillement (") + Math.floor(g.fob?.supply || 0) + $t(" disponible)");
     return null;
   };
   const ingenieurProche = (g, st) => (g.units || []).some(u => u.alive && u.side === "friendly" && u.role === "engineer" && !u.mounted && Math.hypot(u.pos.x - st.x, u.pos.z - st.z) < 14);
@@ -2840,12 +2841,12 @@ export default function setup(api) {
     let data = null;
     try { if (JEU.generer) data = JEU.generer(`${g.campaign?.seed ?? 0}:caserne:${g.time.toFixed(2)}:${Math.random()}`, roleDe(type), new Set((g.squad || []).map(u => u.name))); } catch (_) { data = null; }
     if (!data) data = { name: SOLDATS[type].nom + " " + PRENOMS[Math.floor(Math.random() * PRENOMS.length)], role: roleDe(type), rank: type === "leader" ? "Cpl." : "Pvt." };
-    data = { ...data, role: roleDe(type), weapon: armeDe(type), recruitedVia: "caserne", history: (data.history ? data.history + " " : "") + "Formé à la caserne militaire du camp." };
+    data = { ...data, role: roleDe(type), weapon: armeDe(type), recruitedVia: "caserne", history: (data.history ? data.history + " " : "") + $t("Formé à la caserne militaire du camp.") };
     const u = deployerDropnaut(g, data, p.x, p.z);
-    if (!u) { try { g.alert?.("Le jeu a refusé ce soldat (effectif maximum atteint ?)", "warn", 3); } catch (_) {} return null; }
+    if (!u) { try { g.alert?.($t("Le jeu a refusé ce soldat (effectif maximum atteint ?)"), "warn", 3); } catch (_) {} return null; }
     u.recruitedVia = "caserne";
     try { g.invalidateTargets?.(); } catch (_) {}
-    S.msg = u.name + " (" + SOLDATS[type].nom.toLowerCase() + ") sort de la caserne militaire.";
+    S.msg = u.name + " (" + SOLDATS[type].nom.toLowerCase() + $t(") sort de la caserne militaire.");
     try { g.alert?.(S.msg, "info", 4); } catch (_) {}
     return u;
   };
@@ -2893,7 +2894,7 @@ export default function setup(api) {
     if (AP.cache.has(type)) return AP.cache.get(type);
     const U = classeSoldat(g); if (!U || !AP.scene) return null;
     let u = null;
-    try { u = new U(AP.scene, { name: "Aperçu", role: roleDe(type), weapon: armeDe(type), x: 0, z: 0, mode: "auto" }, "friendly"); } catch (err) { console.warn("[zombies] aperçu soldat", err); return null; }
+    try { u = new U(AP.scene, { name: $t("Aperçu"), role: roleDe(type), weapon: armeDe(type), x: 0, z: 0, mode: "auto" }, "friendly"); } catch (err) { console.warn("[zombies] aperçu soldat", err); return null; }
     try { AP.scene.remove(u.ring); } catch (_) {}
     const m = u.mesh; if (!m) return null;
     AP.scene.remove(m); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0);
@@ -2961,47 +2962,47 @@ export default function setup(api) {
     const val = { portee: a.range || 0, dps: Math.round(dpsArme(w)), duree: SOLDATS[type].duree, cout: SOLDATS[type].cout };
     const max = { portee: 1, dps: 1, duree: 1, cout: 1 };
     for (const r of roles) { const b = JEU.armes?.[armeDe(r)] || {}; max.portee = Math.max(max.portee, b.range || 0); max.dps = Math.max(max.dps, Math.round(dpsArme(armeDe(r)))); max.duree = Math.max(max.duree, SOLDATS[r].duree); max.cout = Math.max(max.cout, SOLDATS[r].cout); }
-    const lib = { portee: "Portée", dps: "Puissance de feu", duree: "Formation", cout: "Coût" };
+    const lib = { portee: $t("Portée"), dps: $t("Puissance de feu"), duree: $t("Formation"), cout: $t("Coût") };
     const aff = { portee: val.portee ? val.portee + " m" : "—", dps: val.dps ? val.dps + "/s" : "—", duree: tempsTxt(val.duree), cout: val.cout };
     return '<div class="wi-bars">' + Object.keys(lib).map(k => '<div class="wi-bar" data-k="' + k + '"><span>' + lib[k] + '</span><div class="ui-meter ui-meter--info" style="--v:' + Math.max(0.03, Math.min(1, val[k] / max[k])).toFixed(3) + '"><i></i></div><b>' + echap(aff[k]) + '</b></div>').join("") + "</div>";
   };
   const tuileCM = (g, type, i) => {
     const T = SOLDATS[type], why = blocageCM(g, CM.st, type), sel = CM.sel === type, img = vignettes.get(type);
-    const tag = why && !CM.st._zForm && placesLibres(g) <= 0 ? '<span class="parm-tile__tag is-lock">' + ICO_CADENAS + "Complet</span>" : '<span class="parm-tile__tag">' + echap(ARMES_FR[armeDe(type)] || armeDe(type)) + "</span>";
+    const tag = why && !CM.st._zForm && placesLibres(g) <= 0 ? '<span class="parm-tile__tag is-lock">' + ICO_CADENAS + $t("Complet</span>") : '<span class="parm-tile__tag">' + echap(ARMES_FR[armeDe(type)] || armeDe(type)) + "</span>";
     return '<button type="button" class="parm-tile vb-tile' + (sel ? " is-sel" : "") + '" data-zc-tile="' + type + '" style="--i:' + i + '" aria-pressed="' + sel + '"><span class="parm-tile__glyph vb-tile__glyph">' + (img ? '<img src="' + img + '" alt="" width="120" height="44">' : ICO_SOLDAT) + '</span><b class="parm-tile__name">' + echap(T.nom) + '</b><small class="parm-tile__cls">' + GROUPES_CM[T.groupe] + '</small><span class="parm-tile__cost">' + T.cout + "</span>" + tag + "</button>";
   };
   const detailCM = (g, type) => {
-    if (!type) return '<div class="parm__empty">Choisissez un soldat</div>';
+    if (!type) return $t('<div class="parm__empty">Choisissez un soldat</div>');
     const T = SOLDATS[type], why = blocageCM(g, CM.st, type), w = armeDe(type), a = JEU.armes?.[w];
-    const ban = why ? '<div class="parm__banner is-lock">' + ICO_CADENAS + echap(why) + "</div>" : '<div class="parm__banner v-up">Prêt à être formé dans cette caserne</div>';
-    const arme = '<div class="vb-w"><b>' + echap(ARMES_FR[w] || w) + "</b><small>" + (a ? echap((a.range || "?") + " m · " + (a.dmg || "?") + " dégâts × " + (a.burst || 1) + " · perforation " + (a.ap || 0)) : "") + "</small></div>";
-    const role = echap(type === "antichar" ? "Rifleman · lance-roquettes" : JEU.roles?.[roleDe(type)]?.label || type);
-    return ban + '<div class="vb-stage"><canvas class="vb-cv" data-zc3d width="448" height="260"></canvas><span class="vb-hint">Glisser pour tourner · molette pour zoomer</span></div>'
+    const ban = why ? '<div class="parm__banner is-lock">' + ICO_CADENAS + echap(why) + "</div>" : $t('<div class="parm__banner v-up">Prêt à être formé dans cette caserne</div>');
+    const arme = '<div class="vb-w"><b>' + echap(ARMES_FR[w] || w) + "</b><small>" + (a ? echap((a.range || "?") + " m · " + (a.dmg || "?") + $t(" dégâts × ") + (a.burst || 1) + $t(" · perforation ") + (a.ap || 0)) : "") + "</small></div>";
+    const role = echap(type === "antichar" ? $t("Rifleman · lance-roquettes") : JEU.roles?.[roleDe(type)]?.label || type);
+    return ban + $t('<div class="vb-stage"><canvas class="vb-cv" data-zc3d width="448" height="260"></canvas><span class="vb-hint">Glisser pour tourner · molette pour zoomer</span></div>')
       + '<div class="wi-panel wi-panel--compact"><div class="wi-head">' + ICO_SOLDAT + "<b>" + echap(T.nom) + "</b><span>" + GROUPES_CM[T.groupe] + '</span></div><div class="wi-meta">' + echap(T.desc) + "</div>" + barresCM(type) + "</div>"
-      + '<div class="vb-grp">Arme</div>' + arme
-      + '<div class="vb-grp">Rôle du jeu</div><div class="vb-chips"><span class="vb-chip">' + role + "</span>" + (type === "leader" ? '<span class="vb-chip">Caporal</span>' : '<span class="vb-chip">Soldat</span>') + (type === "antichar" ? '<span class="vb-chip">4 roquettes</span><span class="vb-chip">×3 sur les gros</span><span class="vb-chip">Pistolet de secours</span>' : "") + "</div>"
-      + '<p class="vb-note">Formation ' + tempsTxt(T.duree) + " (un ingénieur à proximité la divise par deux) · " + MAX_PAR_CASERNE + " soldats par caserne · rejoint l'escouade des Dropnauts</p>";
+      + $t('<div class="vb-grp">Arme</div>') + arme
+      + $t('<div class="vb-grp">Rôle du jeu</div><div class="vb-chips"><span class="vb-chip">') + role + "</span>" + (type === "leader" ? $t('<span class="vb-chip">Caporal</span>') : $t('<span class="vb-chip">Soldat</span>')) + (type === "antichar" ? $t('<span class="vb-chip">4 roquettes</span><span class="vb-chip">×3 sur les gros</span><span class="vb-chip">Pistolet de secours</span>') : "") + "</div>"
+      + $t('<p class="vb-note">Formation ') + tempsTxt(T.duree) + $t(" (un ingénieur à proximité la divise par deux) · ") + MAX_PAR_CASERNE + $t(" soldats par caserne · rejoint l'escouade des Dropnauts</p>");
   };
   const piedCM = (g) => {
-    const st = CM.st, F = st?._zForm, type = CM.sel, T = type && SOLDATS[type], why = type ? blocageCM(g, st, type) : "Choisissez un soldat";
-    const ligne = !casernes(g).includes(st) ? '<span class="parm__route vb-line is-bad">' + ICO_CLE + "Cette caserne n'existe plus</span>"
-      : F ? '<span class="parm__route vb-line is-busy">' + ICO_CLE + "Formation : " + echap(SOLDATS[F.type].nom) + " · " + tempsTxt(F.reste / (ingenieurProche(g, st) ? 2 : 1)) + (st._zFile?.length ? " · " + st._zFile.length + " en file" : "") + '<button type="button" class="ui-btn ui-btn--sm ui-btn--danger" data-zc-cancel data-tip="Arrêter cette formation : son ravitaillement est rendu, le suivant de la file commence"><span>Annuler</span></button></span>'
-        : '<span class="parm__route vb-line">' + ICO_CLE + "Caserne libre · " + Math.max(0, placesLibres(g)) + " place" + (placesLibres(g) > 1 ? "s" : "") + "</span>";
+    const st = CM.st, F = st?._zForm, type = CM.sel, T = type && SOLDATS[type], why = type ? blocageCM(g, st, type) : $t("Choisissez un soldat");
+    const ligne = !casernes(g).includes(st) ? '<span class="parm__route vb-line is-bad">' + ICO_CLE + $t("Cette caserne n'existe plus</span>")
+      : F ? '<span class="parm__route vb-line is-busy">' + ICO_CLE + $t("Formation : ") + echap(SOLDATS[F.type].nom) + " · " + tempsTxt(F.reste / (ingenieurProche(g, st) ? 2 : 1)) + (st._zFile?.length ? " · " + st._zFile.length + $t(" en file") : "") + $t('<button type="button" class="ui-btn ui-btn--sm ui-btn--danger" data-zc-cancel data-tip="Arrêter cette formation : son ravitaillement est rendu, le suivant de la file commence"><span>Annuler</span></button></span>')
+        : '<span class="parm__route vb-line">' + ICO_CLE + $t("Caserne libre · ") + Math.max(0, placesLibres(g)) + $t(" place") + (placesLibres(g) > 1 ? "s" : "") + "</span>";
     const sup = Math.floor(g.fob?.supply || 0);
-    return ligne + '<span class="parm__supply"><small>Ravitaillement</small><b>' + sup + "</b>" + (!why && T ? '<i>→</i><b class="is-after">' + (sup - T.cout) + "</b>" : "") + "</span>"
-      + '<button type="button" class="ui-btn ui-btn--go parm__go" data-zc-go' + (why ? ' aria-disabled="true" data-tip="' + echap(why) + '"' : "") + ">" + echap(why ? why : (F ? "Ajouter le " + T.nom.toLowerCase() + " à la file · " : "Former le " + T.nom.toLowerCase() + " · ") + T.cout) + "</button>";
+    return ligne + $t('<span class="parm__supply"><small>Ravitaillement</small><b>') + sup + "</b>" + (!why && T ? '<i>→</i><b class="is-after">' + (sup - T.cout) + "</b>" : "") + "</span>"
+      + '<button type="button" class="ui-btn ui-btn--go parm__go" data-zc-go' + (why ? ' aria-disabled="true" data-tip="' + echap(why) + '"' : "") + ">" + echap(why ? why : (F ? $t("Ajouter le ") + T.nom.toLowerCase() + $t(" à la file · ") : $t("Former le ") + T.nom.toLowerCase() + " · ") + T.cout) + "</button>";
   };
   const htmlCM = (g) => {
     const types = Object.keys(SOLDATS), cls = CM.cls;
     const liste = cls === "all" ? types : types.filter(t => SOLDATS[t].groupe === cls);
-    const onglets = [["all", "Tous", types.length], ...Object.entries(GROUPES_CM).map(([k, v]) => [k, v, types.filter(t => SOLDATS[t].groupe === k).length])]
+    const onglets = [["all", $t("Tous"), types.length], ...Object.entries(GROUPES_CM).map(([k, v]) => [k, v, types.filter(t => SOLDATS[t].groupe === k).length])]
       .map(([k, v, n]) => '<button type="button" class="parm__tab' + (k === cls ? " is-on" : "") + '" data-zc-cls="' + k + '" role="tab" aria-selected="' + (k === cls) + '">' + v + "<small>" + n + "</small></button>").join("");
     const F = CM.st?._zForm, file = CM.st?._zFile || [];
     // file d'attente : les soldats inscrits sont formés l'un après l'autre, automatiquement
-    const bandeFile = '<div class="zc-file"><small>File d\'attente</small>' + (F ? '<span class="zc-file__n is-now">' + echap(SOLDATS[F.type].nom) + "<i>" + Math.round(100 * (1 - F.reste / F.total)) + " %</i></span>" : '<span class="zc-file__vide">vide · cliquez sur un soldat puis « Former »</span>')
-      + file.map((n, i) => '<button type="button" class="zc-file__n" data-zc-retirer="' + i + '" data-tip="Retirer de la file (ravitaillement rendu)">' + echap(SOLDATS[n.type].nom) + "<i>×</i></button>").join("")
+    const bandeFile = $t('<div class="zc-file"><small>File d\'attente</small>') + (F ? '<span class="zc-file__n is-now">' + echap(SOLDATS[F.type].nom) + "<i>" + Math.round(100 * (1 - F.reste / F.total)) + " %</i></span>" : $t('<span class="zc-file__vide">vide · cliquez sur un soldat puis « Former »</span>'))
+      + file.map((n, i) => '<button type="button" class="zc-file__n" data-zc-retirer="' + i + $t('" data-tip="Retirer de la file (ravitaillement rendu)">') + echap(SOLDATS[n.type].nom) + "<i>×</i></button>").join("")
       + (F ? '<span class="zc-file__cap">' + file.length + "/" + MAX_FILE + "</span>" : "") + "</div>";
-    return '<header class="parm__head"><div><div class="parm__kicker">Caserne militaire · formation</div><h3 class="parm__title">Recruter un soldat</h3></div><div class="parm__now"><small>En formation</small>' + ICO_SOLDAT.replace("ui-icon--26", "") + "<b>" + echap(F ? SOLDATS[F.type].nom + (file.length ? " +" + file.length : "") : "Personne") + '</b></div><button type="button" class="parm__x" data-zc-x aria-label="Fermer">' + ICO_X + "</button></header>"
+    return $t('<header class="parm__head"><div><div class="parm__kicker">Caserne militaire · formation</div><h3 class="parm__title">Recruter un soldat</h3></div><div class="parm__now"><small>En formation</small>') + ICO_SOLDAT.replace("ui-icon--26", "") + "<b>" + echap(F ? SOLDATS[F.type].nom + (file.length ? " +" + file.length : "") : $t("Personne")) + $t('</b></div><button type="button" class="parm__x" data-zc-x aria-label="Fermer">') + ICO_X + "</button></header>"
       + '<nav class="parm__tabs" role="tablist">' + onglets + "</nav>"
       + '<div class="parm__body vb-body"><div class="parm__grid" role="listbox">' + bandeFile + liste.map((t, i) => tuileCM(g, t, i)).join("") + '</div><aside class="parm__detail" data-zc-detail>' + detailCM(g, CM.hover || CM.sel) + "</aside></div>"
       + '<footer class="parm__foot" data-zc-foot>' + piedCM(g) + "</footer>";
@@ -3082,7 +3083,7 @@ export default function setup(api) {
     if (CM) { const meme = CM.st === st; fermerCM(); if (meme) return; }
     chargerJeu().then(() => { if (CM?.st === st) { redessinerCM(g); prechargerVignettes(g, st); } });
     const el = document.createElement("div");
-    el.className = "ui-panel parm vb zc-caserne"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Recruter un soldat");
+    el.className = "ui-panel parm vb zc-caserne"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", $t("Recruter un soldat"));
     CM = { el, st, cls: "all", sel: st._zForm?.type || "rifleman", hover: null, vue: { yaw: 0.8, pitch: 0.3, zoom: 1 }, sig: "" };
     document.body.appendChild(el);
     redessinerCM(g);
@@ -3162,7 +3163,7 @@ export default function setup(api) {
 #zombies-menu .zm-case.alerte b{color:var(--foe-hi,var(--hostile,#ff7a5a))}
 #zombies-menu .zm-ligne{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 12px 6px;color:var(--text-2,#c0cad0)}
 #zombies-menu .zm-msg{margin:0 12px 8px;padding:6px 8px;min-height:30px;border-left:2px solid var(--amber,#e4b21e);background:color-mix(in srgb,var(--amber,#e4b21e) 8%,transparent);color:var(--text-1,#eef2f3)}
-#zombies-menu .zm-onglets{overflow:hidden}
+#zombies-menu .zm-onglets{overflow:hidden;flex:none}
 #zombies-menu .zm-onglets .ui-tab{flex:1 1 auto;min-width:0;padding-left:5px;padding-right:5px;letter-spacing:.04em;font-size:12px}
 #zombies-menu .zm-corps{flex:1}
 #zombies-menu .zm-rang{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line-1,rgba(142,184,200,.1))}
@@ -3210,13 +3211,13 @@ export default function setup(api) {
   const tete = el("div", "zm-tete");
   const logo = el("div", "zm-logo", "☣");
   const tt = el("h3", "zm-titre", "Infestation Z"); const sousT = el("span", "zm-sous ui-kbd", "F7"); sousT.className = "ui-kbd"; sousT.style.marginLeft = "auto";
-  const fermer = el("button", "zm-fermer", "✕"); fermer.title = "Fermer (F7)";
+  const fermer = el("button", "zm-fermer", "✕"); fermer.title = $t("Fermer (F7)");
   fermer.onclick = (ev) => { ev.stopPropagation(); p.style.display = "none"; };
   tete.append(logo, tt, sousT, fermer); fermer.style.marginLeft = "4px";
   // état de la partie
   const etat = el("div", "zm-etat");
   const caseEtat = (lib) => { const c = el("div", "zm-case"); const b = el("b", null, "0"); c.append(b, el("span", null, lib)); etat.append(c); return { c, b }; };
-  const cVague = caseEtat("Vague"), cVivants = caseEtat("En vie"), cTues = caseEtat("Tués"), cRavit = caseEtat("Ravit.");
+  const cVague = caseEtat($t("Vague")), cVivants = caseEtat($t("En vie")), cTues = caseEtat($t("Tués")), cRavit = caseEtat($t("Ravit."));
   const ligne = el("div", "zm-ligne"); const ligneG = el("span"), ligneD = el("span"); ligne.append(ligneG, ligneD);
   const info = el("div", "zm-msg");
   // onglets
@@ -3251,120 +3252,126 @@ export default function setup(api) {
     grille.append(c);
     return { c, cout: c.querySelector(".c span"), note: c.querySelector(".c i") };
   };
-  const tailles = { 0: "Auto (+50 par vague)", 5: "5 infectés", 15: "15 infectés", 30: "30 infectés", 60: "60 infectés" };
+  const tailles = { 0: $t("Auto (+50 par vague)"), 5: $t("5 infectés"), 15: $t("15 infectés"), 30: $t("30 infectés"), 60: $t("60 infectés") };
   const intervalles = { 45: "45 s", 90: "90 s", 180: "3 min" };
 
   // — Vagues
-  const pV = page("vagues", "Vagues");
-  section(pV, "Commandes");
-  duo(pV, bouton("▶ Lancer une vague", () => vague(true), "prim"), bouton("■ Arrêter", arreterVagues));
+  const pV = page("vagues", $t("Vagues"));
+  section(pV, $t("Commandes"));
+  duo(pV, bouton($t("▶ Lancer une vague"), () => vague(true), "prim"), bouton($t("■ Arrêter"), arreterVagues));
   section(pV, "Hordes");
-  liste(pV, "Difficulté", Object.fromEntries(Object.entries(DIFFS).map(([k, v]) => [k, v.nom])), "diff");
+  liste(pV, $t("Difficulté"), Object.fromEntries(Object.entries(DIFFS).map(([k, v]) => [k, v.nom])), "diff");
   liste(pV, "Direction", DIRS, "dir");
-  liste(pV, "Taille de la vague", tailles, "taille", () => { S.taille = +S.taille; });
-  liste(pV, "Vagues automatiques", { non: "Désactivées", intervalle: "Jour et nuit", nuit: "La nuit seulement" }, "auto", () => {
+  liste(pV, $t("Taille de la vague"), tailles, "taille", () => { S.taille = +S.taille; });
+  liste(pV, $t("Vagues automatiques"), { non: $t("Désactivées"), intervalle: $t("Jour et nuit"), nuit: $t("La nuit seulement") }, "auto", () => {
     const g = g0(); if (g) S.derniere = g.time;
-    if (S.auto === "non") { S.arretVagues = true; file.length = 0; vagueEnCours = null; S.evenementAt = 0; S._evenementLot = null; S.msg = "Vagues automatiques arrêtées ; la file et les renforts différés sont annulés."; }
-    else { S.arretVagues = false; S.msg = "Vagues automatiques activées."; }
+    if (S.auto === "non") { S.arretVagues = true; file.length = 0; vagueEnCours = null; S.evenementAt = 0; S._evenementLot = null; S.msg = $t("Vagues automatiques arrêtées ; la file et les renforts différés sont annulés."); }
+    else { S.arretVagues = false; S.msg = $t("Vagues automatiques activées."); }
   });
-  liste(pV, "Délai entre vagues", intervalles, "intervalle", () => { S.intervalle = +S.intervalle; });
-  inter(pV, "Vagues thématiques", "themes", null, "meute, nuée, blindée, silencieuse");
-  inter(pV, "Les morts se relèvent", "reveil", null, "30 % des corps non brûlés, après 20 à 45 s");
-  inter(pV, "Butin de ravitaillement", "butin", null, "kills et fin de vague");
-  section(pV, "Évolution de la horde");
-  inter(pV, "Rampants", "rampants", null, "un coup mortel peut arracher les jambes : l'infecté continue en rampant");
-  inter(pV, "Bond des coureurs", "bond", null, "coureurs et dérivants sautent sur leur cible (3 à 7 m)");
-  inter(pV, "Mutations", "mutations", null, "dès la vague " + MUT_MIN + ", deux dès la vague " + MUT_DOUBLE);
-  inter(pV, "Apprentissage", "apprentissage", null, "la horde s'adapte à la défense qui la tue le plus");
-  section(pV, "Zone dangereuse");
-  duo(pV, bouton("Effacer les infectés", supprimer, "danger"), bouton("Compteurs à zéro", raz, "danger"));
+  liste(pV, $t("Délai entre vagues"), intervalles, "intervalle", () => { S.intervalle = +S.intervalle; });
+  inter(pV, $t("Vagues thématiques"), "themes", null, $t("meute, nuée, blindée, silencieuse"));
+  inter(pV, $t("Les morts se relèvent"), "reveil", null, $t("30 % des corps non brûlés, après 20 à 45 s"));
+  inter(pV, $t("Butin de ravitaillement"), "butin", null, $t("kills et fin de vague"));
+  section(pV, $t("Évolution de la horde"));
+  inter(pV, $t("Rampants"), "rampants", null, $t("un coup mortel peut arracher les jambes : l'infecté continue en rampant"));
+  inter(pV, $t("Bond des coureurs"), "bond", null, $t("coureurs et dérivants sautent sur leur cible (3 à 7 m)"));
+  inter(pV, "Mutations", "mutations", null, $t("dès la vague ") + MUT_MIN + $t(", deux dès la vague ") + MUT_DOUBLE);
+  inter(pV, $t("Apprentissage"), "apprentissage", null, $t("la horde s'adapte à la défense qui la tue le plus"));
+  section(pV, $t("Zone dangereuse"));
+  duo(pV, bouton($t("Effacer les infectés"), supprimer, "danger"), bouton($t("Compteurs à zéro"), raz, "danger"));
   // pour retrouver sa progression (par exemple une partie commencée avant la 0.32.1)
-  const changerVague = (d) => { S.vague = Math.max(0, (S.vague || 0) + d); S._sale = true; S.msg = "Vague actuelle : " + S.vague + " (la prochaine sera la " + (S.vague + 1) + ")."; };
-  duo(pV, bouton("Vague −1", () => changerVague(-1)), bouton("Vague +1", () => changerVague(1)));
+  const changerVague = (d) => { S.vague = Math.max(0, (S.vague || 0) + d); S._sale = true; S.msg = $t("Vague actuelle : ") + S.vague + $t(" (la prochaine sera la ") + (S.vague + 1) + ")."; };
+  duo(pV, bouton($t("Vague −1"), () => changerVague(-1)), bouton($t("Vague +1"), () => changerVague(1)));
 
   // — Défense
-  const pD = page("defense", "Défense");
-  section(pD, "Actions sur le terrain");
+  const pD = page("defense", $t("Défense"));
+  section(pD, $t("Actions sur le terrain"));
   const gD = el("div", "zm-cartes"); pD.append(gD);
   const actions = [
-    carte(gD, "leurre", "Leurre sonore", "Cliquez, puis posez-le sur le terrain : attire les infectés 16 s.", () => demarrerPlacement("leurre")),
-    carte(gD, "mine", "Mine improvisée", "Cliquez, puis posez-la : explose au passage d'un infecté.", () => demarrerPlacement("mine")),
-    carte(gD, "barbeles", "Barbelés", "Cliquez, puis posez l'anneau : ralentit et blesse 2 min.", () => demarrerPlacement("barbeles")),
-    carte(gD, "spray", "Spray anti-infection", "Soigne l'allié infecté le plus proche.", sprayAntiInfection),
+    carte(gD, "leurre", $t("Leurre sonore"), $t("Cliquez, puis posez-le sur le terrain : attire les infectés 16 s."), () => demarrerPlacement("leurre")),
+    carte(gD, "mine", $t("Mine improvisée"), $t("Cliquez, puis posez-la : explose au passage d'un infecté."), () => demarrerPlacement("mine")),
+    carte(gD, "barbeles", $t("Barbelés"), $t("Cliquez, puis posez l'anneau : ralentit et blesse 2 min."), () => demarrerPlacement("barbeles")),
+    carte(gD, "spray", $t("Spray anti-infection"), $t("Soigne l'allié infecté le plus proche."), sprayAntiInfection),
   ];
-  [4, 8, 6, 5].forEach((c, i) => { actions[i].cout.textContent = c + " ravit."; actions[i]._cout = c; });
-  section(pD, "Ravitaillement");
+  [4, 8, 6, 5].forEach((c, i) => { actions[i].cout.textContent = c + $t(" ravit."); actions[i]._cout = c; });
+  section(pD, $t("Ravitaillement"));
   const gL = el("div", "zm-cartes"); pD.append(gL);
-  const cLarg = carte(gL, "largage", "Appeler un largage", "Pendant une vague : caisse de ravitaillement sous parachute, fumée verte.", () => { const g = g0(); if (g) S.msg = lancerLargage(g, true) ? "Hélicoptère en route : suivez la fumée verte." : (S.msg || "Largage impossible pour l'instant."); });
-  cLarg.cout.textContent = "gratuit";
-  const cEnvoi = carte(gL, "infirmier", "Envoyer un soldat", "Votre soldat le plus proche va chercher la caisse au sol.", envoyerChercher);
+  const cLarg = carte(gL, "largage", $t("Appeler un largage"), $t("Pendant une vague : caisse de ravitaillement sous parachute, fumée verte."), () => { const g = g0(); if (g) S.msg = lancerLargage(g, true) ? $t("Hélicoptère en route : suivez la fumée verte.") : (S.msg || $t("Largage impossible pour l'instant.")); });
+  cLarg.cout.textContent = $t("gratuit");
+  const cEnvoi = carte(gL, "infirmier", $t("Envoyer un soldat"), $t("Votre soldat le plus proche va chercher la caisse au sol."), envoyerChercher);
   cEnvoi.c.querySelector?.("svg path")?.setAttribute?.("d", "M5 12h12M13 7l5 5-5 5M5 5v14");
   cEnvoi.cout.textContent = "";
-  inter(pD, "Largages automatiques", "largage", () => { const g = g0(); if (g) S.largageAt = g.time + 60; }, "pendant les vagues, puis toutes les 3 à 5 min");
-  section(pD, "Bâtiments");
-  inter(pD, "Projecteurs des miradors", "projecteurs", null, "allumés en permanence (sinon : la nuit)", ["toujours", "nuit"]);
-  inter(pD, "Infectés vers l'hôpital", "hopital", null, "ils vont seuls se faire soigner");
+  inter(pD, $t("Largages automatiques"), "largage", () => { const g = g0(); if (g) S.largageAt = g.time + 60; }, $t("pendant les vagues, puis toutes les 3 à 5 min"));
+  section(pD, $t("Bâtiments"));
+  inter(pD, $t("Projecteurs des miradors"), "projecteurs", null, $t("allumés en permanence (sinon : la nuit)"), ["toujours", "nuit"]);
+  inter(pD, $t("Infectés vers l'hôpital"), "hopital", null, $t("ils vont seuls se faire soigner"));
 
   // — Recrues
-  const pR = page("recrues", "Recrues");
-  section(pR, "Caserne biohazard · 4 max par type");
+  const pR = page("recrues", $t("Recrues"));
+  section(pR, $t("Caserne biohazard · 4 max par type"));
   const gR = el("div", "zm-cartes"); pR.append(gR);
-  const DESC = { infirmier: "Immunisé. Soigne l'infection à 5 m.", emeute: "Bouclier : −40 % de dégâts.", brancardier: "Immunisé. +2 PV/s aux alliés à 4 m.",
-                 lanceflammes: "Brûle les corps. Lent et fragile.", tireur: "Portée 54 m. ×2 sur les boss." };
+  const DESC = { infirmier: $t("Immunisé. Soigne l'infection à 5 m."), emeute: $t("Bouclier : −40 % de dégâts."), brancardier: $t("Immunisé. +2 PV/s aux alliés à 4 m."),
+                 lanceflammes: $t("Brûle les corps. Lent et fragile."), tireur: $t("Portée 54 m. ×2 sur les boss.") };
   const cartesRec = {};
-  for (const [type, R] of Object.entries(RECRUES)) { const c = carte(gR, type, R.nom, DESC[type] || "", () => recruter(type)); c.cout.textContent = R.cout + " ravit."; cartesRec[type] = c; }
+  for (const [type, R] of Object.entries(RECRUES)) { const c = carte(gR, type, R.nom, DESC[type] || "", () => recruter(type)); c.cout.textContent = R.cout + $t(" ravit."); cartesRec[type] = c; }
 
-  section(pR, "Caserne militaire · soldats de base · " + MAX_PAR_CASERNE + " par caserne");
-  const infoCM = el("div", "zm-msg", "Sélectionnez une caserne militaire sur le terrain pour ouvrir sa ligne de recrutement (comme le Motor Pool), ou formez directement ici :");
+  section(pR, $t("Caserne militaire · soldats de base · ") + MAX_PAR_CASERNE + $t(" par caserne"));
+  const infoCM = el("div", "zm-msg", $t("Sélectionnez une caserne militaire sur le terrain pour ouvrir sa ligne de recrutement (comme le Motor Pool), ou formez directement ici :"));
   pR.append(infoCM);
   const gCM = el("div", "zm-cartes"); pR.append(gCM);
   for (const [type, T] of Object.entries(SOLDATS)) {
-    const c = carte(gCM, "soldat", T.nom, T.desc.split(" : ")[0] + ".", () => {
+    const c = carte(gCM, "soldat", T.nom, T.desc.split(/ ?: /)[0] + ".", () => {
       const g = g0(); if (!g) return;
-      if (!casernes(g).length) { S.msg = "Il faut d'abord construire une caserne militaire (onglet Défense, groupe Zombie)."; return; }
+      if (!casernes(g).length) { S.msg = $t("Il faut d'abord construire une caserne militaire (onglet Défense, groupe Zombie)."); return; }
       const st = casernes(g).slice().sort((a, b) => enCours(a) - enCours(b))[0];   // la caserne la moins chargée
       const why = blocageCM(g, st, type); if (why) { S.msg = why + "."; return; }
       const deja = !!st._zForm;
-      if (lancerFormation(g, st, type)) S.msg = T.nom + (deja ? " ajouté à la file d'attente de la caserne militaire (" + enCours(st) + " en cours)." : " en formation à la caserne militaire (" + T.duree + " s).");
+      if (lancerFormation(g, st, type)) S.msg = T.nom + (deja ? $t(" ajouté à la file d'attente de la caserne militaire (") + enCours(st) + $t(" en cours).") : $t(" en formation à la caserne militaire (") + T.duree + " s).");
     });
-    c.cout.textContent = T.cout + " ravit.";
+    c.cout.textContent = T.cout + $t(" ravit.");
   }
 
   // — Réglages
-  const pA = page("agressivite", "Agressivité");
+  const pA = page("agressivite", $t("Agressivité"));
   // le bond des coureurs se règle dans Vagues › Évolution de la horde
-  section(pA, "Comportement");
-  inter(pA, "Repérage à longue distance", "agReperage", null, "tirs 70 m, explosions 130 m, véhicules qui roulent, projecteurs");
-  inter(pA, "Charge en meute", "agMeute", null, "le premier qui repère un soldat hurle, la meute à 25 m charge");
-  inter(pA, "Frénésie au sang", "agFrenesie", null, "après une morsure : +30 % de vitesse et de cadence pendant 6 s");
-  inter(pA, "Ne lâchent plus leur proie", "agAcharne", null, "poursuivent le soldat même s'il s'éloigne ou se met à couvert");
-  inter(pA, "Encerclement", "agEncercle", null, "les groupes arrivent par plusieurs côtés");
-  section(pA, "Attaques");
-  inter(pA, "Agrippement", "agAgrippe", null, "un marcheur au contact peut ralentir fortement un soldat 3 s");
-  inter(pA, "Attaque des véhicules", "agVehicules", null, "les infectés s'en prennent aussi aux véhicules");
-  inter(pA, "Une seule brèche", "agBreche", () => { S._breche = null; S._murCible = null; }, "ils ouvrent un seul pan de mur ou de clôture, puis passent par là");
-  inter(pA, "Grimpeurs", "agGrimpe", null, "franchissent murs bas et sacs de sable au lieu de les casser");
-  section(pA, "Vagues");
-  inter(pA, "Attaques de nuit renforcées", "agNuit", null, "vagues de nuit +30 %, infectés +15 % plus rapides la nuit");
-  inter(pA, "Hordes surprises", "agHorde", null, "toutes les 4 à 8 min, une petite horde surgit sans alerte");
-  pA.append(el("div", "zm-msg", "Difficulté « Furie » (onglet Vagues) : vagues 40 % plus nombreuses, 35 % plus rapprochées, infectés plus résistants et plus rapides."));
+  section(pA, $t("Comportement"));
+  inter(pA, $t("Repérage à longue distance"), "agReperage", null, $t("tirs 70 m, explosions 130 m, véhicules qui roulent, projecteurs"));
+  inter(pA, $t("Charge en meute"), "agMeute", null, $t("le premier qui repère un soldat hurle, la meute à 25 m charge"));
+  inter(pA, $t("Frénésie au sang"), "agFrenesie", null, $t("après une morsure : +30 % de vitesse et de cadence pendant 6 s"));
+  inter(pA, $t("Ne lâchent plus leur proie"), "agAcharne", null, $t("poursuivent le soldat même s'il s'éloigne ou se met à couvert"));
+  inter(pA, $t("Encerclement"), "agEncercle", null, $t("les groupes arrivent par plusieurs côtés"));
+  section(pA, $t("Attaques"));
+  inter(pA, $t("Agrippement"), "agAgrippe", null, $t("un marcheur au contact peut ralentir fortement un soldat 3 s"));
+  inter(pA, $t("Attaque des véhicules"), "agVehicules", null, $t("les infectés s'en prennent aussi aux véhicules"));
+  inter(pA, $t("Une seule brèche"), "agBreche", () => { S._breche = null; S._murCible = null; }, $t("ils ouvrent un seul pan de mur ou de clôture, puis passent par là"));
+  inter(pA, $t("Grimpeurs"), "agGrimpe", null, $t("franchissent murs bas et sacs de sable au lieu de les casser"));
+  section(pA, $t("Vagues"));
+  inter(pA, $t("Attaques de nuit renforcées"), "agNuit", null, $t("vagues de nuit +30 %, infectés +15 % plus rapides la nuit"));
+  inter(pA, $t("Hordes surprises"), "agHorde", null, $t("toutes les 4 à 8 min, une petite horde surgit sans alerte"));
+  pA.append(el("div", "zm-msg", $t("Difficulté « Furie » (onglet Vagues) : vagues 40 % plus nombreuses, 35 % plus rapprochées, infectés plus résistants et plus rapides.")));
 
-  const pG = page("reglages", "Réglages");
-  section(pG, "Son");
-  inter(pG, "Marcheurs animés (Polyart)", "modelePA", null, "10 marcheurs à vrai squelette : marche, attaque et repos animés · « Polyart Zombies with Animations Free Pack » par Denys Almaral");
-  inter(pG, "Modèles low-poly (Jungle Jim)", "modeleJJ", null, "13 zombies low-poly pour les coureurs, dérivants, porteurs et colosses (nouveaux infectés) · « Super Low-poly Stylized Zombies » par Jungle Jim, CC BY 4.0");
-  inter(pG, "Chutes réalistes", "ragdoll", null, "à la mort, les infectés s'effondrent comme des pantins (genoux, rebond, membres)");
-  inter(pG, "Démembrement", "gore", () => { if (S.gore !== "oui") try { GORE?.vider(); } catch (_) {} }, "coups mortels, explosions et tirs aux jambes : bras et jambes arrachés, jets de sang, gibs et taches · infectés seulement");
-  liste(pG, "Quantité de sang", { 0.4: "Léger", 1: "Normal", 1.8: "Extrême" }, "goreNiv", () => { if (GORE) GORE.options.niveau = +S.goreNiv || 1; });
-  inter(pG, "Sons des infectés", "sons", () => { if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } });
-  liste(pG, "Volume", { 40: "Faible (40 %)", 70: "Moyen (70 %)", 100: "Normal (100 %)", 140: "Fort (140 %)" }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; });
-  inter(pG, "Son de la sirène d'alerte", "sonSirene", () => { if (S.sonSirene !== "oui") arreterSirene(); }, "vrai signal national d'alerte");
-  inter(pG, "Réaction aux bruits", "bruit", () => { S.bruits = []; }, "tirs et explosions attirent les infectés");
-  section(pG, "Apparence");
-  inter(pG, "Modèle 3D de zombie", "modele", null, "nouvelles vagues (sinon soldat teinté)");
-  inter(pG, "Démarche de zombie", "anim");
-  section(pG, "Performances");
-  inter(pG, "Plafond adaptatif", "adaptatif", () => { if (S.adaptatif !== "oui") MAX_VIVANTS = 80; }, "selon les images/s (sinon 80 fixe)");
+  const pG = page("reglages", $t("Réglages"));
+  {   // langue du mod : automatique (celle du jeu), français ou anglais
+    const r = el("div", "zm-rang"), l = el("label", null, "Langue / Language"), s = el("select", "ui-select ui-select--sm"); l.append(el("small", null, TX("langue", "appliquée après « Recharger les mods » (écran Mods)")));
+    for (const [k, v] of [["auto", "Auto"], ["fr", "Fra" + "nçais"], ["en", "Eng" + "lish"]]) { const o = el("option", null, v); o.value = k; s.append(o); }
+    s.value = choixLangue(); s.onchange = () => { choisirLangue(s.value); }; s.onpointerdown = (ev) => ev.stopPropagation();
+    r.append(l, s); pG.append(r);
+  }
+  section(pG, $t("Son"));
+  inter(pG, $t("Marcheurs animés (Polyart)"), "modelePA", null, $t("10 marcheurs à vrai squelette : marche, attaque et repos animés · « Polyart Zombies with Animations Free Pack » par Denys Almaral"));
+  inter(pG, $t("Modèles low-poly (Jungle Jim)"), "modeleJJ", null, $t("13 zombies low-poly pour les coureurs, dérivants, porteurs et colosses (nouveaux infectés) · « Super Low-poly Stylized Zombies » par Jungle Jim, CC BY 4.0"));
+  inter(pG, $t("Chutes réalistes"), "ragdoll", null, $t("à la mort, les infectés s'effondrent comme des pantins (genoux, rebond, membres)"));
+  inter(pG, $t("Démembrement"), "gore", () => { if (S.gore !== "oui") try { GORE?.vider(); } catch (_) {} }, $t("coups mortels, explosions et tirs aux jambes : bras et jambes arrachés, jets de sang, gibs et taches · infectés seulement"));
+  liste(pG, $t("Quantité de sang"), { 0.4: $t("Léger"), 1: "Normal", 1.8: $t("Extrême") }, "goreNiv", () => { if (GORE) GORE.options.niveau = +S.goreNiv || 1; });
+  inter(pG, $t("Sons des infectés"), "sons", () => { if (S.sons !== "oui" && audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } });
+  liste(pG, "Volume", { 40: $t("Faible (40 %)"), 70: $t("Moyen (70 %)"), 100: $t("Normal (100 %)"), 140: $t("Fort (140 %)") }, "volume", () => { S.volume = String(S.volume); if (maitre) maitre.gain.value = 0.55 * (+S.volume) / 100; });
+  inter(pG, $t("Son de la sirène d'alerte"), "sonSirene", () => { if (S.sonSirene !== "oui") arreterSirene(); }, $t("vrai signal national d'alerte"));
+  inter(pG, $t("Réaction aux bruits"), "bruit", () => { S.bruits = []; }, $t("tirs et explosions attirent les infectés"));
+  section(pG, $t("Apparence"));
+  inter(pG, $t("Modèle 3D de zombie"), "modele", null, $t("nouvelles vagues (sinon soldat teinté)"));
+  inter(pG, $t("Démarche de zombie"), "anim");
+  section(pG, $t("Performances"));
+  inter(pG, $t("Plafond adaptatif"), "adaptatif", () => { if (S.adaptatif !== "oui") MAX_VIVANTS = 80; }, $t("selon les images/s (sinon 80 fixe)"));
 
   const pied = el("div", "zm-pied"); const piedG = el("span"), piedD = el("span"); pied.append(piedG, piedD);
   p.append(tete, etat, ligne, info, onglets, corps, pied);
@@ -3376,31 +3383,31 @@ export default function setup(api) {
     const ravit = g?.fob?.supply || 0;
     cVague.b.textContent = S.vague; cVivants.b.textContent = sireneActive(g) ? n : "?"; cTues.b.textContent = S.tues; cRavit.b.textContent = Math.floor(ravit);
     cVivants.c.classList.toggle("alerte", n > 0);
-    info.textContent = S.msg || "Prêt. Construisez vos défenses avant la prochaine horde.";
+    info.textContent = S.msg || $t("Prêt. Construisez vos défenses avant la prochaine horde.");
     let suite = "";
     const sirene = sireneActive(g);
-    if (!sirene) suite = "Pas de sirène : hordes non signalées";
-    else if (S.auto !== "non" && !S.arretVagues && g) suite = S.auto === "nuit" && !nuit() ? "Prochaine vague à la nuit" : "Prochaine vague dans " + Math.max(0, Math.round(delaiVagues() - (g.time - S.derniere))) + " s";
-    else suite = "Vagues automatiques coupées";
+    if (!sirene) suite = $t("Pas de sirène : hordes non signalées");
+    else if (S.auto !== "non" && !S.arretVagues && g) suite = S.auto === "nuit" && !nuit() ? $t("Prochaine vague à la nuit") : $t("Prochaine vague dans ") + Math.max(0, Math.round(delaiVagues() - (g.time - S.derniere))) + " s";
+    else suite = $t("Vagues automatiques coupées");
     ligneG.textContent = suite;
-    ligneD.innerHTML = ""; ligneD.append(el("span", "zm-pastille", nuit() ? "☾ Nuit" : "☀ Jour"));
-    if (vagueEnCours?._sanglante) { const s = el("span", "ui-tag ui-tag--hostile", "Nuit sanglante"); s.style.marginLeft = "6px"; ligneD.append(s); }
+    ligneD.innerHTML = ""; ligneD.append(el("span", "zm-pastille", nuit() ? $t("☾ Nuit") : $t("☀ Jour")));
+    if (vagueEnCours?._sanglante) { const s = el("span", "ui-tag ui-tag--hostile", $t("Nuit sanglante")); s.style.marginLeft = "6px"; ligneD.append(s); }
     for (const a of actions) a.c.disabled = ravit < a._cout;
     const caserne = !!(g?.fob?.structures || []).some(st => st.kind === KR && st.built && st.alive && !st.wrecked);
     for (const [type, c] of Object.entries(cartesRec)) {
       const nb = g ? g.units.filter(u => u.alive && typeRecrue(u) === type).length : 0;
       c.note.textContent = nb + "/" + MAX_RECRUES;
       c.c.disabled = !caserne || nb >= MAX_RECRUES || ravit < RECRUES[type].cout;
-      c.c.title = !caserne ? "Construisez d'abord la Caserne biohazard (Défense › Zombie)" : "";
+      c.c.title = !caserne ? $t("Construisez d'abord la Caserne biohazard (Défense › Zombie)") : "";
     }
-    cLarg.note.textContent = LARG ? "en cours" : "";
+    cLarg.note.textContent = LARG ? $t("en cours") : "";
     cEnvoi.c.disabled = !(LARG && LARG.pose);
-    cEnvoi.note.textContent = LARG && LARG.pose ? "caisse au sol" : "pas de caisse";
+    cEnvoi.note.textContent = LARG && LARG.pose ? $t("caisse au sol") : $t("pas de caisse");
     cLarg.c.disabled = !!LARG || !vagueEnCours;
-    if (!LARG && !vagueEnCours) cLarg.note.textContent = "hors vague";
+    if (!LARG && !vagueEnCours) cLarg.note.textContent = $t("hors vague");
     const nRec = g ? g.units.filter(u => u.alive && typeRecrue(u)).length : 0;
-    piedG.textContent = "Survécues " + S.survecues + " · record " + S.record + " · total tués " + S.tuesTotal + " · recrues " + nRec;
-    piedD.textContent = "plafond " + MAX_VIVANTS + " · " + S.fps + " i/s";
+    piedG.textContent = $t("Survécues ") + S.survecues + " · record " + S.record + $t(" · total tués ") + S.tuesTotal + $t(" · recrues ") + nRec;
+    piedD.textContent = $t("plafond ") + MAX_VIVANTS + " · " + S.fps + $t(" i/s");
     for (const f of sync) f();
   };
   void stats;
@@ -3417,12 +3424,12 @@ export default function setup(api) {
     badge.style.display = "block";
     const prochaine = S.taille > 0 ? S.taille : 50 * (S.vague + 1);
     const theme = vagueEnCours?._theme;
-    let txt = "VAGUE " + S.vague + (theme ? " · " + theme.nom : "") + evoTexte() + " · " + vivantsN + " infectés restants" + (file.length ? " (+" + file.length + " en approche)" : "") + " · prochaine : " + prochaine;
+    let txt = $t("VAGUE ") + S.vague + (theme ? " · " + theme.nom : "") + evoTexte() + " · " + vivantsN + $t(" infectés restants") + (file.length ? " (+" + file.length + $t(" en approche)") : "") + $t(" · prochaine : ") + prochaine;
     const titan = g.enemies.find(e => BOSS.has(e._zombie) && e.alive);
     if (titan) txt += " · " + TYPES[titan._zombie].nom.toUpperCase() + " " + Math.max(0, Math.round(100 * titan.hp / (titan.maxHp || 1))) + " %";
     if (vivantsN === 0 && S.auto !== "non" && !S.arretVagues) {
-      if (S.auto === "nuit" && !nuit()) txt += " · prochaine vague à la nuit";
-      else txt += " · prochaine vague dans " + Math.max(0, Math.round(delaiVagues() - (g.time - S.derniere))) + " s";
+      if (S.auto === "nuit" && !nuit()) txt += $t(" · prochaine vague à la nuit");
+      else txt += $t(" · prochaine vague dans ") + Math.max(0, Math.round(delaiVagues() - (g.time - S.derniere))) + " s";
     }
     badge.textContent = txt;
   };
@@ -3458,7 +3465,7 @@ export default function setup(api) {
       }
       if (!g || !st || g.time - (st._zHit ?? -99) > 4) return;
       if (S.bilan) S.bilan.perdus++;
-      const m = (st.def?.name || "Bâtiment") + " détruit par les infectés !";
+      const m = (st.def?.name || $t("Bâtiment")) + $t(" détruit par les infectés !");
       S.msg = m;
       try { g.alert?.(m, "warn", 4); } catch (_) {}
     }));
@@ -3590,7 +3597,7 @@ export default function setup(api) {
   panneauRec.className = "ui-panel ui-panel--hostile";
   panneauRec.style.cssText = "position:fixed;right:14px;top:38%;z-index:99998;display:none;width:270px";
   const titreRec = document.createElement("header"); titreRec.className = "ui-panel__head";
-  titreRec.innerHTML = '<span style="color:var(--hostile,#e0553f);font-size:16px;line-height:1">☣</span><h3 class="ui-panel__title">Caserne biohazard</h3>';
+  titreRec.innerHTML = $t('<span style="color:var(--hostile,#e0553f);font-size:16px;line-height:1">☣</span><h3 class="ui-panel__title">Caserne biohazard</h3>');
   const corpsRec = document.createElement("div"); corpsRec.className = "ui-panel__body";
   const infoRec = document.createElement("div"); infoRec.className = "ui-muted"; infoRec.style.cssText = "font-size:12px;margin:6px 0 0";
   panneauRec.append(titreRec, corpsRec);
@@ -3610,7 +3617,7 @@ export default function setup(api) {
     const g = g0(); if (!g) return;
     for (const [type, R] of Object.entries(RECRUES)) {
       const n = g.units.filter(u => u.alive && typeRecrue(u) === type).length;
-      boutonsRec[type].textContent = R.nom + " — " + R.cout + " ravit. (" + n + "/" + MAX_RECRUES + ")";
+      boutonsRec[type].textContent = R.nom + " — " + R.cout + $t(" ravit. (") + n + "/" + MAX_RECRUES + ")";
       boutonsRec[type].disabled = n >= MAX_RECRUES || (g.fob?.supply || 0) < R.cout;
     }
   };
@@ -3619,7 +3626,7 @@ export default function setup(api) {
     const sel = g.fob?.sel;
     const ok = sel && sel.kind === KR && sel.built && !sel.wrecked;
     if (ok !== (panneauRec.style.display === "block")) panneauRec.style.display = ok ? "block" : "none";
-    if (ok && sel !== selRec) { infoRec.textContent = "Les recrues sortent par le sas."; }
+    if (ok && sel !== selRec) { infoRec.textContent = $t("Les recrues sortent par le sas."); }
     selRec = ok ? sel : null;
     if (ok) majPanneauRec();
   };
@@ -3629,17 +3636,17 @@ export default function setup(api) {
   // Le jeu n'a pas d'icône pour les bâtiments des mods (petite maison) et coupe le nom au premier mot :
   // on remplace l'icône et l'étiquette des tuiles « mickael.zombies:* » quand le menu s'affiche.
   const TUILES = {
-    decontamination: ["Décontam.", "M4 21h16M5 21V5h7M12 5v2M9 7h6l1 2H8zM10 12v2M12.5 12v3M15 12v2M10 17v2M15 17v2M12.5 18v2"],
-    hopital: ["Hôpital", "M2.5 20L12 5l9.5 15zM12 10.5v6M9 13.5h6M2.5 20h19"],
-    grillage: ["Clôture", "M4 21V8M12 21V8M20 21V8M4 10l8 8M12 10l-8 8M12 10l8 8M20 10l-8 8M3 5.5l1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5"],
-    grillage_elec: ["Clôture élec.", "M4 21V5M20 21V5M4 9h4M4 13h3M4 17h4M16 9h4M17 13h3M16 17h4M13 4l-3.5 7.5h4L10 20"],
-    portail: ["Portail", "M3 21V4M21 21V4M3 6l7 2.5v10L3 21M21 6l-7 2.5v10L21 21M6 12l2 1M18 12l-2 1"],
-    caserne_militaire: ["Caserne mil.", "M3 21V10l9-6 9 6v11M3 21h18M9 21v-6h6v6M12 4v-2.5M12 1.5h3.5v2H12M7.5 12.5h2M14.5 12.5h2"],
-    recrutement: ["Caserne", "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 20c0-3.3 2.5-6 5.5-6s5.5 2.7 5.5 6M18.5 6v7M15 9.5h7"],
-    tour: ["Mirador", "M8 21l1.5-10h5L16 21M7 11h10M8.5 7.5h7V11h-7zM8.5 7.5L12 4l3.5 3.5M9.3 16h5.4M17 8.5l4.5-3M17 9.5l4.5 1.5"],
-    generateur: ["Générateur", "M2.5 9h15v11h-15zM5 9V7.5M14 9V5h2.5M11 11l-2.5 4h3.5L9.5 19M17.5 12.5h3v5h-3M2.5 20h18"],
-    sirene: ["Sirène", "M12 22V11M9 22h6M10 11h4M8 6L3 4v6l5-2zM16 6l5-2v6l-5-2zM8 5h8v3H8zM12 5V3"],
-    incinerateur: ["Incinérat.", "M3 21V11h11v10zM10 11V3h3.5v8M6 18.5c0-2 2-2.6 2-4.6 1.2 1 2.5 2.1 2.5 4.6a2.25 2.25 0 0 1-4.5 0zM16 21h5M18.5 21V16"],
+    decontamination: [$t("Décontam."), "M4 21h16M5 21V5h7M12 5v2M9 7h6l1 2H8zM10 12v2M12.5 12v3M15 12v2M10 17v2M15 17v2M12.5 18v2"],
+    hopital: [$t("Hôpital"), "M2.5 20L12 5l9.5 15zM12 10.5v6M9 13.5h6M2.5 20h19"],
+    grillage: [$t("Clôture"), "M4 21V8M12 21V8M20 21V8M4 10l8 8M12 10l-8 8M12 10l8 8M20 10l-8 8M3 5.5l1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5 1.5 1.5"],
+    grillage_elec: [$t("Clôture élec."), "M4 21V5M20 21V5M4 9h4M4 13h3M4 17h4M16 9h4M17 13h3M16 17h4M13 4l-3.5 7.5h4L10 20"],
+    portail: [$t("Portail"), "M3 21V4M21 21V4M3 6l7 2.5v10L3 21M21 6l-7 2.5v10L21 21M6 12l2 1M18 12l-2 1"],
+    caserne_militaire: [$t("Caserne mil."), "M3 21V10l9-6 9 6v11M3 21h18M9 21v-6h6v6M12 4v-2.5M12 1.5h3.5v2H12M7.5 12.5h2M14.5 12.5h2"],
+    recrutement: [$t("Caserne"), "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 20c0-3.3 2.5-6 5.5-6s5.5 2.7 5.5 6M18.5 6v7M15 9.5h7"],
+    tour: [$t("Mirador"), "M8 21l1.5-10h5L16 21M7 11h10M8.5 7.5h7V11h-7zM8.5 7.5L12 4l3.5 3.5M9.3 16h5.4M17 8.5l4.5-3M17 9.5l4.5 1.5"],
+    generateur: [$t("Générateur"), "M2.5 9h15v11h-15zM5 9V7.5M14 9V5h2.5M11 11l-2.5 4h3.5L9.5 19M17.5 12.5h3v5h-3M2.5 20h18"],
+    sirene: [$t("Sirène"), "M12 22V11M9 22h6M10 11h4M8 6L3 4v6l5-2zM16 6l5-2v6l-5-2zM8 5h8v3H8zM12 5V3"],
+    incinerateur: [$t("Incinérat."), "M3 21V11h11v10zM10 11V3h3.5v8M6 18.5c0-2 2-2.6 2-4.6 1.2 1 2.5 2.1 2.5 4.6a2.25 2.25 0 0 1-4.5 0zM16 21h5M18.5 21V16"],
   };
   // fiche d'une recrue : le jeu affiche le rôle de base (Rifleman, Recon…) ; on affiche le type de la caserne biohazard
   const habillerRoles = () => {
@@ -3661,11 +3668,11 @@ export default function setup(api) {
       const pt = el.closest(".dz, .hud-card, .ui-panel")?.querySelector("[data-portrait]");
       const m = pt && /^u(\d+)$/.exec(pt.dataset.portrait || "");
       const u = m && (g.squad || []).find(x => x.id === Number(m[1]));
-      if (u && estAntichar(u) && el.textContent !== "Antichar") { el.textContent = "Antichar"; el.title = "Soldat antichar de la caserne militaire"; }
+      if (u && estAntichar(u) && el.textContent !== $t("Antichar")) { el.textContent = $t("Antichar"); el.title = $t("Soldat antichar de la caserne militaire"); }
     }
     for (const el of document.querySelectorAll(".dz-role, .ui-panel__sub")) {
       const R = recrueDe(el);
-      if (R && el.textContent !== R.nom) { el.textContent = R.nom; el.title = "Recrue de la caserne biohazard"; }
+      if (R && el.textContent !== R.nom) { el.textContent = R.nom; el.title = $t("Recrue de la caserne biohazard"); }
     }
   };
   const habillerTuiles = () => {

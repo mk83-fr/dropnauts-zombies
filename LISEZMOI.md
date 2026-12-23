@@ -1,4 +1,4 @@
-# Dropnauts : Infestation Z (v0.38.1)
+# Dropnauts : Infestation Z (v0.40.1)
 
 Hordes d'infectés hostiles avec cibles humaines et bâtiments, variantes spatiales, infection et équipement de survie. Mod de Mickael, séparé de la traduction et du menu de triche. Tout reste dans le mod zombie.
 
@@ -6,6 +6,11 @@ Hordes d'infectés hostiles avec cibles humaines et bâtiments, variantes spatia
 Dans le jeu : Mods, ajouter l'adresse
 `https://mk83-fr.github.io/dropnauts-zombies/mod.json`
 puis activer « Autoriser le code ».
+
+## Langue
+Le mod suit la langue du jeu : français si le jeu est en français, anglais sinon. On peut forcer la langue dans F7 › Réglages › « Langue / Language », puis « Recharger les mods ».
+
+English: the mod is in English unless the game is in French. Force a language in F7 › Settings › “Langue / Language”, then reload mods. All English texts are in `langue.js`.
 
 ## Utilisation
 **F7** ouvre le menu Zombies, au sol (au méga-vaisseau, F7 ouvre le Chantier naval).
