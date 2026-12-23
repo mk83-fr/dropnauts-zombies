@@ -1,3 +1,6 @@
+## 0.44.1
+- Vos soldats et vos colons contournent les tourelles et les bâtiments, même posés sur leur trajet. / Your people now walk around turrets and buildings, even when placed across their path.
+
 # Dropnauts : Infestation Z (v0.44.0)
 
 Hordes d'infectés hostiles avec cibles humaines et bâtiments, variantes spatiales, infection et équipement de survie. Mod de Mickael, séparé de la traduction et du menu de triche. Tout reste dans le mod zombie.

@@ -1,6 +1,6 @@
 // Murs anti-infectés (0.44) : dix modèles, de la barricade de fortune au rempart avec chemin de ronde.
 // Les recettes sont dessinées par code (hasard fixe : toujours les mêmes). x = longueur, y = haut, +z = côté extérieur.
-import { $t } from "./langue.js?v=0.44.0";
+import { $t } from "./langue.js?v=0.44.1";
 const ID = "mickael.zombies:mur_";
 const PI = Math.PI;
 function atelier(graine) {

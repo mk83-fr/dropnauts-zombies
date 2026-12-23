@@ -1,4 +1,4 @@
-import { $t, TX, nomsRecrue, choixLangue, choisirLangue } from "./langue.js?v=0.44.0";
+import { $t, TX, nomsRecrue, choixLangue, choisirLangue } from "./langue.js?v=0.44.1";
 // Mod Zombies v0.38.0 : démembrement (bras et jambes arrachés, jets de sang, gibs, taches) ; v0.37.0 : marcheurs animés (Polyart Zombies, Denys Almaral) ; v0.36.0 : modèles low-poly de Jungle Jim (CC BY 4.0) ; v0.35.0 : soldat antichar, file d'attente de recrutement ; v0.34.0 : caserne militaire (soldats de base, ligne façon Motor Pool) ; v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
@@ -31,13 +31,14 @@ const DIRS = { groupes: $t("Plusieurs endroits (groupes)"), tout: $t("Tout autou
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.44.0";
-import { RECETTES2, BATIMENTS2, POSITIONS } from "./nouveautes.js?v=0.44.0";
-import { MURS, BATIMENTS_MURS } from "./murs.js?v=0.44.0";
-import { RECETTES_TOURELLES, BATIMENTS_TOURELLES, creerTourelles } from "./tourelles.js?v=0.44.0";
-import { creerSonsTourelles } from "./sons-tourelles.js?v=0.44.0";
-import { RECETTES_PORTAILS, BATIMENTS_PORTAILS, creerPortails } from "./portails.js?v=0.44.0";
-import { RECETTE_CASERNE, BATIMENT_CASERNE } from "./caserne.js?v=0.44.0";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.44.1";
+import { RECETTES2, BATIMENTS2, POSITIONS } from "./nouveautes.js?v=0.44.1";
+import { MURS, BATIMENTS_MURS } from "./murs.js?v=0.44.1";
+import { creerContournement } from "./contourner.js?v=0.44.1";
+import { RECETTES_TOURELLES, BATIMENTS_TOURELLES, creerTourelles } from "./tourelles.js?v=0.44.1";
+import { creerSonsTourelles } from "./sons-tourelles.js?v=0.44.1";
+import { RECETTES_PORTAILS, BATIMENTS_PORTAILS, creerPortails } from "./portails.js?v=0.44.1";
+import { RECETTE_CASERNE, BATIMENT_CASERNE } from "./caserne.js?v=0.44.1";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -2481,6 +2482,7 @@ export default function setup(api) {
   const SONS_T = creerSonsTourelles({ ctx: audio, sortie: () => maitre, actif: () => S.sonsTourelles !== "non" });
   const TOURELLES = creerTourelles({ etourdir: (g, e, d) => { if (!e.alive || !e._zombie) return; e._zEtourdi = g.time + (BOSS.has(e._zombie) ? d * 0.3 : d); e.speed = 0; etourdis.add(e); }, sons: SONS_T, jeu: () => g0(), objet: objet3d, enService, sol, jet: (g, u) => jetFlamme(g, u) });
   const PORTAILS = creerPortails({ objet: objet3d, enService, infectes: vivants });
+  const DETOURS = creerContournement(); window.__zombiesDetours = DETOURS.etat;
   window.__zombiesTourelles = TOURELLES.etat; window.__zombiesSonsT = SONS_T.etat;
   const debrancherJet = () => { const P = JET.patch; if (P && P.son.flameLoop === P.wrapper) P.son.flameLoop = P.original; JET.patch = null; };
 
@@ -4001,6 +4003,7 @@ export default function setup(api) {
     if (gj) try { animerRagdolls(gj); } catch (err) { if (!S._errRag) { S._errRag = 1; console.warn("[zombies] ragdoll", err); } }
     if (gj) try { gererPortails(gj); } catch (err) { console.warn("[zombies] portail", err); }
     if (gj) try { PORTAILS.animer(gj); } catch (err) { if (!S._errPrt) { S._errPrt = 1; console.warn("[zombies] portails", err); } }
+    if (gj) try { DETOURS.passer(gj); } catch (err) { if (!S._errCtr) { S._errCtr = 1; console.warn("[zombies] contournement", err); } }
     if (gj) try { TOURELLES.animer(gj); } catch (err) { if (!S._errTrl) { S._errTrl = 1; console.warn("[zombies] tourelles", err); } }
     if (gj) try { animerTours(gj); } catch (err) { console.warn("[zombies] projecteur", err); }
     if (gj) try { animerLargage(gj); } catch (err) { console.warn("[zombies] hélicoptère", err); }
