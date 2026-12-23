@@ -56,17 +56,17 @@ export default function setup(api) {
               vague: 0, tues: 0, survecues: 0, derniere: 0, msg: "", nuitAvant: false, arretVagues: false,
               leurre: null, pieges: [], zonesAcide: [], evenementAt: 0,
               butin: "oui", tenues: "oui", hopital: "oui", reveil: "oui", largage: "oui", sonSirene: "oui", projecteurs: "nuit", largageAt: 0, releves: 0, brules: 0, volume: "100", rampants: "oui", bond: "oui", mutations: "oui", apprentissage: "oui", memoire: {}, themes: "oui", bruit: "oui", adaptatif: "oui", bruits: [], fps: 0, tuesTotal: 0, barbeles: [], _sale: false, _nSave: 0, record: 0, butinTotal: 0, _reste: 0, _pret: false,
-              agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", agBreche: "oui", ragdoll: "oui", modeleJJ: "oui", modelePA: "oui", gore: "oui", goreNiv: "1", _hordeAt: 0 };
+              agReperage: "oui", agMeute: "oui", agFrenesie: "oui", agAcharne: "oui", agEncercle: "oui", agAgrippe: "oui", agVehicules: "oui", agGrimpe: "oui", agNuit: "oui", agHorde: "oui", agBreche: "oui", ragdoll: "oui", sculptes: "oui", modeleJJ: "oui", modelePA: "oui", gore: "oui", goreNiv: "1", _hordeAt: 0 };
 
   // --- réglages sauvegardés dans le navigateur ---
   const CLE_SAVE = "mickael.zombies.reglages";
-  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA", "gore", "goreNiv"];
+  const SAUVE = ["rampants", "bond", "mutations", "apprentissage", "memoire", "diff", "dir", "sons", "anim", "modele", "auto", "intervalle", "taille", "butin", "themes", "bruit", "adaptatif", "volume", "tenues", "hopital", "reveil", "largage", "sonSirene", "projecteurs", "record", "tuesTotal", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA", "gore", "goreNiv", "sculptes"];
   try {
     const r = JSON.parse(localStorage.getItem(CLE_SAVE) || "{}");
     if (DIFFS[r.diff]) S.diff = r.diff;
     if (DIRS[r.dir]) S.dir = r.dir;
     if (r.memoire && typeof r.memoire === "object") for (const [k, v] of Object.entries(r.memoire)) if (Number.isFinite(+v) && +v > 0) S.memoire[k] = Math.round(+v);
-    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA", "gore"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
+    for (const k of ["rampants", "bond", "mutations", "apprentissage", "sons", "anim", "modele", "butin", "themes", "bruit", "adaptatif", "tenues", "hopital", "reveil", "largage", "sonSirene", "agReperage", "agMeute", "agFrenesie", "agAcharne", "agEncercle", "agAgrippe", "agVehicules", "agGrimpe", "agNuit", "agHorde", "agBreche", "ragdoll", "modeleJJ", "modelePA", "gore", "sculptes"]) if (r[k] === "oui" || r[k] === "non") S[k] = r[k];
     if (["0.4", "1", "1.8"].includes(String(r.goreNiv))) S.goreNiv = String(r.goreNiv);
     if (r.projecteurs === "nuit" || r.projecteurs === "toujours") S.projecteurs = r.projecteurs;
     if (["non", "intervalle", "nuit"].includes(r.auto)) S.auto = r.auto;
@@ -188,7 +188,7 @@ export default function setup(api) {
     }
     try { if (e.mesh && t.taille !== 1) e.mesh.scale.multiplyScalar(t.taille); } catch (_) {}
     let modeleOk = false;
-    try { modeleOk = S.modele === "oui" && !!MODELE && (installerPA(g, e, cle) || installerJJ(g, e, cle) || MODELE.installerModele(e, varier(cle))); } catch (err) { console.warn("[zombies] modèle", err); }
+    try { modeleOk = S.modele === "oui" && !!MODELE && (installerSculpte(g, e, cle) || installerPA(g, e, cle) || installerJJ(g, e, cle) || MODELE.installerModele(e, varier(cle))); } catch (err) { console.warn("[zombies] modèle", err); }
     if (modeleOk && SQ && OUTILS_PA && S.anim === "oui" && !e._zm?.os) try { SQ.assouplir(e, OUTILS_PA, cle); } catch (err) { console.warn("[zombies] squelette", err); }
     if (e._zm?.os) aSquelette.add(e);
     cacherBrasJeu(e);
@@ -239,6 +239,29 @@ export default function setup(api) {
   // squelette et démarche réaliste (0.41) : s'il manque, les infectés gardent l'ancienne animation
   let SQ = null;
   try { import(new URL("squelette.js", import.meta.url).href + "?v=" + Date.now()).then(async m => { OUTILS_PA ||= await chargerOutilsPA().catch(() => null); SQ = m; }).catch(err => console.warn("[zombies] squelette", err)); } catch (err) { console.warn("[zombies] squelette", err); }
+  // infectés sculptés (0.43) : 80 pièces interchangeables ; s'ils manquent, les anciens modèles prennent le relais
+  let INF = null, INFD = null, MATI = null; const MATL = {};
+  try { import(new URL("infectes.js", import.meta.url).href + "?v=" + Date.now()).then(async m => { INFD = await m.chargerInfectes(import.meta.url); INF = m; }).catch(err => console.warn("[zombies] infectés sculptés", err)); } catch (err) { console.warn("[zombies] infectés sculptés", err); }
+  const installerSculpte = (g, e, cle) => {
+    if (S.sculptes !== "oui" || S.anim !== "oui" || !INF || !SQ || !OUTILS_PA) return false;
+    const b = e.body, ref = b?.upper?.children.find(o => o.isMesh && o.geometry && o.material); if (!ref || !e.mesh) return false;
+    if (!MATI) { const m = MATI = (Array.isArray(ref.material) ? ref.material[0] : ref.material).clone(); m.map = null; m.vertexColors = true; if (m.color) m.color.setHex(0xffffff); if (m.emissive) m.emissive.setHex(0x000000); m.needsUpdate = true; }
+    const M = INF.modelePour(INFD, cle, ref.geometry.constructor, ref.geometry.attributes.position.constructor), hexL = INF.lueurDe(cle), geo = M.niveau(2); let ml = null;
+    if (hexL && geo._lueur) { ml = MATL[cle]; if (!ml) { ml = MATL[cle] = MATI.clone(); if (ml.emissive) { ml.emissive.setHex(hexL); ml.emissiveIntensity = 0.9; } ml.polygonOffset = true; ml.polygonOffsetFactor = -1; ml.polygonOffsetUnits = -1; ml.needsUpdate = true; } }
+    e.mesh.traverse(o => { if (o.isMesh) o.visible = false; });
+    const O = SQ.attacher(e, { R: M.R, geo, lueur: ml ? geo._lueur : null, niveaux: M.niveaux, niveau: (k) => M.niveau(k) }, { base: MATI, lueur: ml }, OUTILS_PA, cle), Nd = b.upper.constructor, z = { corps: O.peau, lueur: null, os: O };
+    for (const n of ["brasG", "brasD", "jambeG", "jambeD"]) { z[n] = new Nd(); (n.startsWith("bras") ? b.upper : b.legL).add(z[n]); }
+    e._zm = z; return true;
+  };
+  // niveau de détail d'après la taille à l'écran ; au plus une fabrication par image, et un nombre limité de modèles complets
+  const regleDetail = (g) => {
+    const cam = g.pr?.camera; if (!cam?.isCamera) return; const h = window.innerHeight || 900, L = []; let v = null;
+    for (const e of gisants) if (e.gone || !e.mesh?.parent) gisants.delete(e);
+    for (const e of [...aSquelette, ...gisants]) { const O = e._zm?.os; if (!O?.modele?.niveaux || !e.mesh?.visible) continue; v ||= e.mesh.position.clone(); const ech = e.mesh.scale.y || 1; let px;
+      if (cam.isOrthographicCamera) px = 1.75 * ech * h * cam.projectionMatrix.elements[5] / 2; else { v.copy(e.mesh.position).applyMatrix4(cam.matrixWorldInverse); px = 1.75 * ech * h * cam.projectionMatrix.elements[5] / (2 * Math.max(0.5, -v.z)); } L.push([px, O]); }
+    L.sort((a, b) => b[0] - a[0]); let n0 = 0, n1 = 0, faits = 0;
+    for (const [px, O] of L) { let k = px > (O.lod === 0 ? 170 : 200) && n0 < 14 ? 0 : px > (O.lod <= 1 ? 62 : 74) && n1 < 70 ? 1 : 2; if (k === 0) n0++; else if (k === 1) n1++; if (O.lod === k) continue; const pret = !!O.modele.niveaux[k]; if (!pret && faits) { if (k === 0 && O.modele.niveaux[1]) SQ.detail(O, 1); continue; } SQ.detail(O, k); if (!pret) faits++; }
+  };
   // démembrement (0.38) : module chargé en arrière-plan ; s'il manque, le mod continue sans
   let GOREMOD = null, GORE = null;
   try { import(new URL("demembrement.js", import.meta.url).href + "?v=" + Date.now()).then(m => { GOREMOD = m; }).catch(err => console.warn("[zombies] démembrement", err)); } catch (err) { console.warn("[zombies] démembrement", err); }
@@ -338,7 +361,7 @@ export default function setup(api) {
     }
   };
   // ---- squelettes souples (0.41) : une passe par image, pour les vivants comme pour ceux qui tombent ----
-  const aSquelette = new Set(); let sqT = 0, sqN = 0;
+  const aSquelette = new Set(), gisants = new Set(); let sqT = 0, sqN = 0;
   const animerSquelettes = (g) => {
     if (!SQ || !aSquelette.size) return;
     const dt = g.time - sqT; sqT = g.time; if (!(dt > 0) || dt > 1) return; sqN++;
@@ -346,7 +369,7 @@ export default function setup(api) {
     for (const e of aSquelette) {
       const O = e._zm?.os; i++;
       if (!O || !e.mesh || e.gone || !e.mesh.parent) { aSquelette.delete(e); continue; }
-      if (O.mort?.fige) { aSquelette.delete(e); if (GORE && O.coupe.some(v => v)) try { GORE.flaque(e.mesh.localToWorld(new GORE.V3(0, 0.95, 0)), 1.5); } catch (_) {} continue; }
+      if (O.mort?.fige) { aSquelette.delete(e); if (O.modele?.niveaux) gisants.add(e); if (GORE && O.coupe.some(v => v)) try { GORE.flaque(e.mesh.localToWorld(new GORE.V3(0, 0.95, 0)), 1.5); } catch (_) {} continue; }
       cacherBrasJeu(e);
       if (e.mesh.visible === false) { O.px = null; O.cumul = 0; continue; }
       O.cumul = (O.cumul || 0) + dt; if (e._tier > 0 && e.alive && (sqN + i) % 3) continue;      // loin : une image sur trois
@@ -432,7 +455,7 @@ export default function setup(api) {
   // Le jeu détache parfois les bras du soldat d'origine (body.armsRoot) : de près, pendant une action ou à la mort.
   // Ils s'affichaient alors en plus des bras du zombie (double modèle) : on les rend invisibles pour de bon.
   const cacherBrasJeu = (e) => {
-    if (e?._zm && e.body && !e.body.armsBaked) e.body.armsBaked = true;   // le jeu dessine aussi des bras à part, dans un lot commun : on lui dit que ce corps a déjà les siens
+    if (e?._zm && e.body && (!e.body.armsBaked || e.body.merged)) { e.body.armsBaked = true; e.body.merged = false; e.body.pool = null; }   // le jeu dessine aussi des bras à part, dans un lot commun : on lui dit que ce corps a déjà les siens
     const a = e?._zm && e.body?.armsRoot;
     if (!a || a._zCache) return;
     try { Object.defineProperty(a, "visible", { get: () => false, set: () => {}, configurable: true }); a._zCache = true; }
@@ -3457,6 +3480,7 @@ export default function setup(api) {
     r.append(l, s); pG.append(r);
   }
   section(pG, $t("Son"));
+  inter(pG, $t("Infectés sculptés (détaillés)"), "sculptes", null, $t("80 pièces sculptées et interchangeables, trois niveaux de détail, boss compris · désactivé : anciens modèles ci-dessous (nouveaux infectés)"));
   inter(pG, $t("Marcheurs animés (Polyart)"), "modelePA", null, $t("10 marcheurs à vrai squelette : marche, attaque et repos animés · « Polyart Zombies with Animations Free Pack » par Denys Almaral"));
   inter(pG, $t("Modèles low-poly (Jungle Jim)"), "modeleJJ", null, $t("13 zombies low-poly pour les coureurs, dérivants, porteurs et colosses (nouveaux infectés) · « Super Low-poly Stylized Zombies » par Jungle Jim, CC BY 4.0"));
   inter(pG, $t("Chutes réalistes"), "ragdoll", null, $t("à la mort, les infectés s'effondrent comme des pantins (genoux, rebond, membres)"));
@@ -3571,6 +3595,7 @@ export default function setup(api) {
   } catch (err) { console.warn("[zombies] événements", err); }
 
   // --- diagnostic : window.__zombiesDebug() décrit l'état de chaque infecté ---
+  window.__zombiesPerf = () => ({ squelettes: aSquelette.size, gisants: gisants.size, ms: S.msSquelettes, niveaux: [0, 1, 2].map(k => [...aSquelette, ...gisants].filter(e => e._zm?.os?.lod === k).length), tri: [...aSquelette, ...gisants].reduce((a, e) => a + (e.mesh?.visible ? (e._zm?.os?.peau?.geometry?.index?.count || 0) / 3 : 0), 0) });
   window.__zombiesDebug = () => {
     const g = g0(); if (!g) return null;
     const S2 = g.fob?.structures || [];
@@ -3827,6 +3852,7 @@ export default function setup(api) {
     if (!e?.mesh || !e.body?.upper || !e._zm || e._zRag || BOSS.has(e._zombie) || e._zRampant) return;
     const l = kc?.bodies?.get?.(e);
     if (l) { l.variant = null; l.crawlLeft = 0; l.crawler = false; }   // nos chutes remplacent « buckle », « slump », « dying »
+    if (e._zm.os) return;                                              // squelette souple : la chute est gérée par squelette.js
     const R = { t: 0, lastT: g.time, air: !!l?.air, th: e.mesh.rotation.x || 0, thv: aleaR(0.6, 1.6), rebonds: 0, pose: false, posee: -1,
       buckle: !l?.air && Math.random() < 0.5, y0: e.mesh.position.y, rzF: aleaR(-0.35, 0.35), j: {}, cible: null, fini: false, flail: 0 };
     for (const [k, nom] of ARTIC) {
@@ -3933,7 +3959,9 @@ export default function setup(api) {
     const gj = g0();
     if (gj) for (const u of gj.units) if (u._zSoins && u.mesh?.visible) cacher(u, true);
     if (gj) try { animerMarcheursPA(gj); } catch (err) { if (!S._errPA) { S._errPA = 1; console.warn("[zombies] marcheurs animés", err); } }
-    if (gj) try { animerSquelettes(gj); } catch (err) { if (!S._errSq) { S._errSq = 1; console.warn("[zombies] squelette", err); } }
+    if (gj && INF && fpsN % 5 === 0) try { regleDetail(gj); } catch (err) { if (!S._errDet) { S._errDet = 1; console.warn("[zombies] détail", err); } }
+    const tSq = performance.now(); if (gj) try { animerSquelettes(gj); } catch (err) { if (!S._errSq) { S._errSq = 1; console.warn("[zombies] squelette", err); } }
+    S.msSquelettes = (S.msSquelettes || 0) * 0.95 + (performance.now() - tSq) * 0.05;
     if (gj && GORE) try { const tg = performance.now(); GORE.pas(Math.min(0.05, (tg - (S._goreT || tg)) / 1000)); S._goreT = tg; } catch (err) { if (!S._errGore2) { S._errGore2 = 1; console.warn("[zombies] démembrement", err); } }
     if (gj) try { animerRagdolls(gj); } catch (err) { if (!S._errRag) { S._errRag = 1; console.warn("[zombies] ragdoll", err); } }
     if (gj) try { gererPortails(gj); } catch (err) { console.warn("[zombies] portail", err); }
@@ -3969,5 +3997,5 @@ export default function setup(api) {
   };
   requestAnimationFrame(boucleFps);
 
-  return () => { try { debrancherJet(); } catch (_) {} try { arreterSirene(); } catch (_) {} try { nettoyerLargage(); } catch (_) {} try { nettoyerPose(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesSpawn; delete window.__zombiesLargage; delete window.__zombiesPoser; delete window.__zombiesCaserne; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); window.removeEventListener("pointerdown", pointerCM, true); window.removeEventListener("keydown", clavierCM, true); try { fermerCM(); } catch (_) {} p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
+  return () => { try { debrancherJet(); } catch (_) {} try { arreterSirene(); } catch (_) {} try { nettoyerLargage(); } catch (_) {} try { nettoyerPose(); } catch (_) {} panneauRec.remove(); delete window.__zombiesDebug; delete window.__zombiesPerf; delete window.__zombiesSpawn; delete window.__zombiesLargage; delete window.__zombiesPoser; delete window.__zombiesCaserne; arretFps = true; offs.forEach(f => { try { f(); } catch (_) {} }); clearInterval(boucle); clearInterval(boucle2); clearInterval(boucle3); window.removeEventListener("pointerdown", amorcer, true); window.removeEventListener("keydown", amorcer, true); badge.remove(); window.removeEventListener("keydown", touche, true); window.removeEventListener("pointerdown", pointerCM, true); window.removeEventListener("keydown", clavierCM, true); try { fermerCM(); } catch (_) {} p.remove(); if (audioHurleur) { audioHurleur.pause(); audioHurleur.currentTime = 0; } };
 }

@@ -48,7 +48,7 @@ const tourner = (v, axe, a, o) => { const c = Math.cos(a), s = Math.sin(a), k = 
 
 // ============ préparation d'un modèle : repos + poids ============
 // P = positions de repos des 18 articulations ; bouts = pointes des orteils
-function repos(P, orteils) {
+export function repos(P, orteils) {
   const R = { P, d: [], h: [], l: [], lacet: [0, 0], semelle: [0, 0] };
   const dir = (a, b) => { const v = V(P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]); const l = Math.hypot(...v); norme(v); return [v, l]; };
   const Z = V(0, 0, 1);
@@ -64,14 +64,14 @@ function repos(P, orteils) {
   return R;
 }
 // projection d'un sommet sur un membre à trois articulations : poids [haut, bas, bout, corps]
-function poidsMembre(P, a, b, c, x, y, z, marge, bout) {
+export function poidsMembre(P, a, b, c, x, y, z, marge, bout) {
   const A = a * 3, D = b * 3, E = c * 3, ux = P[D] - P[A], uy = P[D + 1] - P[A + 1], uz = P[D + 2] - P[A + 2], L1 = Math.hypot(ux, uy, uz);
   const vx = P[E] - P[D], vy = P[E + 1] - P[D + 1], vz = P[E + 2] - P[D + 2], L2 = Math.hypot(vx, vy, vz);
   const s = ((x - P[A]) * ux + (y - P[A + 1]) * uy + (z - P[A + 2]) * uz) / L1, t = ((x - P[D]) * vx + (y - P[D + 1]) * vy + (z - P[D + 2]) * vz) / L2;
   const bas = doux((s - L1 + marge) / (2 * marge)), fin = bas * doux((t - L2 + bout) / (2 * bout)), corps = 0.55 * (1 - doux((s + 0.03) / 0.09));
   return [(1 - bas) * (1 - corps), bas - fin, fin, (1 - bas) * corps];
 }
-function poidsTronc(P, x, y, z) {
+export function poidsTronc(P, x, y, z) {
   const Y = (j) => P[j * 3 + 1], Zj = (j) => P[j * 3 + 2];
   const t = doux((y - Y(B)) / Math.max(0.05, (Y(T) - Y(B)) * 1.6)), c = doux((y - lerp(Y(B), Y(T), 0.7)) / Math.max(0.05, (Y(C) - Y(T)) * 1.2));
   // cou : le long de l'axe cou → tête (les têtes sont souvent projetées vers l'avant)
@@ -81,7 +81,7 @@ function poidsTronc(P, x, y, z) {
   if (n > 0) for (let i = 0; i < 3; i++) w[i][1] = i === 2 ? (1 - n) * Math.max(c, 1 - (1 - t) - t * (1 - c)) : w[i][1] * (1 - n);
   return w;
 }
-const quatre = (w) => { w = w.filter((v) => v[1] > 0.002).sort((a, b) => b[1] - a[1]).slice(0, 4); const s = w.reduce((a, v) => a + v[1], 0) || 1; while (w.length < 4) w.push([0, 0]); return w.map((v) => [v[0], v[1] / s]); };
+export const quatre = (w) => { w = w.filter((v) => v[1] > 0.002).sort((a, b) => b[1] - a[1]).slice(0, 4); const s = w.reduce((a, v) => a + v[1], 0) || 1; while (w.length < 4) w.push([0, 0]); return w.map((v) => [v[0], v[1] / s]); };
 
 const boiteDe = (pos, dx = 0, dy = 0, dz = 0, filtre = null) => { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < pos.length; i += 3) { const p = [pos[i] + dx, pos[i + 1] + dy, pos[i + 2] + dz]; if (filtre && !filtre(p)) continue; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); } } return [lo, hi]; };
 const moyenne = (pos, d, f) => { let n = 0; const s = [0, 0, 0]; for (let i = 0; i < pos.length; i += 3) { const p = [pos[i] + d[0], pos[i + 1] + d[1], pos[i + 2] + d[2]]; if (!f(p)) continue; n++; for (let k = 0; k < 3; k++) s[k] += p[k]; } return n ? s.map((v) => v / n) : null; };
@@ -212,6 +212,7 @@ export function attacher(e, modele, mats, O, type, genre) {
     f: [0, 1].map(() => ({ x: 0, z: 0, x0: 0, z0: 0, vol: false, y: 0, a: 0, lac: 0, l0: 0, dev: 0, ok: false })), fm: [0, 1].map(() => ({ x: 0, z: 0, x0: 0, z0: 0, vol: false, ok: false, dev: 0 })),
     tx: ressort(), tz: ressort(), ty: ressort(), cx: ressort(), cz: ressort(), cy: ressort(), b: [0, 1].map(() => ({ a: ressort(), o: ressort(), f: ressort() })), mach: 0.1, accroc: 0, sec: 0, secX: 0, secZ: 0, nsec: alea(1, 5) };
   for (let i = 0; i < NB; i++) S.q[i * 4 + 3] = 1; S.p.set(modele.R.P);
+  S.modele = modele; S.lod = modele.niveaux ? 2 : 0;
   // nœuds qui suivent une articulation (plaies, jets de sang), créés au besoin
   S.noeuds = {};
   ecrire(S); return S;
@@ -473,4 +474,10 @@ export function detacher(S, nom, Mesh, V3, Q, garder = true) {
 export function recaler(S, b, V3, Q) {
   const P = S.R.P, q = S.q, p = S.p; const poserSur = (o, j, x, y, z) => { if (!o) return; const k = j * 3; qRot(q, j * 4, x - P[k], y - P[k + 1], z - P[k + 2], d1, 0); o.position.set(p[k] + d1[0], p[k + 1] + d1[1], p[k + 2] + d1[2]); o.quaternion.set(q[j * 4], q[j * 4 + 1], q[j * 4 + 2], q[j * 4 + 3]); };
   poserSur(b.upper, C, 0, 0.82, 0); poserSur(b.legL, CU[0], P[CU[0] * 3], 0.82, 0); poserSur(b.legR, CU[1], P[CU[1] * 3], 0.82, 0);
+}
+
+// niveau de détail affiché (0 = de près). Renvoie false si le niveau voulu reste à fabriquer et que « fabriquer » est refusé.
+export function detail(S, k, fabriquer = true) {
+  const M = S.modele; if (!M?.niveaux || S.lod === k) return true; if (!M.niveaux[k] && !fabriquer) return false;
+  const g = M.niveau(k); if (!g.boundingSphere) { g.computeBoundingSphere(); g.boundingSphere.center.copy(S.peau.boundingSphere.center); g.boundingSphere.radius = S.peau.boundingSphere.radius; } S.peau.geometry = g; if (S.lueur && g._lueur) S.lueur.geometry = g._lueur; S.geo = g; S.lod = k; return true;
 }
