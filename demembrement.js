@@ -216,7 +216,7 @@ function dessinerTaches(n = 4) {
 export function creerDemembrementJeu(scene, Tex, opt = {}) {
   try {
     let ref = null;
-    scene.traverse(o => { if (!ref && o.isMesh && o.geometry?.attributes?.position && o.material && !Array.isArray(o.material) && o.material.vertexColors) ref = o; });
+    scene.traverse(o => { if (!ref && o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.isBatchedMesh && o.geometry?.attributes?.position && o.material && !Array.isArray(o.material) && o.material.vertexColors) ref = o; });
     if (!ref || !Tex) return null;
     const Mesh = ref.constructor, G = ref.geometry.constructor, A = ref.geometry.attributes.position.constructor, matBase = ref.material;
     const V3 = ref.position.constructor, Q = ref.quaternion.constructor;
@@ -250,7 +250,7 @@ export function creerDemembrementJeu(scene, Tex, opt = {}) {
       mesh: (p) => { const m = new Mesh(p.geo, p.mat); m.castShadow = false; m.receiveShadow = false; return m; },
       noeud: () => { const m = new Mesh(vide, matCorps); m.castShadow = false; m.receiveShadow = false; return m; } };
     const api = coeur(F, scene, opt);
-    api.V3 = V3; api.scene = scene; api.Mesh = Mesh; api.matVide = matCorps; api.geoVide = vide;
+    api.V3 = V3; api.Q = Q; api.scene = scene; api.Mesh = Mesh; api.matVide = matCorps; api.geoVide = vide;
     return api;
   } catch (err) { console.warn("[zombies] démembrement", err); return null; }
 }

@@ -1140,7 +1140,7 @@ function piecesVantail(longueur, sens) {
 }
 export function creerVantaux(refObj, largeur = 5.2) {
   let ref = null;
-  try { refObj.traverse(o => { if (!ref && o.isMesh && o.geometry?.attributes?.position && o.material && !Array.isArray(o.material) && o.material.vertexColors) ref = o; }); } catch (_) {}
+  try { refObj.traverse(o => { if (!ref && o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.isBatchedMesh && o.geometry?.attributes?.position && o.material && !Array.isArray(o.material) && o.material.vertexColors) ref = o; }); } catch (_) {}
   if (!ref) return null;
   const Mesh = ref.constructor, G = ref.geometry.constructor, A = ref.geometry.attributes.position.constructor;
   const L = largeur / 2 - 0.12;
@@ -1182,7 +1182,7 @@ function piecesRaccord(L) {
 }
 export function creerRaccord(refObj, longueur) {
   let ref = null;
-  try { refObj.traverse(o => { if (!ref && o.isMesh && o.geometry?.attributes?.position && o.material && !Array.isArray(o.material) && o.material.vertexColors) ref = o; }); } catch (_) {}
+  try { refObj.traverse(o => { if (!ref && o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.isBatchedMesh && o.geometry?.attributes?.position && o.material && !Array.isArray(o.material) && o.material.vertexColors) ref = o; }); } catch (_) {}
   if (!ref) return null;
   const Mesh = ref.constructor, G = ref.geometry.constructor, A = ref.geometry.attributes.position.constructor;
   const L = Math.round(longueur * 20) / 20, cle = "raccord:" + L;
@@ -1305,7 +1305,7 @@ export function animerBras(e, lean, T, attaque) {
 // ---- faisceau de projecteur : cône lumineux (axe +z, longueur 1, rayon final 1) + tache au sol ----
 const refMaillage = (refObj) => {
   let ref = null;
-  try { refObj.traverse(o => { if (!ref && o.isMesh && o.geometry?.attributes?.position && o.material && !Array.isArray(o.material) && o.material.vertexColors) ref = o; }); } catch (_) {}
+  try { refObj.traverse(o => { if (!ref && o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.isBatchedMesh && o.geometry?.attributes?.position && o.material && !Array.isArray(o.material) && o.material.vertexColors) ref = o; }); } catch (_) {}
   return ref;
 };
 const matLumineux = (ref, couleur, opacite) => {
@@ -1432,6 +1432,14 @@ export async function chargerPA(base) {
     return { nom: z.nom, os: z.os, pos: f32(z.pos), nor, uv: f32(z.uv), ji: Uint16Array.from(u8(z.ji)), jw, idx: u16(z.idx), geo: null, cartes: {} };
   });
   return { credit: d.credit, img, clips, zombies, mat: null };
+}
+// matière commune des marcheurs Polyart
+export function materiauPA(e, PA, Texture) {
+  if (PA.mat) return PA.mat;
+  const b = e.body, ref = b.upper.children.find(o => o.isMesh && o.geometry && o.material) || b.upper.children[0]; if (!ref?.material) return null;
+  const tex = new Texture(PA.img); tex.flipY = false; tex.colorSpace = "srgb"; tex.needsUpdate = true;
+  const m = (Array.isArray(ref.material) ? ref.material[0] : ref.material).clone(); m.vertexColors = false; m.map = tex; if (m.color) m.color.setHex(0xffffff); if (m.emissive) m.emissive.setHex(0x000000); m.needsUpdate = true;
+  return (PA.mat = m);
 }
 // outils = { SkinnedMesh, Skeleton, Texture } (classes du moteur du jeu)
 export function installerModelePA(e, Z, PA, outils) {

@@ -177,13 +177,20 @@ export default function setup(api) {
         if (src?.weaponKey === "rpg" && src.recruitedVia === "caserne" && !src.sidearm && (BOSS.has(this._zombie) || this._zombie === "colosse")) coeff *= this._zombie === "colosse" ? 5 : 3;   // antichar : roquettes ×3 (le Colosse encaisse d'habitude ×0,55)           // tireur d'élite : dégâts doublés sur les boss
         if (tenue === "lanceflammes" || src?.w?.cls === "flamer") this._zBrule = g.time; // tué par les flammes : le corps est brûlé
         try { coeff *= evoCoeff(g, this, src); if (evoRampant(g, this, amount * coeff, args[1], src)) return; } catch (err) { console.warn("[zombies] évolution", err); }
+        if (this._zm?.os) try { noterImpact(this, amount * coeff, src); } catch (_) {}
         try { goreCoup(g, this, amount * coeff, args[1], src); } catch (err) { if (!S._errGore) { S._errGore = 1; console.warn("[zombies] démembrement", err); } }
-        return damageBase.call(this, amount * coeff, src, ...args);
+        const rDeg = damageBase.call(this, amount * coeff, src, ...args);
+        // une jambe arrachée sans mourir : il continue en rampant
+        if (S.rampants === "oui" && this.alive && !this._zRampant && this._zm?.os && SQ && (SQ.estCoupe(this._zm.os, "jambeG") || SQ.estCoupe(this._zm.os, "jambeD"))) { this._zRampant = true; this._zVitBase *= 0.3; this.speed = this._zVitBase; this._zBond = null; this._zMeleeAt = g.time + 1.2; }
+        return rDeg;
       };
     }
     try { if (e.mesh && t.taille !== 1) e.mesh.scale.multiplyScalar(t.taille); } catch (_) {}
     let modeleOk = false;
     try { modeleOk = S.modele === "oui" && !!MODELE && (installerPA(g, e, cle) || installerJJ(g, e, cle) || MODELE.installerModele(e, varier(cle))); } catch (err) { console.warn("[zombies] modèle", err); }
+    if (modeleOk && SQ && OUTILS_PA && S.anim === "oui" && !e._zm?.os) try { SQ.assouplir(e, OUTILS_PA, cle); } catch (err) { console.warn("[zombies] squelette", err); }
+    if (e._zm?.os) aSquelette.add(e);
+    cacherBrasJeu(e);
     if (!modeleOk) teinter(e, t.teinte);
     try { const a = ancre(g); if (a) e._zFlanc = Math.atan2(z - a.pos.z, x - a.pos.x) + (Math.random() - 0.5) * 1.2; } catch (_) {}
     e._lotVague = lot; e._hurlerT = g.time; e._zActionAt = g.time + 2 + Math.random() * 3; e._zombieExplose = false;
@@ -225,8 +232,11 @@ export default function setup(api) {
   try { import(new URL("modele.js", import.meta.url).href + "?v=" + Date.now()).then(m => {
     MODELE = m;
     m.chargerJJ?.(import.meta.url).then(d => { JJ = d; }).catch(err => console.warn("[zombies] modèles Jungle Jim", err));
-    m.chargerPA?.(import.meta.url).then(async d => { OUTILS_PA = await chargerOutilsPA().catch(() => null); PA = d; if (!OUTILS_PA) console.warn("[zombies] modèles animés : classes du moteur introuvables"); }).catch(err => console.warn("[zombies] modèles Polyart", err));
+    m.chargerPA?.(import.meta.url).then(async d => { OUTILS_PA ||= await chargerOutilsPA().catch(() => null); PA = d; if (!OUTILS_PA) console.warn("[zombies] modèles animés : classes du moteur introuvables"); }).catch(err => console.warn("[zombies] modèles Polyart", err));
   }).catch(err => console.warn("[zombies] modèle", err)); } catch (err) { console.warn("[zombies] modèle", err); }
+  // squelette et démarche réaliste (0.41) : s'il manque, les infectés gardent l'ancienne animation
+  let SQ = null;
+  try { import(new URL("squelette.js", import.meta.url).href + "?v=" + Date.now()).then(async m => { OUTILS_PA ||= await chargerOutilsPA().catch(() => null); SQ = m; }).catch(err => console.warn("[zombies] squelette", err)); } catch (err) { console.warn("[zombies] squelette", err); }
   // démembrement (0.38) : module chargé en arrière-plan ; s'il manque, le mod continue sans
   let GOREMOD = null, GORE = null;
   try { import(new URL("demembrement.js", import.meta.url).href + "?v=" + Date.now()).then(m => { GOREMOD = m; }).catch(err => console.warn("[zombies] démembrement", err)); } catch (err) { console.warn("[zombies] démembrement", err); }
@@ -239,12 +249,22 @@ export default function setup(api) {
   };
   // détache un membre d'un infecté (bras : maillage d'épaule ; jambe : maillage de jambe). Un maillage vide prend sa place pour que les animations du jeu continuent sans erreur.
   const couperZ = (g, e, nom, dir, force) => {
+    if (e?._zm?.os) return couperOs(g, e, nom, dir, force);
     const G = goreDe(g); const m = e?._zm?.[nom]; if (!G || !m || !m.parent || m.userData?.ph) return false;
     const bras = nom === "brasG" || nom === "brasD", k = e.mesh?.scale?.y || 1, parent = m.parent;
     const rem = new G.Mesh(G.geoVide, G.matVide); rem.position.copy(m.position); rem.rotation.copy(m.rotation); rem.scale.copy(m.scale); parent.add(rem);
     const d = dir ? new G.V3(dir.x, 0.3, dir.z) : undefined;
     const ok = G.couper(m, { dir: d, force, long: (bras ? 0.7 : 0.9) * k, larg: (bras ? 0.13 : 0.18) * k });
     if (ok) { e._zm[nom] = rem; try { g.sound?.gib?.(e.pos.x, e.pos.z); } catch (_) {} } else parent.remove(rem);
+    return ok;
+  };
+  // même chose pour un infecté à squelette souple : le membre part dans la pose où il était
+  const couperOs = (g, e, nom, dir, force) => {
+    const G = goreDe(g), O = e._zm.os; if (!G || SQ.estCoupe(O, nom)) return false;
+    const D = SQ.detacher(O, nom, G.Mesh, G.V3, G.Q); if (!D) return false;
+    const bras = nom.startsWith("bras"), k = e.mesh?.scale?.y || 1; e._zm[nom].userData.ph = true;
+    const ok = G.couper(D.mesh, { axe: D.axe, dir: dir ? new G.V3(dir.x, 0.3, dir.z) : undefined, force, long: (bras ? 0.6 : 0.78) * k, larg: (bras ? 0.11 : 0.15) * k });
+    try { g.sound?.gib?.(e.pos.x, e.pos.z); } catch (_) {}
     return ok;
   };
   const dirCoup = (e, src) => { const p = src?.pos; if (!p || !e?.pos) return null; const dx = e.pos.x - p.x, dz = e.pos.z - p.z, l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l }; };
@@ -269,6 +289,13 @@ export default function setup(api) {
   const installerPA = (g, e, cle) => {
     if (cle !== "marcheur" || S.modelePA !== "oui" || !PA || !OUTILS_PA || !MODELE?.installerModelePA) return false;
     const T = trouverTexture(g); if (!T) return false;
+    if (SQ && S.anim === "oui") {
+      const Z = PA.zombies[Math.floor(Math.random() * PA.zombies.length)], mat = MODELE.materiauPA(e, PA, T), b = e.body, ref = b?.upper?.children.find(o => o.isMesh && o.geometry); if (!mat || !ref || !e.mesh) return false;
+      const M3 = SQ.preparerPA(Z, ref.geometry.constructor, ref.geometry.attributes.position.constructor), Nd = b.upper.constructor;
+      e.mesh.traverse(o => { if (o.isMesh) o.visible = false; });
+      const O = SQ.attacher(e, M3, { base: mat }, OUTILS_PA, cle), z = { corps: O.peau, lueur: null, os: O }; for (const n of ["brasG", "brasD", "jambeG", "jambeD"]) { z[n] = new Nd(); (n.startsWith("bras") ? b.upper : b.legL).add(z[n]); }
+      e._zm = z; return true;
+    }
     return MODELE.installerModelePA(e, PA.zombies[Math.floor(Math.random() * PA.zombies.length)], PA, { ...OUTILS_PA, Texture: T });
   };
   // animation des marcheurs animés : marche (cadence selon la vitesse), attaque, repos
@@ -284,6 +311,41 @@ export default function setup(api) {
       const mode = g.time - (e._zFrappeT ?? -99) < 1.1 ? "attaque" : P.vit > 0.2 ? "marche" : "repos";
       MODELE.animerPA(e, PA, dt, mode, P.vit);
     }
+  };
+  // ---- squelettes souples (0.41) : une passe par image, pour les vivants comme pour ceux qui tombent ----
+  const aSquelette = new Set(); let sqT = 0, sqN = 0;
+  const animerSquelettes = (g) => {
+    if (!SQ || !aSquelette.size) return;
+    const dt = g.time - sqT; sqT = g.time; if (!(dt > 0) || dt > 1) return; sqN++;
+    let i = 0; const sol = typeof g.fx?.gAt === "function" ? g.fx : null;
+    for (const e of aSquelette) {
+      const O = e._zm?.os; i++;
+      if (!O || !e.mesh || e.gone || !e.mesh.parent) { aSquelette.delete(e); continue; }
+      if (O.mort?.fige) { aSquelette.delete(e); continue; }
+      cacherBrasJeu(e);
+      if (e.mesh.visible === false) { O.px = null; O.cumul = 0; continue; }
+      O.cumul = (O.cumul || 0) + dt; if (e._tier > 0 && e.alive && (sqN + i) % 3) continue;      // loin : une image sur trois
+      const d = O.cumul; O.cumul = 0; const ech = e.mesh.scale.y || 1, y0 = sol ? sol.gAt(e.pos.x, e.pos.z) : 0;
+      const o = { ech, attaque: -1, proche: 0, sol: sol && !(e._tier > 0) ? (x, z) => { const h = (sol.gAt(x, z) - y0) / ech; return Number.isFinite(h) ? h : 0; } : null };
+      if (!e.alive || e.dead || e.downed) { o.mort = true; o.sobre = S.ragdoll !== "oui"; const c = e._zImpD; o.aTerre = !!e._zRampant; o.dos = !o.aTerre && !!c && c.av < -0.2 && Math.random() < 0.8; SQ.animer(O, e, d, o); continue; }
+      if (e.forceProne) e.forceProne = 0; if (e.stance === "prone") e.stance = "stand";   // un infecté ne plonge pas à couvert comme un soldat
+      if (e._zRampant) o.rampe = true;
+      else if (e._zBond) { const Bd = e._zBond, k = Math.max(0, Math.min(1, (g.time - Bd.t0) / Bd.dur)), s = Math.max(0, (k - 0.18) / 0.82); o.saut = k; o.haut = 4 * Bd.h * s * (1 - s) / ech; }
+      const f = g.time - (e._zFrappeT ?? -99), av = (e._zMeleeAt || 0) - g.time, dl = TYPES[e._zombie]?.delai || 1.4;
+      if (f < 0.6) { if (O.frappe !== e._zFrappeT) { O.frappe = e._zFrappeT; O.main = 1 - (O.main || 0); } o.attaque = 0.24 + f; } else if (f < dl + 0.4 && av > 0 && av < 0.24) { o.attaque = 0.24 - av; }
+      if (f < 0.6) o.main = O.main; else if (o.attaque >= 0) o.main = 1 - (O.main || 0);
+      // proie proche : bras tendus et regard fixé sur elle (recherche deux fois par seconde)
+      if (g.time > (O.cherche || 0)) { O.cherche = g.time + 0.4 + Math.random() * 0.3; const c = e._tier > 0 ? null : cibleProche(g, e, 6.5, false), u = c?.unite?.pos || (c?.structure && { x: c.structure.x, z: c.structure.z }); O.proie = u || null; }
+      if (O.proie) { const dx = O.proie.x - e.pos.x, dz = O.proie.z - e.pos.z, l = Math.hypot(dx, dz), a = Math.atan2(dx, dz) - (e.yaw || 0); o.regard = Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(a), Math.cos(a)))); o.proche = Math.max(0, Math.min(1, (5.5 * ech - l) / 2)); }
+      if (e._zHowlUntil > g.time) o.cri = 1;
+      if (e._zImp) { o.impact = e._zImp; e._zImp = null; }
+      SQ.animer(O, e, d, o);
+    }
+  };
+  // coup reçu : sens et force dans le repère du corps (le buste encaisse, et le corps tombe du bon côté)
+  const noterImpact = (e, deg, src) => {
+    const d = dirCoup(e, src); if (!d) return; const y = e.yaw || 0, k = Math.min(1, 0.25 + 1.2 * deg / (e.maxHp || 60)) * (BOSS.has(e._zombie) ? 0.25 : 1), sy = Math.sin(y), cy = Math.cos(y);
+    e._zImpD = { av: d.x * sy + d.z * cy, co: d.x * cy - d.z * sy }; e._zImp = { av: e._zImpD.av * k, co: e._zImpD.co * k };
   };
   const trouverTexture = (g) => {
     if (TEXTURE) return TEXTURE;
@@ -345,6 +407,7 @@ export default function setup(api) {
   // Le jeu détache parfois les bras du soldat d'origine (body.armsRoot) : de près, pendant une action ou à la mort.
   // Ils s'affichaient alors en plus des bras du zombie (double modèle) : on les rend invisibles pour de bon.
   const cacherBrasJeu = (e) => {
+    if (e?._zm && e.body && !e.body.armsBaked) e.body.armsBaked = true;   // le jeu dessine aussi des bras à part, dans un lot commun : on lui dit que ce corps a déjà les siens
     const a = e?._zm && e.body?.armsRoot;
     if (!a || a._zCache) return;
     try { Object.defineProperty(a, "visible", { get: () => false, set: () => {}, configurable: true }); a._zCache = true; }
@@ -361,6 +424,7 @@ export default function setup(api) {
         const r = orig.apply(this, a);
         cacherBrasJeu(this);
         try { if ((this._zRampant || this._zBond) && evoPose(this)) return r; } catch (_) {}
+        if (this._zm?.os) return r;                       // squelette souple : posé à chaque image par animerSquelettes
         if (S.anim !== "oui" || this._tier > 0) return r; // _tier > 0 : unité éloignée, détail réduit par le jeu
         try {
           const b = this.body; if (!b || !b.upper) return r;
@@ -3834,6 +3898,7 @@ export default function setup(api) {
     const gj = g0();
     if (gj) for (const u of gj.units) if (u._zSoins && u.mesh?.visible) cacher(u, true);
     if (gj) try { animerMarcheursPA(gj); } catch (err) { if (!S._errPA) { S._errPA = 1; console.warn("[zombies] marcheurs animés", err); } }
+    if (gj) try { animerSquelettes(gj); } catch (err) { if (!S._errSq) { S._errSq = 1; console.warn("[zombies] squelette", err); } }
     if (gj && GORE) try { const tg = performance.now(); GORE.pas(Math.min(0.05, (tg - (S._goreT || tg)) / 1000)); S._goreT = tg; } catch (err) { if (!S._errGore2) { S._errGore2 = 1; console.warn("[zombies] démembrement", err); } }
     if (gj) try { animerRagdolls(gj); } catch (err) { if (!S._errRag) { S._errRag = 1; console.warn("[zombies] ragdoll", err); } }
     if (gj) try { gererPortails(gj); } catch (err) { console.warn("[zombies] portail", err); }
