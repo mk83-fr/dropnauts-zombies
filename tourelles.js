@@ -1,7 +1,7 @@
 // Tourelles automatiques (0.44) : trois modèles militaires, trois modèles « apocalypse ».
 // Chaque tourelle a un socle fixe, une tête qui pivote (+z = avant) et parfois une pièce qui tourne (canons, lame).
-import { $t } from "./langue.js?v=0.44.1";
-import { atelier, T, tole, peinte, ecriteau, tuiles } from "./murs.js?v=0.44.1";
+import { $t } from "./langue.js?v=0.44.2";
+import { atelier, T, tole, peinte, ecriteau, tuiles } from "./murs.js?v=0.44.2";
 export const IDT = "mickael.zombies:tourelle_";
 const PI = Math.PI, X = { rx: PI / 2, center: true };
 const olive = { color: 0x59603f, fx: [["mottle", 0.14], ["panels", 2, 2, "rgba(0,0,0,0.25)", 2], ["edges", 10, 0.35], ["scratches", 26, "rgba(190,190,165,0.3)"], ["grime", 0.35, 0.2]], mat: "painted" }, olive2 = { color: 0x434a32, fx: [["mottle", 0.14], ["rivets", 30, "rgba(0,0,0,0.5)", 10], ["edges", 10, 0.35], ["grime", 0.35, 0.2]], mat: "painted" };

@@ -1,4 +1,5 @@
-import { $t, TX, nomsRecrue, choixLangue, choisirLangue } from "./langue.js?v=0.44.1";
+import { adresse } from "./adresse.js?v=0.44.2";
+import { $t, TX, nomsRecrue, choixLangue, choisirLangue } from "./langue.js?v=0.44.2";
 // Mod Zombies v0.38.0 : démembrement (bras et jambes arrachés, jets de sang, gibs, taches) ; v0.37.0 : marcheurs animés (Polyart Zombies, Denys Almaral) ; v0.36.0 : modèles low-poly de Jungle Jim (CC BY 4.0) ; v0.35.0 : soldat antichar, file d'attente de recrutement ; v0.34.0 : caserne militaire (soldats de base, ligne façon Motor Pool) ; v0.33.0 : chutes réalistes (ragdoll) ; v0.32.1 : vagues gardées par partie, cris coupés à la mort, une seule brèche dans les murs ; v0.32.0 : infectés plus agressifs (onglet Agressivité, difficulté Furie) ; v0.31.0 : nouveaux modèles réalistes des infectés (et des 0.30 : rampants, bonds, mutations, apprentissage)
 // Nouveautés : difficulté croissante, vagues de nuit, Cracheur / Hurleur / Explosif,
 // direction des vagues, boss toutes les 5 vagues, compteur de survie.
@@ -31,14 +32,14 @@ const DIRS = { groupes: $t("Plusieurs endroits (groupes)"), tout: $t("Tout autou
 // angle (radians) dans le plan x/z : x = cos, z = sin
 const ANGLES = { nord: -Math.PI / 2, sud: Math.PI / 2, est: 0, ouest: Math.PI };
 
-import { RECETTES, BATIMENTS } from "./batiments.js?v=0.44.1";
-import { RECETTES2, BATIMENTS2, POSITIONS } from "./nouveautes.js?v=0.44.1";
-import { MURS, BATIMENTS_MURS } from "./murs.js?v=0.44.1";
-import { creerContournement } from "./contourner.js?v=0.44.1";
-import { RECETTES_TOURELLES, BATIMENTS_TOURELLES, creerTourelles } from "./tourelles.js?v=0.44.1";
-import { creerSonsTourelles } from "./sons-tourelles.js?v=0.44.1";
-import { RECETTES_PORTAILS, BATIMENTS_PORTAILS, creerPortails } from "./portails.js?v=0.44.1";
-import { RECETTE_CASERNE, BATIMENT_CASERNE } from "./caserne.js?v=0.44.1";
+import { RECETTES, BATIMENTS } from "./batiments.js?v=0.44.2";
+import { RECETTES2, BATIMENTS2, POSITIONS } from "./nouveautes.js?v=0.44.2";
+import { MURS, BATIMENTS_MURS } from "./murs.js?v=0.44.2";
+import { creerContournement } from "./contourner.js?v=0.44.2";
+import { RECETTES_TOURELLES, BATIMENTS_TOURELLES, creerTourelles } from "./tourelles.js?v=0.44.2";
+import { creerSonsTourelles } from "./sons-tourelles.js?v=0.44.2";
+import { RECETTES_PORTAILS, BATIMENTS_PORTAILS, creerPortails } from "./portails.js?v=0.44.2";
+import { RECETTE_CASERNE, BATIMENT_CASERNE } from "./caserne.js?v=0.44.2";
 
 const BOSS = new Set(["boss", "reine", "mastodonte"]);
 const ORDRE_BOSS = ["boss", "reine", "mastodonte"];
@@ -225,7 +226,7 @@ export default function setup(api) {
   // marcheurs animés « Polyart Zombies » (Denys Almaral) : vrais squelettes et animations
   let PA = null, OUTILS_PA = null;
   const chargerOutilsPA = async () => {
-    const url = performance.getEntriesByType("resource").map(r => r.name).find(n => /\/assets\/three-[^/]+\.js/.test(n));
+    const url = await adresse("three").catch(() => null);
     if (!url) return null;
     const M3 = await import(url); const o = {};
     for (const v of Object.values(M3)) {
@@ -469,7 +470,7 @@ export default function setup(api) {
   // blessures du jeu : elles sont placées pour un corps de soldat et flottaient en grosses taches ovales sur les infectés
   let plaiesJeu = 0;
   const couperPlaiesJeu = async () => {
-    if (plaiesJeu) return; const url = performance.getEntriesByType("resource").map(r => r.name).find(n => /\/assets\/gore-wounds-[^/]+\.js/.test(n)); if (!url) return; plaiesJeu = 1;
+    if (plaiesJeu) return; plaiesJeu = 1; const url = await adresse("gore-wounds").catch(() => null); if (!url) { plaiesJeu = 0; return; }
     try { const W = (await import(url)).WoundMarks?.prototype; if (!W?.put || W._zPut) return; const put = W._zPut = W.put; W.put = function (u, ...a) { return u?._zm?.os ? -1 : put.call(this, u, ...a); }; offs.push(() => { W.put = put; delete W._zPut; }); } catch (_) {}
   };
   const MOIGNONS = Object.freeze({ head: true, armL: true, armR: true, legL: true, legR: true });
@@ -1410,8 +1411,7 @@ export default function setup(api) {
   let FORGE = null;
   (async () => {
     try {
-      const urls = [...performance.getEntriesByType("resource").map(e => e.name), ...[...document.querySelectorAll("script[src],link[href]")].map(n => n.src || n.href)];
-      const url = urls.find(n => /\/assets\/boot-[^/?#]+\.js$/.test(n));
+      const url = await adresse("boot").catch(() => null);
       if (!url) { console.warn("[zombies] module du jeu introuvable : largages et projecteurs désactivés"); return; }
       const M = await import(url);
       FORGE = Object.values(M).find(v => v && typeof v === "object" && typeof v.propMesh === "function") || null;
@@ -1425,8 +1425,7 @@ export default function setup(api) {
   const CAUSES_ZOMBIES = new Set(["gunfire in the streets", "property damage", "destroying buildings"]);
   (async () => {
     try {
-      const urls = [...performance.getEntriesByType("resource").map(e => e.name), ...[...document.querySelectorAll("script[src],link[href]")].map(n => n.src || n.href)];
-      const url = urls.find(n => /\/assets\/boot-[^/?#]+\.js$/.test(n)); if (!url) return;
+      const url = await adresse("boot").catch(() => null); if (!url) return;
       const M = await import(url);
       const loi = Object.values(M).find(v => v && typeof v === "object" && !Array.isArray(v) && ["notice", "block", "draw", "tier", "exhausted"].every(k => k in v) && Object.keys(v).length === 5);
       if (!loi || loi.__zombies) return;
@@ -2903,7 +2902,7 @@ export default function setup(api) {
   const chargerJeu = async () => {
     if (JEU.pret) return; JEU.pret = true;
     try {
-      const url = performance.getEntriesByType("resource").map(r => r.name).find(n => /\/assets\/boot-[^/]+\.js/.test(n));
+      const url = await adresse("boot").catch(() => null);
       if (url) {
         const M = await import(url);
         for (const v of Object.values(M)) {
@@ -2915,7 +2914,7 @@ export default function setup(api) {
       }
     } catch (err) { console.warn("[zombies] caserne : tables du jeu", err); }
     try {
-      const url = performance.getEntriesByType("resource").map(r => r.name).find(n => /\/assets\/three-[^/]+\.js/.test(n));
+      const url = await adresse("three").catch(() => null);
       if (url) {
         const M = await import(url);
         for (const v of Object.values(M)) {

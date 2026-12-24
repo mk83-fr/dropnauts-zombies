@@ -9,7 +9,7 @@ export function creerSonsTourelles(o) {
   const etat = { charges: 0, joues: {}, erreurs: 0 };
   const charger = (c) => {
     if (charge) return; charge = true; const base = new URL("sons/tourelles/", import.meta.url).href;
-    for (const [n, k] of Object.entries(BANQUE)) { const l = k === "o" ? [n + ".ogg"] : k ? Array.from({ length: k }, (_, i) => `${n}-${i + 1}.mp3`) : [n + ".mp3"]; Promise.all(l.map((f) => fetch(base + f + "?v=0.44.1").then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).catch(() => { etat.erreurs++; return null; }))).then((r) => { r = r.filter(Boolean); if (r.length) { T[n] = r; etat.charges += r.length; } }); }
+    for (const [n, k] of Object.entries(BANQUE)) { const l = k === "o" ? [n + ".ogg"] : k ? Array.from({ length: k }, (_, i) => `${n}-${i + 1}.mp3`) : [n + ".mp3"]; Promise.all(l.map((f) => fetch(base + f + "?v=0.44.2").then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).catch(() => { etat.erreurs++; return null; }))).then((r) => { r = r.filter(Boolean); if (r.length) { T[n] = r; etat.charges += r.length; } }); }
   };
   const pret = () => { if (!o.actif()) return null; const c = o.ctx(); if (!c || c.state !== "running") return null; charger(c); return c; };
   const place = (g, pos, nom) => { const R = REGLE[nom] || [0.5, 15], r = g.pr?.rig; let d = 20, pan = 0; if (r) { d = Math.hypot(pos.x - r.x, pos.z - r.z) + (r.zoom || 8) * 0.8; try { const w = window.innerWidth, s = g.pr.worldToScreen({ x: pos.x, y: 1, z: pos.z }); pan = Math.max(-0.85, Math.min(0.85, (s.x - w / 2) / (w * 0.7))); } catch (_) {} } return { v: R[0] / (1 + Math.pow(d / R[1], 1.7)), d, pan, f: Math.max(700, 17000 * Math.exp(-d / 55)) }; };

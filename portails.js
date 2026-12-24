@@ -1,8 +1,8 @@
 // Portails assortis aux dix murs (0.44) : 4 m de large comme un segment, ouverture automatique pour vos hommes et véhicules.
 // Le cadre est fixe ; les deux battants pivotent, coulissent derrière le mur ou descendent dans le sol (herse).
-import { $t } from "./langue.js?v=0.44.1";
-import { atelier, T, tole, peinte, ecriteau, tuiles } from "./murs.js?v=0.44.1";
-import { limites, deplacer } from "./tourelles.js?v=0.44.1";
+import { $t } from "./langue.js?v=0.44.2";
+import { atelier, T, tole, peinte, ecriteau, tuiles } from "./murs.js?v=0.44.2";
+import { limites, deplacer } from "./tourelles.js?v=0.44.2";
 export const IDP = "mickael.zombies:portail_";
 const PI = Math.PI, W = 1.56, GOND = 1.6;     // largeur d'un battant, position des gonds
 const plaqueA = { color: 0x4f5a50, fx: [["mottle", 0.14], ["rust", 0.34, 0x6e3a1c, 34], ["rivets", 32, "rgba(0,0,0,0.6)", 14], ["edges", 12, 0.45], ["scratches", 34, "rgba(190,195,185,0.35)"], ["grime", 0.4, 0.2]], mat: "painted" };
